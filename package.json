@@ -7,7 +7,9 @@
     "start": "node scripts/start.js",
     "test": "node --test",
     "build:next": "vite build --config next-app/vite.config.ts",
-    "check:next": "tsc -p next-app/tsconfig.json"
+    "check:next": "tsc -p next-app/tsconfig.json",
+    "supabase:bootstrap": "node scripts/bootstrap-local-supabase.mjs",
+    "supabase:local": "node scripts/bootstrap-local-supabase.mjs --reset"
   },
   "engines": {
     "node": ">=18"

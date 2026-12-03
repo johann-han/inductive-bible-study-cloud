@@ -475,3 +475,122 @@ a{color:inherit;text-decoration:none}
 .cloud-sync-meta.sync-pending{color:#936f36}
 .cloud-sync-meta[hidden]{display:none!important}
 @media(max-width:650px){.cloud-sync-meta{max-width:none;flex:1 1 100%;font-size:9px;padding:2px 3px}}
+
+
+/* Readability pass: increase supporting and interface text while preserving heading hierarchy. */
+.brand-copy small{font-size:10.5px}
+.sidebar-label{font-size:10.5px}
+.nav-item{font-size:13px}
+.nav-step-number{font-size:10px}
+.sidebar-bottom{font-size:11px}
+.breadcrumbs{font-size:12px}
+.save-state{font-size:11px}
+.topbar-button,.outline-button,.primary-button,.ai-button{font-size:11.5px}
+.cloud-status{font-size:10.5px;max-width:190px}
+.cloud-sync-meta{font-size:10.5px;max-width:230px}
+.eyebrow{font-size:10px}
+.page-subtitle{font-size:14px}
+.stat-label{font-size:11.5px}
+.stat-note{font-size:10.5px}
+.text-action{font-size:11.5px}
+.process-number{font-size:11px}
+.process-copy strong{font-size:12.5px}
+.process-copy small{font-size:11px;line-height:1.6}
+.sermon-card-title h3{font-size:14px}
+.sermon-card-title p{font-size:11.5px}
+.card-date{font-size:10.5px}
+.card-progress{font-size:10.5px}
+.source-chip{font-size:10.5px}
+.empty-card p{font-size:13px}
+.primary-button,.outline-button{font-size:12px}
+.text-button{font-size:12px}
+.muted-meta{font-size:11px}
+.library-search{font-size:13px}
+.progress-count{font-size:11px}
+.passage-badge{font-size:11px}
+.workflow-tab-number{font-size:10px}
+.workflow-tab-label{font-size:11.5px}
+.panel-header p{font-size:12px}
+.field-label{font-size:11.5px}
+.field-control{font-size:13px}
+.field-help{font-size:10.5px}
+.ai-action-copy strong{font-size:12.5px}
+.ai-action-copy small{font-size:10.5px}
+.inline-error{font-size:11px}
+.small-danger-button{font-size:10.5px}
+.empty-note{font-size:11px}
+.field [data-field="manuscript"]{font-size:14px}
+.support-passage{font-size:11px}
+.support-progress-label{font-size:10px}
+.support-action{font-size:11.5px}
+.support-copy{font-size:11.5px}
+.source-stage summary{font-size:11.5px}
+.source-stage p{font-size:11.5px}
+.source-evidence-counts{font-size:10.5px}
+.evidence-card summary{font-size:11.5px}
+.evidence-block strong,.evidence-block p{font-size:11.5px}
+.evidence-note{font-size:10.5px}
+.footer-hint{font-size:11px}
+.guide-title strong{font-size:13px}
+.guide-title small{font-size:10.5px}
+.guide-message-stage{font-size:9.5px}
+.guide-message p{font-size:12.5px}
+.guide-stage-divider{font-size:9.5px}
+.guide-working{font-size:11px}
+.quick-chip{font-size:10.5px}
+.guide-input{font-size:13px}
+.guide-send{font-size:11.5px}
+.guide-privacy-note{font-size:9.5px}
+.modal-file-name{font-size:10.5px}
+.import-stat span{font-size:9.5px}
+.import-stat strong{font-size:11.5px}
+.modal-explain{font-size:11.5px}
+.choice-row{font-size:11.5px}
+.import-warning{font-size:10.5px}
+.source-modal-extras{font-size:11.5px}
+.source-evidence-section strong{font-size:10.5px}
+.queue-count{font-size:10.5px}
+.claim-status-filter,.claim-status-select{font-size:11.5px}
+.claim-identity strong{font-size:12.5px}
+.claim-identity span{font-size:10.5px}
+.claim-status-badge{font-size:9.5px}
+.claim-proposition{font-size:13px}
+.claim-evidence-meta p{font-size:10.5px}
+.claim-status-control{font-size:10.5px}
+.claim-save-notice{font-size:11px}
+.claim-limit-note{font-size:10.5px}
+.manuscript-claim-summary{font-size:13px}
+.manuscript-claim-coverage,.manuscript-claim-status-summary,.manuscript-claim-method-note{font-size:11px}
+.manuscript-claim-empty{font-size:12px}
+.manuscript-claim-paragraph-title{font-size:12px}
+.manuscript-claim-meta,.manuscript-claim-flags,.manuscript-claim-limit{font-size:10.5px}
+.manuscript-claim-kind{font-size:10.5px}
+.manuscript-claim-proposition{font-size:12.5px}
+.manuscript-claim-status-label,.manuscript-claim-save-state{font-size:10.5px}
+.cloud-account-label{font-size:11px}
+.cloud-account-field{font-size:12px}
+.cloud-account-footnote{font-size:12px}
+.cloud-account-preview-title{font-size:11px}
+.cloud-account-preview-line,.cloud-account-preview-list{font-size:12px}
+.manuscript-coach-intro{font-size:12.5px}
+.manuscript-coach-section h4{font-size:12.5px}
+.manuscript-coach-list{font-size:12.5px}
+.manuscript-coach-reference{font-size:11px}
+.manuscript-coach-label{font-size:13px}
+.manuscript-coach-detail,.manuscript-coach-question,.manuscript-coach-claim{font-size:12px}
+
+@media(max-width:650px){
+  .nav-item{font-size:13px}
+  .topbar-button,.outline-button,.primary-button,.ai-button{font-size:11px}
+  .breadcrumbs{font-size:11px}
+  .stat-label{font-size:11px}
+  .stat-note{font-size:10px}
+  .process-copy strong{font-size:12px}
+  .process-copy small{font-size:10.5px}
+  .sermon-card-title h3{font-size:13.5px}
+  .sermon-card-title p{font-size:11px}
+  .workflow-tab-label{font-size:10px}
+  .field-control{font-size:14px}
+  .source-stage p,.support-copy,.evidence-block p{font-size:11.5px}
+  .cloud-sync-meta{font-size:10.5px}
+}

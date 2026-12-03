@@ -85,9 +85,9 @@ IF NOT EXISTS (
       AND JSON_VALUE(sections, N'$.observe') = N'Synthetic observation'
       AND JSON_VALUE(sections, N'$.doctrine') = N'Synthetic doctrine'
       AND JSON_VALUE(sections, N'$.apply') = N'Synthetic discipleship'
-      AND JSON_VALUE(sections, N'._activeStage') = N'doctrine'
-      AND JSON_VALUE(sections, N'._activeStageUpdatedAt') = N'2026-12-03T18:00:00.000Z'
-      AND JSON_VALUE(sections, N'._futureMetadata.preserve') = N'yes'
+      AND JSON_VALUE(sections, N'$._activeStage') = N'doctrine'
+      AND JSON_VALUE(sections, N'$._activeStageUpdatedAt') = N'2026-12-03T18:00:00.000Z'
+      AND JSON_VALUE(sections, N'$._futureMetadata.preserve') = N'yes'
 )
     THROW 51000, 'Study stages, Doctrine marker, timestamp, or unknown JSON metadata did not round-trip.', 1;
 
@@ -122,7 +122,7 @@ IF NOT EXISTS (
     WHERE user_id = @TestUserId
       AND sermon_id = @TestSermonId
       AND JSON_VALUE(sermon_data, N'$.inductiveStudySource.sections.doctrine') = N'Source doctrine'
-      AND JSON_VALUE(sermon_data, N'._futureMetadata.preserve') = N'yes'
+      AND JSON_VALUE(sermon_data, N'$._futureMetadata.preserve') = N'yes'
 )
     THROW 51000, 'Kerygma nested IBS source or unknown JSON metadata did not round-trip.', 1;
 

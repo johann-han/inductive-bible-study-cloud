@@ -419,8 +419,30 @@ test('cloud sync failures expose a guarded retry action without bypassing first-
   assert.ok(app.includes('cloudAdapter.syncCloudSermons({ allowAccountSwitch: false })'));
   assert.ok(app.includes("retry.hidden = state.cloudTone !== 'error';"));
   assert.ok(css.includes('.cloud-retry-button[hidden]{display:none!important}'));
-  assert.ok(html.includes('styles.css?v=cloud-sync-retry-20261203'));
-  assert.ok(html.includes('app.js?v=cloud-sync-retry-20261203'));
+  assert.ok(html.includes('styles.css?v=cloud-sync-metadata-20261203'));
+  assert.ok(html.includes('app.js?v=cloud-sync-metadata-20261203'));
+});
+
+test('cloud sync metadata is visible and distinguishes pending uploads from the last successful sync', () => {
+  const root = path.join(__dirname, '..');
+  const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');
+  const adapter = fs.readFileSync(path.join(root, 'sermon-preview', 'cloud-adapter.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'sermon-preview', 'styles.css'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'sermon-preview', 'index.html'), 'utf8');
+
+  assert.ok(app.includes('function cloudSyncMetaPresentation()'));
+  assert.ok(app.includes('Upload pending · Last synced '));
+  assert.ok(app.includes('Last synced '));
+  assert.ok(app.includes("setAttribute('data-cloud-meta', '')"));
+  assert.ok(app.includes("node.classList.toggle('sync-pending', syncMetaState.pending)"));
+  assert.ok(adapter.includes('function getSyncMetadata') || adapter.includes('getSyncMetadata(userId)'));
+  assert.ok(adapter.includes('kerygma_cloud_sync_state_v1'));
+  assert.ok(adapter.includes('this.markSyncPending(ownerId)'));
+  assert.ok(adapter.includes('this.markSyncSucceeded(userId)'));
+  assert.ok(css.includes('.cloud-sync-meta.sync-pending'));
+  assert.ok(html.includes('cloud-adapter.js?v=cloud-sync-metadata-20261203'));
+  assert.ok(html.includes('app.js?v=cloud-sync-metadata-20261203'));
+  assert.ok(html.includes('styles.css?v=cloud-sync-metadata-20261203'));
 });
 
 test('Manuscript AI saves its preparation guide separately without composing or changing sermon prose', () => {

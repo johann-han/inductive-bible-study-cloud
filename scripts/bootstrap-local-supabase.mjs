@@ -117,17 +117,13 @@ function ensureBaseline() {
 
   const migrationPath = path.join(migrationDir, created[0]);
   const schema = readFileSync(schemaPath, 'utf8').replace(/\s*$/, '\n');
-  const expectedName = created[0].replace(/\.sql$/, baselineSuffix);
-
-  writeFileSync(migrationPath, schema, 'utf8');
-
-  if (expectedName !== created[0]) {
-    const finalPath = path.join(migrationDir, expectedName);
-    const { renameSync } = await import('node:fs');
-    renameSync(migrationPath, finalPath);
-    return expectedName;
+  if (!created[0].endsWith(baselineSuffix)) {
+    throw new Error(
+      'Supabase CLI created an unexpected migration filename: ' + created[0],
+    );
   }
 
+  writeFileSync(migrationPath, schema, 'utf8');
   return created[0];
 }
 

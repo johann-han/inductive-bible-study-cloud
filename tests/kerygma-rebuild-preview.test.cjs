@@ -389,6 +389,29 @@ test('redesigned PR preview requires explicit sign-in and confirmed cloud sync',
   assert.ok(app.includes("window.open('/sermon/index.html'"));
 });
 
+test('Manuscript AI prepares the user without composing or saving sermon prose', () => {
+  const root = path.join(__dirname, '..');
+  const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'sermon-preview', 'styles.css'), 'utf8');
+
+  assert.ok(app.includes('Prepare manuscript guide with AI'));
+  assert.ok(app.includes('You are a manuscript preparation coach, not a sermon writer.'));
+  assert.ok(app.includes('Do not write, draft, compose, paraphrase'));
+  assert.ok(app.includes('EXISTING MANUSCRIPT FOR REVIEW ONLY — DO NOT REWRITE OR REPLACE'));
+  assert.ok(app.includes('passageMovements'));
+  assert.ok(app.includes('outlineChecks'));
+  assert.ok(app.includes('claimsToVerify'));
+  assert.ok(app.includes('writerQuestions'));
+  assert.ok(app.includes('Questions and evidence checks — not sermon copy'));
+  assert.ok(app.includes('The AI preparation guide never changes this field.'));
+  assert.ok(app.includes('state.manuscriptCoachGuide = {'));
+  assert.ok(app.includes("if (profile !== 'manuscript') saveNow();"));
+  assert.ok(!app.includes("sermon.manuscript = answer"));
+  assert.ok(!app.includes('Draft manuscript with AI'));
+  assert.ok(css.includes('.manuscript-coach-guide'));
+  assert.ok(css.includes('.manuscript-coach-cards'));
+});
+
 test('preview scripts parse as JavaScript and preserve the existing Kerygma route', () => {
   const root = path.join(__dirname, '..');
   const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');

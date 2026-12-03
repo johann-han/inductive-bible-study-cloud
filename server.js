@@ -4,6 +4,18 @@ const path = require('path');
 const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
+const { createAzureSqlStore } = require('./lib/azure-sql-store');
+
+let azureSqlStore = null;
+
+function getAzureSqlStore() {
+  if (!azureSqlStore) {
+    // Load the native server driver only when the Azure SQL feature flag is enabled
+    // and a storage request is received. Existing Supabase deployments remain unchanged.
+    azureSqlStore = createAzureSqlStore({ sql: require('mssql') });
+  }
+  return azureSqlStore;
+}
 
 function loadEnv() {
   const envPath = path.join(__dirname, '.env');
@@ -432,6 +444,50 @@ const server = http.createServer(async (req, res) => {
   if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
     return send(res, 503, { error: 'Application APIs are disabled in pull request previews. Use an isolated staging backend before enabling cloud features.' });
   }
+  const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
+  if (storageMatch) {
+    if (process.env.IBS_AZURE_SQL_ENABLED !== 'true') {
+      return send(res, 503, { error: 'Azure SQL storage is not enabled on this service.' });
+    }
+    if (req.method !== 'GET' && req.method !== 'PUT') {
+      res.setHeader('Allow', 'GET, PUT');
+      return send(res, 405, { error: 'Use GET to read records or PUT to save a batch.' });
+    }
+
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status, { error: auth.error });
+
+    try {
+      const store = getAzureSqlStore();
+      const ownerId = auth.user.id;
+
+      if (req.method === 'GET') {
+        const rows = storageMatch[1] === 'studies'
+          ? await store.listStudies(ownerId)
+          : await store.listSermons(ownerId);
+        return send(res, 200, { rows });
+      }
+
+      const body = await readJson(req, 2 * 1024 * 1024);
+      if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
+        return send(res, 400, { error: 'The request body must contain a rows array.' });
+      }
+      const saved = storageMatch[1] === 'studies'
+        ? await store.upsertStudies(ownerId, body.rows)
+        : await store.upsertSermons(ownerId, body.rows);
+      return send(res, 200, { ok: true, saved });
+    } catch (error) {
+      if (error && error.statusCode === 400) {
+        return send(res, 400, { error: error.message });
+      }
+      // Do not return or log connection strings, SQL parameters, passwords or raw driver errors.
+      console.error('Azure SQL storage request failed:', {
+        code: error && error.code ? String(error.code) : 'AZURE_SQL_REQUEST_FAILED',
+        name: error && error.name ? String(error.name) : 'Error'
+      });
+      return send(res, 503, { error: 'Azure SQL storage is temporarily unavailable. Your local copy remains available.' });
+    }
+  }
   if (req.method === 'GET' && url.pathname === '/api/standard-cross-references') {
     try {
       const tsv = await getStandardCrossReferenceTsv();
@@ -695,6 +751,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       supabaseUrl: process.env.SUPABASE_URL || '',
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
+      storageProvider: process.env.IBS_AZURE_SQL_ENABLED === 'true' && process.env.IBS_STORAGE_PROVIDER === 'azure_sql' ? 'azure_sql' : 'supabase',
       geminiConfigured: !!process.env.GEMINI_API_KEY,
       openrouterConfigured: !!process.env.OPENROUTER_API_KEY,
       aiConfigured: Boolean(aiProvider),

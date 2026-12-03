@@ -460,7 +460,7 @@ test('cloud sync metadata is visible and distinguishes pending uploads from the 
   assert.ok(css.includes('.cloud-sync-meta.sync-pending'));
   assert.ok(html.includes('cloud-adapter.js?v=cloud-sync-metadata-20261203'));
   assert.ok(html.includes('app.js?v=cloud-sync-metadata-20261203'));
-  assert.ok(html.includes('styles.css?v=cloud-sync-metadata-20261203'));
+  assert.ok(html.includes('styles.css?v=readable-type-20261203'));
 });
 
 test('Manuscript AI saves its preparation guide separately without composing or changing sermon prose', () => {

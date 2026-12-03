@@ -468,7 +468,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { rows });
       }
 
-      const body = await readJson(req, 2 * 1024 * 1024);
+      const body = await readJson(req, 8 * 1024 * 1024);
       if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
         return send(res, 400, { error: 'The request body must contain a rows array.' });
       }

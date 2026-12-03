@@ -9179,6 +9179,12 @@ function renderStandardCrossReferenceList() {
 
     async function syncCloudStudyLibrary(options = {}) {
       const { quiet = false } = options;
+      const CLOUD_STUDY_SECTION_KEYS = new Set([
+        'observe', 'interpret', 'doctrine', 'apply',
+        '_scriptureMarkups', '_crossReferences', '_relatedPassages', '_verseMaps',
+        '_passageOutline', '_versionHistory', '_evidenceLinks', '_studyClaims',
+        '_stageReviews', '_activeStage', '_activeStageUpdatedAt'
+      ]);
       const stableCloudJson = value => {
         if (Array.isArray(value)) return '[' + value.map(stableCloudJson).join(',') + ']';
         if (value && typeof value === 'object') {
@@ -9292,7 +9298,8 @@ function renderStandardCrossReferenceList() {
             // Preserve unrecognised remote JSON metadata when an older local copy wins
             // the timestamp comparison. Local values take precedence on key collisions.
             cloudSectionExtras = { ...remoteSectionExtras, ...localSectionExtras };
-            mergedLibrary[key] = { book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews, cloudSectionExtras };
+            mergedLibrary[key] = { book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews };
+            mergedLibrary[key].cloudSectionExtras = cloudSectionExtras;
           } else {
             continue;
           }
@@ -9331,6 +9338,13 @@ function renderStandardCrossReferenceList() {
             String(remote.updated_at || '') === String(nextRow.updated_at || '') &&
             String(remote.deleted_at || '') === String(nextRow.deleted_at || '') &&
             String(remote.active_section || '') === String(nextRow.active_section || '') &&
+            JSON.stringify(normalizeStudyRelatedPassages(remote.sections?._relatedPassages)) === JSON.stringify(normalizeStudyRelatedPassages(nextRow.sections?._relatedPassages)) &&
+            JSON.stringify(normalizeVerseMaps(remote.sections?._verseMaps)) === JSON.stringify(normalizeVerseMaps(nextRow.sections?._verseMaps)) &&
+            JSON.stringify(normalizePassageOutline(remote.sections?._passageOutline)) === JSON.stringify(normalizePassageOutline(nextRow.sections?._passageOutline)) &&
+            JSON.stringify(normalizeStudyNoteVersionHistory(remote.sections?._versionHistory)) === JSON.stringify(normalizeStudyNoteVersionHistory(nextRow.sections?._versionHistory)) &&
+            JSON.stringify(normalizeStudyEvidenceLinks(remote.sections?._evidenceLinks)) === JSON.stringify(normalizeStudyEvidenceLinks(nextRow.sections?._evidenceLinks)) &&
+            JSON.stringify(normalizeStudyClaims(remote.sections?._studyClaims)) === JSON.stringify(normalizeStudyClaims(nextRow.sections?._studyClaims)) &&
+            JSON.stringify(normalizeStudyStageReviews(remote.sections?._stageReviews)) === JSON.stringify(normalizeStudyStageReviews(nextRow.sections?._stageReviews)) &&
             stableCloudJson(remote.sections || {}) === stableCloudJson(nextRow.sections);
           if (!remoteAlreadyMatches) rowsToUpsert.push(nextRow);
         }

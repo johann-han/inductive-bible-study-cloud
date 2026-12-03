@@ -1,4 +1,6 @@
-export type ObservationMarkupTag = 'key-word' | 'repeated-idea' | 'contrast' | 'command' | 'promise' | 'question';
+import type { ScriptureMarkupId } from './scripture-markup.mjs';
+
+export type ObservationMarkupTag = ScriptureMarkupId;
 export type PassageObservation = {
   id: string;
   kind: 'verse' | 'phrase';

@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const migration = fs.readFileSync(
-  path.join(root, 'supabase/migrations/202611040001_security_hardening.sql'),
+  path.join(root, 'supabase/archived-remote-migrations/202611040001_security_hardening.sql'),
   'utf8'
 );
 const bootstrap = fs.readFileSync(path.join(root, 'supabase_schema.sql'), 'utf8');

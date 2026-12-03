@@ -68,7 +68,7 @@ function cloudSectionExtras(sectionPayload) {
   const extras = {};
   Object.entries(sectionPayload).forEach(function (entry) {
     const key = entry[0];
-    if (STAGE_KEY_SET.has(key) || CLOUD_METADATA_KEYS.has(key) || key === DOCTRINE_ACTIVE_STAGE_MARKER) return;
+    if (STAGE_KEY_SET.has(key) || CLOUD_METADATA_KEYS.has(key) || key === DOCTRINE_ACTIVE_STAGE_MARKER || key === DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER) return;
     extras[key] = cloneJson(entry[1], null);
   });
   return extras;

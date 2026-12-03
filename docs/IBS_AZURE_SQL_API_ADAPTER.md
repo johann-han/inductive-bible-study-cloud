@@ -29,7 +29,7 @@ The API is dormant unless IBS_AZURE_SQL_ENABLED=true.
 | GET | /api/storage/sermons | Return the authenticated user's Kerygma sermon rows |
 | PUT | /api/storage/sermons | Upsert a batch of Kerygma sermon rows |
 
-PUT request bodies have the shape { "rows": [ ... ] }. Batches are limited to 200 rows and a 2 MiB request body. Each route returns { "rows": [...] } for GET and { "ok": true, "saved": n } for PUT.
+PUT request bodies have the shape { "rows": [ ... ] }. Batches are limited to 200 rows and a 8 MiB request body. Each route returns { "rows": [...] } for GET and { "ok": true, "saved": n } for PUT.
 
 The row payloads retain the current study_records and kerygma_sermons field contracts. JSON content, including unknown/future metadata and nested IBS source packets, is stored without flattening.
 

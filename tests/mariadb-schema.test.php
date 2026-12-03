@@ -73,6 +73,7 @@ $expectedTables = [
     'ibs_users',
     'ibs_user_sessions',
     'ibs_invitation_tokens',
+    'ibs_rate_limits',
     'study_records',
     'kerygma_sermons',
     'ibs_access_requests',

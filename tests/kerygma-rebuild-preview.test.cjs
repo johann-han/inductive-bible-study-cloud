@@ -419,8 +419,8 @@ test('cloud sync failures expose a guarded retry action without bypassing first-
   assert.ok(app.includes('cloudAdapter.syncCloudSermons({ allowAccountSwitch: false })'));
   assert.ok(app.includes("retry.hidden = state.cloudTone !== 'error';"));
   assert.ok(css.includes('.cloud-retry-button[hidden]{display:none!important}'));
-  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
-  assert.ok(html.includes('app.js?v=high-contrast-20261203'));
+  assert.ok(html.includes('styles.css?v=brand-high-contrast-20261203'));
+  assert.ok(html.includes('app.js?v=brand-high-contrast-20261203'));
 });
 
 test('Kerygma preview increases supporting text sizes across dashboard, workflow and editor', () => {
@@ -438,7 +438,7 @@ test('Kerygma preview increases supporting text sizes across dashboard, workflow
   assert.ok(css.includes('.guide-message p{font-size:12.5px}'));
   assert.ok(css.includes('@media(max-width:650px)'));
   assert.ok(css.includes('.workflow-tab-label{font-size:10px}'));
-  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
+  assert.ok(html.includes('styles.css?v=brand-high-contrast-20261203'));
 });
 
 test('Kerygma high contrast workspace can be toggled accessibly and remembers the browser preference', () => {
@@ -457,13 +457,32 @@ test('Kerygma high contrast workspace can be toggled accessibly and remembers th
   assert.ok(app.includes("contrast.setAttribute('data-contrast-toggle', '')"));
   assert.ok(app.includes("Switch to high contrast"));
   assert.ok(css.includes('html.high-contrast{'));
-  assert.ok(css.includes('background:#000'));
-  assert.ok(css.includes('color:#fff'));
-  assert.ok(css.includes('outline:4px solid #ffff00'));
+  assert.ok(css.includes('background:#071F18'));
+  assert.ok(css.includes('color:#FFFFFF'));
+  assert.ok(css.includes('outline:4px solid #F0D29C'));
+  assert.ok(css.includes('--contrast-canvas:#071F18'));
+  assert.ok(css.includes('--contrast-surface:#0D2B20'));
+  assert.ok(css.includes('--contrast-panel:#113629'));
+  assert.ok(css.includes('--contrast-brand:#245B45'));
+  assert.ok(css.includes('--contrast-accent:#F0D29C'));
+  const luminance = hex => {
+    const channels = hex.slice(1).match(/../g).map(value => parseInt(value, 16) / 255);
+    const linear = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const contrastRatio = (first, second) => {
+    const values = [luminance(first), luminance(second)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+  };
+  assert.ok(contrastRatio('#FFFFFF', '#071F18') >= 7, 'main text exceeds WCAG AAA contrast');
+  assert.ok(contrastRatio('#DCE8DF', '#0D2B20') >= 7, 'secondary text exceeds WCAG AAA contrast');
+  assert.ok(contrastRatio('#F0D29C', '#173F31') >= 7, 'gold accent exceeds WCAG AAA contrast');
+  assert.ok(contrastRatio('#FFFFFF', '#245B45') >= 7, 'brand green controls exceed WCAG AAA contrast');
+  assert.ok(contrastRatio('#173F31', '#F0D29C') >= 7, 'primary button text exceeds WCAG AAA contrast');
   assert.ok(css.includes('.contrast-toggle[aria-pressed="true"]'));
   assert.ok(css.includes('#kerygma-rebuild-root .topbar-actions{flex-wrap:wrap;justify-content:flex-start}'));
   assert.ok(css.includes('@media(max-width:650px)'));
-  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
+  assert.ok(html.includes('styles.css?v=brand-high-contrast-20261203'));
   assert.ok(!adapter.includes('kerygma_workspace_contrast_v1'), 'display preference stays outside cloud sermon syncing');
 });
 
@@ -485,8 +504,8 @@ test('cloud sync metadata is visible and distinguishes pending uploads from the 
   assert.ok(adapter.includes('this.markSyncSucceeded(userId)'));
   assert.ok(css.includes('.cloud-sync-meta.sync-pending'));
   assert.ok(html.includes('cloud-adapter.js?v=cloud-sync-metadata-20261203'));
-  assert.ok(html.includes('app.js?v=high-contrast-20261203'));
-  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
+  assert.ok(html.includes('app.js?v=brand-high-contrast-20261203'));
+  assert.ok(html.includes('styles.css?v=brand-high-contrast-20261203'));
 });
 
 test('Manuscript AI saves its preparation guide separately without composing or changing sermon prose', () => {

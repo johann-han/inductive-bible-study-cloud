@@ -458,7 +458,10 @@ const server = http.createServer(async (req, res) => {
   }
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
   if (storageMatch) {
-    if (process.env.IBS_AZURE_SQL_ENABLED !== 'true') {
+    const azureStorageEnabled = IS_PULL_REQUEST_PREVIEW
+      ? !!(previewConfig && previewConfig.enabled)
+      : process.env.IBS_AZURE_SQL_ENABLED === 'true';
+    if (!azureStorageEnabled) {
       return send(res, 503, { error: 'Azure SQL storage is not enabled on this service.' });
     }
     if (req.method !== 'GET' && req.method !== 'PUT') {

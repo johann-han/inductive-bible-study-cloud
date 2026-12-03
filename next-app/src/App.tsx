@@ -264,6 +264,9 @@ export default function App() {
   const [previewWordMarkup, setPreviewWordMarkup] = useState(() => readPreviewWordMarkup());
   const [showMarkupReview, setShowMarkupReview] = useState(false);
   const [showObservationIndex, setShowObservationIndex] = useState(false);
+  const [showRelationshipPanel, setShowRelationshipPanel] = useState(() =>
+    typeof window === 'undefined' || window.matchMedia('(min-width: 901px)').matches
+  );
   const [observationIndexChapters, setObservationIndexChapters] = useState<Record<string, BibleChapter>>({});
   const [observationIndexStatus, setObservationIndexStatus] = useState<'idle' | 'loading' | 'ready'>('idle');
   const [observationIndexSearch, setObservationIndexSearch] = useState('');
@@ -1889,22 +1892,9 @@ export default function App() {
                 })}
               </div>
               <p className="markup-storage-note">{selectedTextMarkup ? 'These markings apply to the highlighted words or phrase. Clear the text selection to mark whole verses.' : 'Highlight a word or phrase to mark only that text, or select whole verses to mark the complete verses. Markings are saved in this browser preview only.'}</p>
-              <details className="markup-relationship-panel">
-                <summary>
-                  <span><strong>Relationship conjunction or connecting word</strong><small>Classify the function of a highlighted connector · {relationshipMarkupTypes.length} categories</small></span>
-                </summary>
-                <p className="markup-relationship-help">Select a connecting word or phrase in the passage, then choose the function it serves in that sentence. The same word can serve different functions depending on its context.</p>
-                <div className="markup-relationship-grid">
-                  {relationshipMarkupTypes.map(type => {
-                    const active = selectedTextMarkup ? (previewWordMarkup[passageDraftKey]?.[String(selectedTextMarkup.verse)] || []).some(range => range.start === selectedTextMarkup.start && range.end === selectedTextMarkup.end && range.tags.includes(type.id)) : selectedVerseNumbers.length > 0 && selectedVerseNumbers.every(verseNumber => (previewMarkup[passageDraftKey]?.[String(verseNumber)] || []).includes(type.id));
-                    return <button key={type.id} type="button" className={active ? 'markup-relationship-chip active' : 'markup-relationship-chip'} aria-pressed={active} aria-label={type.label + '. Examples: ' + (type.examples || '') + (type.explanation ? '. ' + type.explanation : '')} title={type.label + ': ' + (type.examples || '')} disabled={selectedTextMarkup === null && selectedVerseNumbers.length === 0} onClick={() => { if (selectedTextMarkup) setPreviewWordMarkup(previous => toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)); else if (selectedVerseNumbers.length) setPreviewMarkup(previous => selectedVerseNumbers.reduce((next, verseNumber) => toggleVerseMarkup(next, passageDraftKey, verseNumber, type.id), previous)); }}>
-                      <span className="markup-relationship-swatch" style={{backgroundColor:markupColors[type.id]}}>{type.symbol}</span>
-                      <span className="markup-relationship-copy"><em>{type.label}</em><small>{type.examples}</small>{type.explanation && <small className="markup-relationship-explanation">{type.explanation}</small>}</span>
-                    </button>;
-                  })}
-                </div>
-              </details>
+              
               <div className="markup-tools-row">
+                <button className="text-button relationship-panel-toggle" type="button" onClick={() => setShowRelationshipPanel(value => !value)} aria-expanded={showRelationshipPanel} aria-controls="relationship-markup-sidebar">{showRelationshipPanel ? 'Hide connecting words panel' : 'Show connecting words panel'}</button>
                 <button className="text-button" type="button" onClick={() => setShowObservationIndex(value => !value)} aria-expanded={showObservationIndex}>{showObservationIndex ? 'Hide observation index' : 'Open observation index'}</button>
                 <div className="markup-legend" aria-label="General observation markup legend">{observationMarkupTypes.map(type => <span key={type.id}><i style={{backgroundColor:markupColors[type.id]}} />{type.label}</span>)}</div>
                 <button className="text-button" type="button" onClick={() => setShowMarkupReview(value => !value)} aria-expanded={showMarkupReview}>{showMarkupReview ? 'Hide markup review' : 'Review passage markings'}</button>
@@ -1982,7 +1972,34 @@ export default function App() {
                 })()}
               </section>}
             </div>
-            <p className="verse-selection-hint">Click verses to add or remove them. Hold Shift and click another verse to select the entire passage between them.</p>
+            <div className="reader-content-layout">
+              {showRelationshipPanel && <aside id="relationship-markup-sidebar" className="markup-relationship-sidebar" aria-label="Relationship conjunction and connecting word categories">
+                <div className="markup-relationship-sidebar-heading">
+                  <div><span className="eyebrow">OBSERVATION TOOL</span><h3>Connecting words</h3><p>Relationship conjunctions and connecting-word functions</p></div>
+                  <button type="button" className="markup-sidebar-close" onClick={() => setShowRelationshipPanel(false)} aria-label="Hide connecting words panel">×</button>
+                </div>
+                {selectedTextMarkup ? <div className="markup-selected-connector" aria-live="polite">
+                  <span className="eyebrow">SELECTED CONNECTING WORD</span>
+                  <strong>“{selectedTextMarkup.text}”</strong>
+                  <small>{book} {chapter}:{selectedTextMarkup.verse}</small>
+                  <button type="button" className="text-button" onClick={() => {setSelectedTextMarkup(null);window.getSelection()?.removeAllRanges();}}>Clear text selection</button>
+                </div> : selectedVerseNumbers.length ? <div className="markup-selected-connector" aria-live="polite">
+                  <span className="eyebrow">{selectedVerseNumbers.length === 1 ? 'SELECTED VERSE' : 'SELECTED VERSES'}</span>
+                  <strong>{selectedVerseCitation}</strong>
+                  <small>Select a connecting word in the passage to apply a phrase-level category.</small>
+                </div> : <p className="markup-relationship-help">Select a connecting word or phrase in the passage. Then choose the function it serves in its sentence. The same word can serve different functions depending on its context.</p>}
+                <div className="markup-relationship-grid">
+                  {relationshipMarkupTypes.map(type => {
+                    const active = selectedTextMarkup ? (previewWordMarkup[passageDraftKey]?.[String(selectedTextMarkup.verse)] || []).some(range => range.start === selectedTextMarkup.start && range.end === selectedTextMarkup.end && range.tags.includes(type.id)) : selectedVerseNumbers.length > 0 && selectedVerseNumbers.every(verseNumber => (previewMarkup[passageDraftKey]?.[String(verseNumber)] || []).includes(type.id));
+                    return <button key={type.id} type="button" className={active ? 'markup-relationship-chip active' : 'markup-relationship-chip'} aria-pressed={active} aria-label={type.label + '. Examples: ' + (type.examples || '') + (type.explanation ? '. ' + type.explanation : '')} title={type.label + ': ' + (type.examples || '')} disabled={selectedTextMarkup === null && selectedVerseNumbers.length === 0} onClick={() => { if (selectedTextMarkup) setPreviewWordMarkup(previous => toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)); else if (selectedVerseNumbers.length) setPreviewMarkup(previous => selectedVerseNumbers.reduce((next, verseNumber) => toggleVerseMarkup(next, passageDraftKey, verseNumber, type.id), previous)); }}>
+                      <span className="markup-relationship-swatch" style={{backgroundColor:markupColors[type.id]}}>{type.symbol}</span>
+                      <span className="markup-relationship-copy"><em>{type.label}</em><small>{type.examples}</small>{type.explanation && <small className="markup-relationship-explanation">{type.explanation}</small>}</span>
+                    </button>;
+                  })}
+                </div>
+              </aside>}
+              <div className="reader-content-main">
+                <p className="verse-selection-hint">Click verses to add or remove them. Hold Shift and click another verse to select the entire passage between them.</p>
             <div className="verse-list" style={{fontSize, ...Object.fromEntries(SCRIPTURE_MARKUP_TYPES.map(type => ['--markup-'+type.id, markupColors[type.id]])) as React.CSSProperties}} aria-live="polite" aria-label="Bible verses. Click to select individual verses; Shift-click another verse to select a continuous passage.">
               {loadingBible && <div className="reader-message" role="status">Loading {book} {chapter}…</div>}
               {!loadingBible && bibleError && <div className="reader-error" role="alert"><strong>Scripture could not be loaded.</strong><p>{bibleError}</p><button className="outline-button" type="button" onClick={() => setReaderReload(value => value + 1)}>Try again</button></div>}
@@ -2024,6 +2041,8 @@ export default function App() {
               {readerNotice && <p className="verse-action-notice" role="status">{readerNotice}</p>}
             </div>}
             <div className="reader-footer"><span>Text source: {bible?.source || 'Bible text provider'} · Strong’s annotations are {showStrongs ? 'on' : 'off'}.</span></div>
+              </div>
+            </div>
             {selectedMorphology || lexiconLoading || lexiconError || lexicon ? <section className={lexiconExpanded ? 'lexicon-panel word-study-sheet expanded' : 'lexicon-panel word-study-sheet'} aria-live="polite" aria-label="Strong's lexicon entry">
               <button type="button" className="word-study-handle" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}><span aria-hidden="true"/><span>{lexiconExpanded ? 'Show less' : 'Expand word study'}</span></button>
               <div className="lexicon-heading"><div><span className="eyebrow">WORD STUDY · {lexicon?.id || 'LOADING'}</span><h3>{lexiconWord}</h3></div><div className="word-study-heading-actions"><button className="word-study-expand-button" type="button" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}>{lexiconExpanded ? 'Collapse' : 'Expand'}</button><button className="tool-button" type="button" onClick={() => { lexiconRequestRef.current += 1; setLexicon(null); setSelectedMorphology(null); setLexiconError(''); setLexiconWord(''); setLexiconLoading(false); setLexiconExpanded(false); }} aria-label="Close lexicon entry">×</button></div></div>

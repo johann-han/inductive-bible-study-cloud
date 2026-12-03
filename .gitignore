@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+*.log
+npm-debug.log*
+.DS_Store
+
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Supabase CLI state and local runtime artifacts
+supabase/.temp/
+supabase/.branches/
+supabase/.cache/
+supabase/.local/

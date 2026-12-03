@@ -5876,7 +5876,7 @@ function renderStandardCrossReferenceList() {
     const workspaceClaimEvidenceState = { stage: null, statement: '' };
 
     const isIbsAdminDashboardRoute = /^\/admin\/?$/.test(window.location.pathname);
-    const cloudSyncState = { client: null, user: null, isAdmin: false, adminStatusChecked: false, configLoaded: false, configured: false, syncing: false, syncTimer: null, lastError: '', lastSuccessfulSyncAt: 0 };
+    const cloudSyncState = { client: null, user: null, isAdmin: false, adminStatusChecked: false, configLoaded: false, configured: false, storageProvider: 'supabase', syncing: false, syncTimer: null, lastError: '', lastSuccessfulSyncAt: 0 };
 
     function readStudyTombstones() {
       try {
@@ -9109,28 +9109,84 @@ function renderStandardCrossReferenceList() {
       if (changed) writeStudyLibrary(library);
     }
 
+    function normalizeCloudStageTimestamp(value) {
+      const parsed = Date.parse(value || '');
+      return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+    }
+
+    function stableCloudJson(value) {
+      if (Array.isArray(value)) return '[' + value.map(stableCloudJson).join(',') + ']';
+      if (value && typeof value === 'object') {
+        return '{' + Object.keys(value).sort().map(key =>
+          JSON.stringify(key) + ':' + stableCloudJson(value[key])
+        ).join(',') + '}';
+      }
+      return JSON.stringify(value);
+    }
+
+    const CLOUD_STUDY_SECTION_KEYS = new Set([
+      'observe', 'interpret', 'doctrine', 'apply',
+      '_scriptureMarkups', '_crossReferences', '_relatedPassages', '_verseMaps',
+      '_passageOutline', '_versionHistory', '_evidenceLinks', '_studyClaims',
+      '_stageReviews', '_activeStage', '_activeStageUpdatedAt'
+    ]);
+
     function cloudRowToRecord(row) {
+      const cloudSections = row.sections && typeof row.sections === 'object' && !Array.isArray(row.sections)
+        ? row.sections : {};
+      const updatedAt = normalizeCloudStageTimestamp(row.updated_at) ||
+        normalizeCloudStageTimestamp(row.deleted_at) || new Date().toISOString();
+      const markerUpdatedAt = normalizeCloudStageTimestamp(cloudSections._activeStageUpdatedAt);
+      const hasFreshDoctrineMarker = cloudSections._activeStage === 'doctrine' &&
+        !!markerUpdatedAt && markerUpdatedAt === normalizeCloudStageTimestamp(row.updated_at);
+      const activeSection = hasFreshDoctrineMarker
+        ? 'doctrine'
+        : (NOTE_SECTION_LABELS[row.active_section] ? row.active_section : 'observe');
+      const cloudSectionExtras = Object.fromEntries(
+        Object.entries(cloudSections).filter(([key]) => !CLOUD_STUDY_SECTION_KEYS.has(key))
+      );
       return {
         book: row.book,
         chapter: Number(row.chapter),
         sections: {
-          observe: String(row.sections?.observe || ''),
-          interpret: String(row.sections?.interpret || ''),
-          doctrine: String(row.sections?.doctrine || ''),
-          apply: String(row.sections?.apply || '')
+          observe: String(cloudSections.observe || ''),
+          interpret: String(cloudSections.interpret || ''),
+          doctrine: String(cloudSections.doctrine || ''),
+          apply: String(cloudSections.apply || '')
         },
-        scriptureMarkups: Array.isArray(row.sections?._scriptureMarkups) ? row.sections._scriptureMarkups : [],
-        crossReferences: Array.isArray(row.sections?._crossReferences) ? row.sections._crossReferences : [],
-        relatedPassages: normalizeStudyRelatedPassages(row.sections?._relatedPassages),
-        verseMaps: normalizeVerseMaps(row.sections?._verseMaps),
-        passageOutline: normalizePassageOutline(row.sections?._passageOutline),
-        versionHistory: normalizeStudyNoteVersionHistory(row.sections?._versionHistory),
-        evidenceLinks: normalizeStudyEvidenceLinks(row.sections?._evidenceLinks),
-        studyClaims: normalizeStudyClaims(row.sections?._studyClaims),
-        stageReviews: normalizeStudyStageReviews(row.sections?._stageReviews),
-        activeSection: NOTE_SECTION_LABELS[row.active_section] ? row.active_section : 'observe',
-        updatedAt: row.updated_at || row.deleted_at || new Date().toISOString()
+        scriptureMarkups: Array.isArray(cloudSections._scriptureMarkups) ? cloudSections._scriptureMarkups : [],
+        crossReferences: Array.isArray(cloudSections._crossReferences) ? cloudSections._crossReferences : [],
+        relatedPassages: normalizeStudyRelatedPassages(cloudSections._relatedPassages),
+        verseMaps: normalizeVerseMaps(cloudSections._verseMaps),
+        passageOutline: normalizePassageOutline(cloudSections._passageOutline),
+        versionHistory: normalizeStudyNoteVersionHistory(cloudSections._versionHistory),
+        evidenceLinks: normalizeStudyEvidenceLinks(cloudSections._evidenceLinks),
+        studyClaims: normalizeStudyClaims(cloudSections._studyClaims),
+        stageReviews: normalizeStudyStageReviews(cloudSections._stageReviews),
+        cloudSectionExtras,
+        activeSection,
+        updatedAt
       };
+    }
+
+    async function requestAzureSqlStudyStorage(rows) {
+      const { data, error } = await cloudSyncState.client.auth.getSession();
+      const accessToken = data?.session?.access_token;
+      if (error || !accessToken) throw new Error('Your sign-in session has expired. Sign in again before syncing studies.');
+
+      const isWrite = Array.isArray(rows);
+      const response = await fetch('/api/storage/studies', {
+        method: isWrite ? 'PUT' : 'GET',
+        headers: {
+          Authorization: 'Bearer ' + accessToken,
+          ...(isWrite ? { 'Content-Type': 'application/json' } : {})
+        },
+        ...(isWrite ? { body: JSON.stringify({ rows }) } : {}),
+        cache: 'no-store'
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Azure SQL could not complete the study storage request.');
+      return isWrite ? payload : (Array.isArray(payload.rows) ? payload.rows : []);
     }
 
     async function syncCloudStudyLibrary(options = {}) {
@@ -9151,11 +9207,17 @@ function renderStandardCrossReferenceList() {
         saveActiveStudyNote();
         migrateAllLegacyLocalNotes();
         if (!quiet) setCloudStatus('Syncing local and cloud studies…', 'normal');
-        const { data: cloudRows, error } = await cloudSyncState.client
-          .from('study_records')
-          .select('book,chapter,sections,active_section,updated_at,deleted_at')
-          .eq('user_id', cloudSyncState.user.id);
-        if (error) throw error;
+        let cloudRows;
+        if (cloudSyncState.storageProvider === 'azure_sql') {
+          cloudRows = await requestAzureSqlStudyStorage();
+        } else {
+          const cloudResult = await cloudSyncState.client
+            .from('study_records')
+            .select('book,chapter,sections,active_section,updated_at,deleted_at')
+            .eq('user_id', cloudSyncState.user.id);
+          if (cloudResult.error) throw cloudResult.error;
+          cloudRows = cloudResult.data || [];
+        }
 
         const localLibrary = readStudyLibrary();
         const localTombstones = readStudyTombstones();
@@ -9185,14 +9247,15 @@ function renderStandardCrossReferenceList() {
             return a.kind === 'deleted' ? -1 : 1;
           });
           const winner = candidates[0];
-          let book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews;
+          let book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews, cloudSectionExtras;
           if (winner.kind === 'deleted') {
             const split = key.lastIndexOf('::');
             book = winner.record?.book || remote?.book || key.slice(0, split);
             chapter = Number(winner.record?.chapter || remote?.chapter || key.slice(split + 2));
             updatedAt = winner.time || new Date().toISOString();
             mergedTombstones[key] = updatedAt;
-            sections = { observe: '', interpret: '', apply: '' };
+            sections = { observe: '', interpret: '', doctrine: '', apply: '' };
+            cloudSectionExtras = {};
             activeSection = 'observe';
             scriptureMarkups = [];
             crossReferences = [];
@@ -9224,48 +9287,61 @@ function renderStandardCrossReferenceList() {
             evidenceLinks = normalizeStudyEvidenceLinks(rec.evidenceLinks);
             studyClaims = normalizeStudyClaims(rec.studyClaims);
             stageReviews = normalizeStudyStageReviews(rec.stageReviews);
-            mergedLibrary[key] = { book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews };
+            cloudSectionExtras = rec.cloudSectionExtras && typeof rec.cloudSectionExtras === 'object' && !Array.isArray(rec.cloudSectionExtras)
+              ? rec.cloudSectionExtras : {};
+            mergedLibrary[key] = { book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews, cloudSectionExtras };
           } else {
             continue;
+          }
+          const nextCloudSections = {
+            ...(cloudSectionExtras || {}),
+            ...sections,
+            _scriptureMarkups: scriptureMarkups,
+            _crossReferences: crossReferences,
+            _relatedPassages: relatedPassages,
+            _verseMaps: verseMaps,
+            _passageOutline: passageOutline,
+            _versionHistory: versionHistory,
+            _evidenceLinks: evidenceLinks,
+            _studyClaims: studyClaims,
+            _stageReviews: stageReviews
+          };
+          if (activeSection === 'doctrine' && winner.kind !== 'deleted') {
+            nextCloudSections._activeStage = 'doctrine';
+            nextCloudSections._activeStageUpdatedAt = updatedAt;
+          } else {
+            delete nextCloudSections._activeStage;
+            delete nextCloudSections._activeStageUpdatedAt;
           }
           const nextRow = {
             user_id: cloudSyncState.user.id,
             book,
             chapter,
-            sections: { ...sections, _scriptureMarkups: scriptureMarkups, _crossReferences: crossReferences, _relatedPassages: relatedPassages, _verseMaps: verseMaps, _passageOutline: passageOutline, _versionHistory: versionHistory, _evidenceLinks: evidenceLinks, _studyClaims: studyClaims, _stageReviews: stageReviews },
-            active_section: activeSection,
+            sections: nextCloudSections,
+            active_section: activeSection === 'doctrine' ? 'interpret' : activeSection,
             updated_at: updatedAt,
             deleted_at: winner.kind === 'deleted' ? updatedAt : null
           };
-          // Avoid rewriting unchanged rows on routine background refreshes.
+          // Compare the complete JSON object so future metadata is neither lost nor
+          // needlessly rewritten during routine background refreshes.
           const remoteAlreadyMatches = remote &&
             String(remote.updated_at || '') === String(nextRow.updated_at || '') &&
             String(remote.deleted_at || '') === String(nextRow.deleted_at || '') &&
             String(remote.active_section || '') === String(nextRow.active_section || '') &&
-            String(remote.sections?.observe || '') === String(nextRow.sections.observe || '') &&
-            String(remote.sections?.interpret || '') === String(nextRow.sections.interpret || '') &&
-            String(remote.sections?.doctrine || '') === String(nextRow.sections.doctrine || '') &&
-            String(remote.sections?.apply || '') === String(nextRow.sections.apply || '') &&
-            JSON.stringify(Array.isArray(remote.sections?._scriptureMarkups) ? remote.sections._scriptureMarkups : []) ===
-              JSON.stringify(Array.isArray(nextRow.sections?._scriptureMarkups) ? nextRow.sections._scriptureMarkups : []) &&
-            JSON.stringify(Array.isArray(remote.sections?._crossReferences) ? remote.sections._crossReferences : []) ===
-              JSON.stringify(Array.isArray(nextRow.sections?._crossReferences) ? nextRow.sections._crossReferences : []) &&
-            JSON.stringify(normalizeStudyRelatedPassages(remote.sections?._relatedPassages)) === JSON.stringify(normalizeStudyRelatedPassages(nextRow.sections?._relatedPassages)) &&
-            JSON.stringify(normalizeVerseMaps(remote.sections?._verseMaps)) === JSON.stringify(normalizeVerseMaps(nextRow.sections?._verseMaps)) &&
-            JSON.stringify(normalizePassageOutline(remote.sections?._passageOutline)) === JSON.stringify(normalizePassageOutline(nextRow.sections?._passageOutline)) &&
-            JSON.stringify(normalizeStudyNoteVersionHistory(remote.sections?._versionHistory)) === JSON.stringify(normalizeStudyNoteVersionHistory(nextRow.sections?._versionHistory)) &&
-            JSON.stringify(normalizeStudyEvidenceLinks(remote.sections?._evidenceLinks)) === JSON.stringify(normalizeStudyEvidenceLinks(nextRow.sections?._evidenceLinks)) &&
-            JSON.stringify(normalizeStudyClaims(remote.sections?._studyClaims)) === JSON.stringify(normalizeStudyClaims(nextRow.sections?._studyClaims)) &&
-            JSON.stringify(normalizeStudyStageReviews(remote.sections?._stageReviews)) === JSON.stringify(normalizeStudyStageReviews(nextRow.sections?._stageReviews));
+            stableCloudJson(remote.sections || {}) === stableCloudJson(nextRow.sections);
           if (!remoteAlreadyMatches) rowsToUpsert.push(nextRow);
         }
 
         // A single transactional-style batch upsert makes the merged result converge on the next sync.
         if (rowsToUpsert.length) {
-          const { error: upsertError } = await cloudSyncState.client
-            .from('study_records')
-            .upsert(rowsToUpsert, { onConflict: 'user_id,book,chapter' });
-          if (upsertError) throw upsertError;
+          if (cloudSyncState.storageProvider === 'azure_sql') {
+            await requestAzureSqlStudyStorage(rowsToUpsert);
+          } else {
+            const { error: upsertError } = await cloudSyncState.client
+              .from('study_records')
+              .upsert(rowsToUpsert, { onConflict: 'user_id,book,chapter' });
+            if (upsertError) throw upsertError;
+          }
         }
         // Rebase local edits made while the network request was in flight.
         // Otherwise this sync's older snapshot could overwrite text typed on the phone.
@@ -9431,6 +9507,7 @@ function renderStandardCrossReferenceList() {
         const response = await fetch('/api/config', { cache: 'no-store' });
         const config = await response.json();
         cloudSyncState.configLoaded = true;
+        cloudSyncState.storageProvider = config.storageProvider === 'azure_sql' ? 'azure_sql' : 'supabase';
         cloudSyncState.configured = !!(config.supabaseUrl && config.supabaseAnonKey);
         if (!cloudSyncState.configured) {
           setHomeAuthStatus('Account sign-in is temporarily unavailable. Please contact the IBS administrator.', 'error');

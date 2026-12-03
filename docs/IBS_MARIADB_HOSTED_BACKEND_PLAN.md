@@ -40,6 +40,7 @@ The schema uses InnoDB, foreign keys and DATETIME(6) values interpreted as UTC. 
 | ibs_users | Invitation-only app accounts, role, status and password hash |
 | ibs_user_sessions | Hashed opaque session token, CSRF token hash, expiry and revocation |
 | ibs_invitation_tokens | Hashed one-time invitation tokens |
+| ibs_rate_limits | Persistent login, invitation and access-request rate-limit buckets |
 | study_records | IBS per-user book/chapter notes, all four stages, JSON metadata and soft deletion |
 | kerygma_sermons | Kerygma per-user sermon payload and soft deletion |
 | ibs_access_requests | Public requests for access, privately reviewed by administrators |

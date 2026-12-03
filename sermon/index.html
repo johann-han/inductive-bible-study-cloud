@@ -1174,7 +1174,7 @@
                         if (!window.supabase || typeof window.supabase.createClient !== 'function') {
                             throw new Error('The Supabase client library could not load. Refresh the page and try again.');
                         }
-                        this.aiConfigured = config.aiConfigured === true || config.geminiConfigured === true || config.openrouterConfigured === true;
+                        this.aiConfigured = config.aiConfigured === true || config.cloudflareAiConfigured === true || config.openrouterConfigured === true;
                         this.aiProvider = config.aiProvider || (config.geminiConfigured ? 'Gemini' : config.openrouterConfigured ? 'OpenRouter' : '');
                         this.supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
                             auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -1187,7 +1187,7 @@
 
             async getSermonAccessToken() {
                 const config = await this.ensureSupabaseClient();
-                const aiConfigured = config.aiConfigured === true || config.geminiConfigured === true || config.openrouterConfigured === true;
+                const aiConfigured = config.aiConfigured === true || config.cloudflareAiConfigured === true || config.openrouterConfigured === true;
                 if (!aiConfigured) {
                     throw new Error('No AI provider is configured on the server yet. In Render → Environment, set OPENROUTER_API_KEY or GEMINI_API_KEY. Sermon storage and local notes still work. Never paste an API key into this page or chat.');
                 }

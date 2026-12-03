@@ -110,7 +110,7 @@ test('public access request endpoint validates input, rate-limits requests and s
 });
 
 test('access request records are private and available only to the server service role', () => {
-  const migrationPath = path.join(root, 'supabase', 'migrations', '20261105190000_ibs_access_requests.sql');
+  const migrationPath = path.join(root, 'supabase', 'archived-remote-migrations', '20261105190000_ibs_access_requests.sql');
   const migration = fs.readFileSync(migrationPath, 'utf8');
   assert.match(migration, /create table if not exists public\.ibs_access_requests/i);
   assert.match(migration, /enable row level security/i);

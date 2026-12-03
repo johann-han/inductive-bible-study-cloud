@@ -8,6 +8,15 @@
   const root = document.getElementById('kerygma-rebuild-root');
   if (!Data || !ClaimReview || !Cloud || !Archive || !root) return;
 
+  const CONTRAST_PREFERENCE_KEY = 'kerygma_workspace_contrast_v1';
+  let highContrastEnabled = false;
+  try {
+    highContrastEnabled = window.localStorage.getItem(CONTRAST_PREFERENCE_KEY) === 'high';
+  } catch (_) {
+    highContrastEnabled = false;
+  }
+  document.documentElement.classList.toggle('high-contrast', highContrastEnabled);
+
   const state = {
     sermons: Data.sortRecentSermons(Data.readLocalSermons(window.localStorage)),
     selectedId: '',
@@ -61,6 +70,31 @@
     const item = el('a', className, label);
     item.href = href;
     return item;
+  }
+
+  function updateContrastToggle() {
+    const label = highContrastEnabled ? 'Standard contrast' : 'High contrast';
+    root.querySelectorAll('[data-contrast-toggle]').forEach(button => {
+      button.textContent = label;
+      button.setAttribute('aria-pressed', String(highContrastEnabled));
+      button.setAttribute('aria-label', highContrastEnabled ? 'Switch to standard contrast' : 'Switch to high contrast');
+      button.title = highContrastEnabled ? 'Switch back to the standard Kerygma colours' : 'Use the high contrast Kerygma workspace';
+    });
+  }
+
+  function setWorkspaceContrast(enabled) {
+    highContrastEnabled = Boolean(enabled);
+    document.documentElement.classList.toggle('high-contrast', highContrastEnabled);
+    try {
+      window.localStorage.setItem(CONTRAST_PREFERENCE_KEY, highContrastEnabled ? 'high' : 'standard');
+    } catch (_) {
+      // The current session still changes even when browser storage is unavailable.
+    }
+    updateContrastToggle();
+  }
+
+  function toggleWorkspaceContrast() {
+    setWorkspaceContrast(!highContrastEnabled);
   }
 
   function icon(name) {
@@ -450,6 +484,11 @@
     const actions = el('div', 'topbar-actions');
     const legacy = makeButton('Current Studio ↗', 'topbar-button topbar-quiet', () => window.open('/sermon/index.html', '_blank', 'noopener'));
     const account = makeButton('Account & Sync', 'topbar-button topbar-quiet', openCloudAccountDialog);
+    const contrast = makeButton(highContrastEnabled ? 'Standard contrast' : 'High contrast', 'topbar-button topbar-quiet contrast-toggle', toggleWorkspaceContrast);
+    contrast.setAttribute('data-contrast-toggle', '');
+    contrast.setAttribute('aria-pressed', String(highContrastEnabled));
+    contrast.setAttribute('aria-label', highContrastEnabled ? 'Switch to standard contrast' : 'Switch to high contrast');
+    contrast.title = highContrastEnabled ? 'Switch back to the standard Kerygma colours' : 'Use the high contrast Kerygma workspace';
     const cloudStatus = el('span', 'cloud-status', state.cloudStatus);
     cloudStatus.setAttribute('data-cloud-status', '');
     cloudStatus.setAttribute('role', 'status');
@@ -474,7 +513,7 @@
     const backupButton = makeButton(icon('download') + ' Backup', 'topbar-button topbar-quiet', backupWorkspace);
     const restoreButton = makeButton(icon('import') + ' Restore', 'topbar-button topbar-quiet', openWorkspaceRestorePicker);
     const newButton = makeButton(icon('plus') + ' New Sermon', 'topbar-button topbar-primary', createNewSermon);
-    actions.append(legacy, account, cloudStatus, syncMeta, retry, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
+    actions.append(legacy, account, contrast, cloudStatus, syncMeta, retry, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
     bar.append(left, actions);
     return bar;
   }
@@ -1537,6 +1576,7 @@
   }
 
   function renderShell() {
+    updateContrastToggle();
     root.replaceChildren();
     root.classList.remove('sidebar-open');
     const shell = el('div', 'app-shell');

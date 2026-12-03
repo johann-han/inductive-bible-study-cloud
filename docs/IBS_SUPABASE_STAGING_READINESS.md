@@ -70,7 +70,7 @@ A compatibility improvement has now been added:
 - If an older client drops the unknown marker, the adapter falls back to the constrained `active_section`.
 - When writing a non-Doctrine stage, the new adapter removes both marker fields.
 
-This is a code-level guard covered by unit tests. A mixed-client integration test against the isolated staging branch is still required before cloud writes are enabled.
+This is a code-level guard covered by unit tests. A mixed-client integration test against the local Supabase stack is still required before cloud writes are enabled.
 
 ## Local development selected on 2026-12-03
 
@@ -82,32 +82,29 @@ The active IBS Supabase project remains untouched. Its existing 13 study and ser
 
 The repository's earlier migration filenames did not match the migration version identifiers reported by the hosted database. Their SQL is preserved under `supabase/archived-remote-migrations`. The new local baseline is intended for local database resets only. Do not push it to the hosted project until migration history has been reconciled in a separate reviewed change.
 
-## Required staging setup
+## Required local development setup
 
-After explicit cost approval:
+1. Install Docker Desktop and Supabase CLI 3.5.0 or later on the development computer.
+2. From the repository root, run `node scripts/bootstrap-local-supabase.mjs` to generate the timestamped local baseline using the Supabase CLI.
+3. Run `supabase start`, then `supabase db reset`, then `supabase test db`.
+4. Confirm the three public tables are created, RLS is enabled, and the pgTAP tests confirm user-level isolation.
+5. Use only synthetic local Auth accounts and records. Do not import the hosted database or use the production service-role key.
+6. After local database tests pass, connect the application to the local API using local-only URL and publishable/anon key values. Keep the Render PR-preview API guard unchanged until a separate isolated preview backend exists.
+7. Use new CLI-created migration files for future schema changes. Commit each migration with the corresponding application change.
 
-1. Create a temporary development branch from the IBS project and wait for `ACTIVE_HEALTHY`.
-2. Verify the branch's `study_records` and `kerygma_sermons` schemas, all RLS policies, and migration history.
-3. Generate branch-specific project URL and publishable key. Never use a service-role or secret key in the browser.
-4. Configure **only the PR preview instance** with the branch's public URL/key. Do not set production credentials in Vite variables. Because Vite embeds `VITE_*` variables in the browser bundle, verify the preview's resolved URL before sign-in and before any data operation.
-5. Confirm the server PR API guard still blocks all server APIs. Direct browser Supabase access is permitted only to the isolated staging branch and only using its public key plus RLS.
-6. Verify invitation-only Auth settings on the branch, test an invited user, session restore, token refresh, sign-out and expired-session behaviour. Do not add open self-registration.
-7. Run automated tests using synthetic accounts and records only. Verify a second user cannot read or mutate the first user's records.
-8. Test create, update, soft delete, restore, offline edit, retry, cross-device sync and concurrent edits. Conflicts must be reported; newer data must not be silently overwritten.
-9. Test all four stages, especially Doctrine, with both the new client and a representative legacy-client update. Test unknown JSONB field preservation.
-10. Keep archive import/export as an explicit, user-controlled data-transfer process. Do not automatically upload browser preview drafts or merge them with existing cloud records.
-11. Delete the temporary staging branch after the agreed test window if a persistent staging environment is not required.
+See `docs/IBS_LOCAL_SUPABASE_DEVELOPMENT.md` for Windows installation steps, command sequence, ports and safety boundaries.
 
 ## Release gates
 
-Cloud integration is not ready for production until all of the following are true:
+Cloud integration is not ready for a hosted rollout until all of the following are true:
 
-- An isolated staging backend is provisioned and the preview is independently verified to use it.
-- Invitation-only authentication and RLS isolation tests pass.
+- The local Supabase stack starts and rebuilds from the version-controlled schema baseline.
+- pgTAP confirms RLS isolation for study records and Kerygma sermons.
 - The Doctrine mixed-client compatibility test passes.
 - Conflict detection and offline/retry tests pass without silent overwrites.
 - Archive/restore and unknown metadata round trips pass.
+- Application-level authentication, session restore, token refresh, sign-out and expired-session behaviour are tested.
 - Browser acceptance is completed on desktop and mobile.
-- The user explicitly approves any production rollout and any data transfer.
+- The user explicitly approves any hosted configuration, production rollout or data transfer.
 
 **Current status:** code-side preparation and read-only database audit complete; local Supabase development is now the selected path. Local CLI execution and CI verification are pending. The hosted project and all 13 records remain unchanged. Production data and settings are unchanged.

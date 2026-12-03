@@ -412,6 +412,24 @@ test('Manuscript AI prepares the user without composing or saving sermon prose',
   assert.ok(css.includes('.manuscript-coach-cards'));
 });
 
+test('Kerygma AI reports missing or unreadable IBS sessions and offers the Account & Sync sign-in flow', () => {
+  const root = path.join(__dirname, '..');
+  const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'sermon-preview', 'styles.css'), 'utf8');
+
+  assert.ok(app.includes('Kerygma could not read the IBS sign-in session.'));
+  assert.ok(app.includes('Details: '));
+  assert.ok(app.includes('You are not signed in to IBS on this Kerygma preview.'));
+  assert.ok(app.includes('Open Account & Sync, sign in with your invited IBS account'));
+  assert.ok(app.includes('Open Account & Sync to sign in'));
+  assert.ok(app.includes('makeButton(\'Open Account & Sync to sign in\', \'outline-button\', openCloudAccountDialog)'));
+  assert.ok(app.includes('Signing in does not start cloud synchronisation.'));
+  assert.ok(app.includes('state.aiRequiresSignIn'));
+  assert.ok(app.includes('state.guideRequiresSignIn'));
+  assert.ok(css.includes('.workspace-ai-error'));
+  assert.ok(css.includes('.guide-error-box'));
+});
+
 test('preview scripts parse as JavaScript and preserve the existing Kerygma route', () => {
   const root = path.join(__dirname, '..');
   const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');

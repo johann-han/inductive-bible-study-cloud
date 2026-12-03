@@ -1987,7 +1987,7 @@
 
   async function getAIClientToken() {
     const config = await ensureAppSupabaseClient();
-    const configured = config.aiConfigured === true || config.geminiConfigured === true || config.openrouterConfigured === true;
+    const configured = config.aiConfigured === true || config.cloudflareAiConfigured === true || config.openrouterConfigured === true;
     if (!configured) throw new Error('No AI provider is configured on the server. Configure GEMINI_API_KEY or OPENROUTER_API_KEY in the deployment environment.');
     let result;
     try {

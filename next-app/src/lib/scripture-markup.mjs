@@ -1,12 +1,22 @@
 export const PREVIEW_MARKUP_STORAGE_KEY = 'ibs-next-generation-preview-scripture-markup-v1';
 
 export const SCRIPTURE_MARKUP_TYPES = Object.freeze([
-  { id: 'key-word', label: 'Key word', symbol: 'KW' },
-  { id: 'repeated-idea', label: 'Repeated idea', symbol: 'REP' },
-  { id: 'contrast', label: 'Contrast', symbol: '≠' },
-  { id: 'command', label: 'Command', symbol: '!' },
-  { id: 'promise', label: 'Promise', symbol: '★' },
-  { id: 'question', label: 'Question', symbol: '?' }
+  { id: 'key-word', label: 'Key word', symbol: 'KW', group: 'observation' },
+  { id: 'repeated-idea', label: 'Repeated idea', symbol: 'REP', group: 'observation' },
+  { id: 'contrast', label: 'Contrast', symbol: '≠', group: 'observation' },
+  { id: 'command', label: 'Command', symbol: '!', group: 'observation' },
+  { id: 'promise', label: 'Promise', symbol: '★', group: 'observation' },
+  { id: 'question', label: 'Question', symbol: '?', group: 'observation' },
+  { id: 'relationship-cause-reason', label: 'Cause / Reason', symbol: 'WHY', group: 'relationship', examples: 'Because, For this reason, Since, That' },
+  { id: 'relationship-comparison', label: 'Comparison', symbol: 'SIM', group: 'relationship', examples: 'As, Also, Just as, Like, Likewise, More, More than, So as, So also, Too' },
+  { id: 'relationship-conditional', label: 'Conditional', symbol: 'IF', group: 'relationship', examples: 'If', explanation: 'If introduces a condition. Identify what must be true and the result or consequence that depends on it.' },
+  { id: 'relationship-continuation', label: 'Continuation', symbol: 'AND', group: 'relationship', examples: 'And, Either, Neither, Nor, Or' },
+  { id: 'relationship-contrast', label: 'Contrast', symbol: 'BUT', group: 'relationship', examples: 'Although, But, Except, Even though, However, Much more, Nevertheless, Only, Otherwise, Whereas, Yet' },
+  { id: 'relationship-emphasis', label: 'Emphasis', symbol: 'EM', group: 'relationship', examples: 'Indeed, Only' },
+  { id: 'relationship-explanation', label: 'Explanation', symbol: 'EX', group: 'relationship', examples: 'For, Now' },
+  { id: 'relationship-location-position', label: 'Location / Position', symbol: 'LOC', group: 'relationship', examples: 'At, In, On, Over, Where, Wherever' },
+  { id: 'relationship-purpose-result', label: 'Purpose / Result', symbol: 'SO', group: 'relationship', examples: 'For this purpose, In order that, So that, That, Then, Therefore, Thus' },
+  { id: 'relationship-time', label: 'Time', symbol: 'WHEN', group: 'relationship', examples: 'After, As, Before, Now, Then, Until, When, While' }
 ]);
 
 function normalizeMarkup(input) {

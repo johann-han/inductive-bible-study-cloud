@@ -9287,8 +9287,14 @@ function renderStandardCrossReferenceList() {
             evidenceLinks = normalizeStudyEvidenceLinks(rec.evidenceLinks);
             studyClaims = normalizeStudyClaims(rec.studyClaims);
             stageReviews = normalizeStudyStageReviews(rec.stageReviews);
-            cloudSectionExtras = rec.cloudSectionExtras && typeof rec.cloudSectionExtras === 'object' && !Array.isArray(rec.cloudSectionExtras)
+            const remoteSectionExtras = remote && remote.sections && typeof remote.sections === 'object'
+              ? Object.fromEntries(Object.entries(remote.sections).filter(([field]) => !CLOUD_STUDY_SECTION_KEYS.has(field)))
+              : {};
+            const localSectionExtras = rec.cloudSectionExtras && typeof rec.cloudSectionExtras === 'object' && !Array.isArray(rec.cloudSectionExtras)
               ? rec.cloudSectionExtras : {};
+            // Preserve unrecognised remote JSON metadata when an older local copy wins
+            // the timestamp comparison. Local values take precedence on key collisions.
+            cloudSectionExtras = { ...remoteSectionExtras, ...localSectionExtras };
             mergedLibrary[key] = { book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews, cloudSectionExtras };
           } else {
             continue;

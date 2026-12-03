@@ -1,6 +1,6 @@
 # IBS and Kerygma — Azure SQL evaluation backend
 
-**Status:** Initial schema proposal on `feat/ibs-azure-sql-backend`. Not yet applied to the Azure database. No application connection or production migration is enabled.
+**Status:** The initial schema has been applied to the isolated `ibs_sql_evaluation` database, and the `ibs_app_user` table permissions have been verified. This child branch adds the server-side SQL Server driver, storage adapter and authenticated Render API. Browser clients are not switched yet; the API remains disabled unless `IBS_AZURE_SQL_ENABLED=true`. Supabase remains the production source of truth.
 
 ## 1. Evaluation resources
 
@@ -82,11 +82,11 @@ The Azure SQL table retains the composite key `(user_id, sermon_id)` and stores 
 
 Both tables retain nullable `deleted_at`. A normal deletion operation must preserve the record as a tombstone/soft-deleted row. Permanent deletion remains a separate, explicitly authorised application operation.
 
-## 4. API and security architecture — next phase, not yet implemented
+## 4. API and security architecture
 
 The existing Render-hosted Node server is the preferred first API host. No additional Azure API hosting service is required for this evaluation.
 
-Planned request flow:
+Implemented server-side request flow:
 
 1. The browser sends its existing Supabase access token to the Render API.
 2. The server validates it using the existing Supabase Auth verification path.
@@ -94,7 +94,7 @@ Planned request flow:
 4. The Node API uses a pinned SQL Server driver and the server-only `ibs_app_user` credential to access Azure SQL over TLS.
 5. Every study and sermon SELECT, INSERT, UPDATE, soft-delete and restore query must include a parameterised owner filter for the verified `user_id`.
 6. All SQL values must be parameterised. Never concatenate user-supplied values into SQL.
-7. The Azure SQL connection string and password stay in Render server environment variables. They must not be put in `VITE_*` variables, browser bundles, GitHub, logs or support screenshots.
+7. The Azure SQL server, database, username and password stay in Render server environment variables. They must not be put in `VITE_*` variables, browser bundles, GitHub, logs or support screenshots.
 
 The Azure SQL app role must have DML access only to the two application tables. It must not receive schema alteration, database ownership, migration-table access or administrator privileges.
 
@@ -102,13 +102,11 @@ The existing Render outbound ranges are shared service egress ranges, not exclus
 
 ## 5. Migration and rollout boundaries
 
-This branch contains a schema proposal and disposable CI test only.
+The schema proposal was applied manually to the isolated evaluation database and its three tables were confirmed. This child branch adds the dormant, feature-flagged Render API adapter. It does not:
 
-It does not:
-
-- Apply the schema to `ibs_sql_evaluation`.
 - Add Azure SQL credentials to Render.
-- Modify `server.js` or any browser Supabase client.
+- Modify either browser Supabase client.
+- Enable Azure SQL storage on the live Render service.
 - Change the production Render service.
 - Change Supabase authentication, tables, policies or credentials.
 - Export, import, copy or modify any existing user records.
@@ -119,7 +117,7 @@ Supabase remains the production source of truth. The previously audited 10 study
 
 ## 6. Validation and next gates
 
-The SQL migration is designed to be safe to run more than once and contains no DROP or ALTER TABLE statements. It creates the two empty data tables, indexes and migration marker. It also narrows the existing app role's schema-wide DML grant to table-specific DML.
+The SQL migration is designed to be safe to run more than once and contains no DROP or ALTER TABLE statements. It created the two empty data tables, indexes and migration marker, and narrowed the app role's DML grant to table-specific DML. The user has verified the three tables and all eight required DML permissions.
 
 The disposable SQL Server CI test uses synthetic UUIDs and sermon data inside a transaction, then rolls back. It verifies:
 
@@ -131,9 +129,9 @@ The disposable SQL Server CI test uses synthetic UUIDs and sermon data inside a 
 - Study soft-delete and restore operations work.
 - Test data is rolled back.
 
-After CI passes, the next manual gate is to review and run `database/azure-sql/001_initial_schema.sql` in the dedicated `ibs_sql_evaluation` database. Then verify the actual Azure `ibs_app_user` permissions. Only after that should a separate PR add a feature-flagged Render API adapter and synthetic-only integration tests.
+The adapter's Node unit tests use a fake SQL driver to verify configuration, validation, owner scoping, parameter binding and transaction handling. They do not claim a live connection test against Azure SQL. The existing schema workflow continues to validate the schema and permissions in a disposable SQL Server instance.
 
-A later preview must demonstrate create, read, update, delete/restore and conflict behaviour for both apps without reading or writing existing production records. Any real data export, transfer, production environment change or cutover requires separate explicit approval.
+The next gate is a separate browser-client integration PR that switches IBS and Kerygma to these API routes behind an explicit storage-provider flag. After that, a controlled Render preview must demonstrate create, read, update, delete/restore and conflict behaviour for both apps without reading or writing existing production records. Only after that preview passes should the feature be deliberately enabled for an evaluation deployment. Any real data export, transfer, production environment change or cutover requires separate explicit approval.
 
 ## 7. Related evaluation branches
 

@@ -304,7 +304,10 @@ test('cloud adapter blocks an unmatched deletion before any cloud write', async 
     adapter.syncCloudSermons(),
     /pending deletion does not match any local sermon or cloud record/i
   );
-  assert.deepEqual([...storage.values], [...before]);
+  for (const [key, value] of before) {
+    assert.equal(storage.getItem(key), value, key + ' must remain unchanged');
+  }
+  assert.deepEqual(adapter.getSyncMetadata('user-a').pending, true);
   assert.equal(supabase.upserts.length, 0, 'an orphaned tombstone must never be uploaded');
   assert.equal(adapter.cloudSyncReady, false);
   adapter.destroy();

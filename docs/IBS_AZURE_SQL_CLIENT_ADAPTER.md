@@ -1,0 +1,56 @@
+# IBS and Kerygma — Azure SQL client integration
+
+## Scope
+
+This branch wires the existing IBS and Kerygma browser sync flows to the authenticated Render Azure SQL storage API introduced by PR #195.
+
+It does not add a new sign-in system. Supabase Auth remains responsible for sign-in, session refresh and identity. The browser sends the existing Supabase bearer access token to the Render API; it never receives Azure SQL credentials.
+
+## Provider selection
+
+The server selects Azure SQL only when both server-side flags are configured:
+
+- IBS_AZURE_SQL_ENABLED=true
+- IBS_STORAGE_PROVIDER=azure_sql
+
+Otherwise /api/config returns storageProvider=supabase and both apps retain their existing Supabase table path.
+
+The browser reads only the storageProvider value returned by /api/config. It cannot select an arbitrary database endpoint and it does not read Azure SQL credentials.
+
+## IBS compatibility
+
+The client keeps the existing per-user library merge and local-storage backup behaviour. It maps study rows to the existing record shape and preserves the complete sections JSON object.
+
+Doctrine remains compatible with the existing SQL CHECK constraint:
+
+- active_section is written as interpret while Doctrine is active.
+- sections._activeStage is written as doctrine.
+- sections._activeStageUpdatedAt is written with the same revision timestamp as updated_at.
+- A Doctrine marker is trusted only when the two timestamps match.
+- Unrecognised cloud JSON fields are carried through the local merge and written back.
+
+Tombstones continue to use deleted_at and are sent through the same owner-scoped API.
+
+## Kerygma compatibility
+
+Kerygma retains its current local sermon merge, account-owner protection, built-in sample filtering and pending-deletion queue. In Azure SQL mode it reads and writes the same complete sermon_data object, including nested inductiveStudySource packets.
+
+The Kerygma storage path does not depend on an AI provider being configured. AI requests continue to use their existing independent server routes.
+
+## Preview boundary
+
+The existing server deliberately returns 503 for all /api/* routes in Render pull-request previews. This branch does not relax that protection. Therefore the client can be statically tested and built in CI, but the Render PR preview will not authenticate or synchronise cloud data until a separately reviewed staging-preview policy is introduced.
+
+Do not add Azure SQL credentials or enable either provider flag on the production Render service for this PR. A controlled storage test requires an isolated preview/staging identity and an explicitly approved database target. Supabase remains the production source of truth, and existing production rows must not be copied or modified.
+
+## Verification
+
+The Node suite includes static adapter checks confirming:
+
+- Both browser clients use server-reported provider selection.
+- Both keep the Supabase fallback path.
+- IBS preserves the timestamped Doctrine marker and unknown JSON metadata.
+- Kerygma uses the same API contract for reads, writes and pending deletion tombstones.
+- No Azure SQL username, password, server or database name is embedded in browser source.
+
+The Azure SQL store's separate unit tests use a fake driver. Live connectivity is not claimed until a controlled staging service is configured and tested.

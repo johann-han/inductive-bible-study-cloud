@@ -1,4 +1,6 @@
-const VALID_TAGS = new Set(['key-word', 'repeated-idea', 'contrast', 'command', 'promise', 'question']);
+import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
+
+const VALID_TAGS = new Set(SCRIPTURE_MARKUP_TYPES.map(type => type.id));
 
 function normalizeTags(value) {
   if (!Array.isArray(value)) return [];

@@ -5,14 +5,16 @@ const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
 const { createAzureSqlStore } = require('./lib/azure-sql-store');
+const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 
 let azureSqlStore = null;
 
-function getAzureSqlStore() {
+function getAzureSqlStore(env = process.env) {
   if (!azureSqlStore) {
     // Load the native server driver only when the Azure SQL feature flag is enabled
-    // and a storage request is received. Existing Supabase deployments remain unchanged.
-    azureSqlStore = createAzureSqlStore({ sql: require('mssql') });
+    // and a storage request is received. Preview requests pass only the dedicated
+    // IBS_PREVIEW_AZURE_SQL_* settings; normal requests use the live service settings.
+    azureSqlStore = createAzureSqlStore({ sql: require('mssql'), env });
   }
   return azureSqlStore;
 }
@@ -302,17 +304,19 @@ function prepareOpenRouterResponseFormat(input) {
 
 const adminInviteBuckets = new Map();
 
-async function verifySupabaseRequestUser(req) {
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+async function verifySupabaseRequestUser(req, authConfig = {}) {
+  const supabaseUrl = String(authConfig.supabaseUrl || process.env.SUPABASE_URL || '').trim();
+  const supabaseAnonKey = String(authConfig.supabaseAnonKey || process.env.SUPABASE_ANON_KEY || '').trim();
+  if (!supabaseUrl || !supabaseAnonKey) {
     return { error: 'The sign-in service is not configured.', status: 503 };
   }
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   if (!match) return { error: 'Sign in before using administrator tools.', status: 401 };
   try {
-    const baseUrl = process.env.SUPABASE_URL.replace(/\/+$/, '');
+    const baseUrl = supabaseUrl.replace(/\/+$/, '');
     const response = await fetch(baseUrl + '/auth/v1/user', {
       headers: {
-        apikey: process.env.SUPABASE_ANON_KEY,
+        apikey: supabaseAnonKey,
         Authorization: 'Bearer ' + match[1]
       },
       signal: AbortSignal.timeout(10000)
@@ -437,12 +441,20 @@ function accessRequestPublicMessage() {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  // Render PR previews may inherit production environment variables. Disable every
-  // existing API route in that environment so preview pages cannot expose live
-  // Supabase configuration, authenticate against production, run cloud sync,
-  // invoke server-managed AI, or reach admin/service-role endpoints.
+  // Render PR previews may inherit production environment variables. The only
+  // permitted exception is an explicitly configured isolated preview Auth project
+  // plus the named Azure evaluation database. Every other API route remains closed.
+  const previewConfig = IS_PULL_REQUEST_PREVIEW ? getPreviewApiConfiguration() : null;
   if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
-    return send(res, 503, { error: 'Application APIs are disabled in pull request previews. Use an isolated staging backend before enabling cloud features.' });
+    if (!previewConfig || !previewConfig.enabled || !isPreviewApiPathAllowed(url.pathname)) {
+      return send(res, 503, { error: 'Application APIs are disabled in pull request previews unless isolated preview credentials and the approved Azure evaluation database are configured.' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/config') {
+      return send(res, 200, previewConfig.clientConfig);
+    }
+    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons') {
+      return send(res, 503, { error: 'This API route is not available in pull request previews.' });
+    }
   }
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
   if (storageMatch) {
@@ -454,11 +466,14 @@ const server = http.createServer(async (req, res) => {
       return send(res, 405, { error: 'Use GET to read records or PUT to save a batch.' });
     }
 
-    const auth = await verifySupabaseRequestUser(req);
+    const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {});
     if (auth.error) return send(res, auth.status, { error: auth.error });
 
     try {
-      const store = getAzureSqlStore();
+      const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
       const ownerId = auth.user.id;
 
       if (req.method === 'GET') {

@@ -30,10 +30,13 @@ test('word markup toggles tags on the same range and removes empty ranges', () =
 test('word markup persists and rejects malformed ranges or unknown tags', () => {
   const store = storage();
   let markup = toggleWordMarkup({}, 'Romans|8', 28, 6, 13, 'repeated-idea');
+  markup = toggleWordMarkup(markup, 'Romans|8', 28, 6, 13, 'relationship-cause-reason');
   assert.equal(toggleWordMarkup(markup, 'Romans|8', 28, -1, 2, 'promise'), markup);
   assert.equal(toggleWordMarkup(markup, 'Romans|8', 28, 2, 2, 'promise'), markup);
   assert.equal(toggleWordMarkup(markup, 'Romans|8', 28, 2, 3, 'unknown'), markup);
   assert.equal(writePreviewWordMarkup(markup, store), true);
-  assert.deepEqual(readPreviewWordMarkup(store)['Romans|8']['28'], [{ start: 6, end: 13, tags: ['repeated-idea'] }]);
+  assert.deepEqual(readPreviewWordMarkup(store)['Romans|8']['28'], [{
+    start: 6, end: 13, tags: ['repeated-idea', 'relationship-cause-reason']
+  }]);
   assert.ok(store.getItem(PREVIEW_WORD_MARKUP_STORAGE_KEY));
 });

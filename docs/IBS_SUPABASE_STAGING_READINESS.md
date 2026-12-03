@@ -86,7 +86,7 @@ A compatibility improvement has now been added:
 
 This is a code-level guard covered by unit tests. A mixed-client integration test against the isolated staging branch is still required before cloud writes are enabled.
 
-## Staging branch cost and approval gate
+## Historical Supabase branch cost review (not selected)
 
 Supabase reported the default Micro compute estimate for a development branch as **US$0.01344 per hour**. If it ran continuously for 730 hours, compute alone would be approximately **US$9.81**. Other usage items (such as egress or storage beyond included allowances) may add to this amount.
 
@@ -94,7 +94,7 @@ Creating a Supabase branch requires explicit cost approval. No branch has been c
 
 Supabase development branches are isolated and do not copy production data. They apply the project's migrations to a fresh branch database. Use synthetic test records only; do not clone the current study or sermon data into test fixtures.
 
-## Required staging setup
+## Historical Supabase staging setup (superseded)
 
 After explicit cost approval:
 
@@ -110,7 +110,7 @@ After explicit cost approval:
 10. Keep archive import/export as an explicit, user-controlled data-transfer process. Do not automatically upload browser preview drafts or merge them with existing cloud records.
 11. Delete the temporary staging branch after the agreed test window if a persistent staging environment is not required.
 
-## Release gates
+## Supabase release gates (not the active workflow)
 
 Cloud integration is not ready for production until all of the following are true:
 

@@ -266,7 +266,13 @@ export default function App() {
   const [observationIndexNotice, setObservationIndexNotice] = useState('');
   const [markupSearch, setMarkupSearch] = useState('');
   const [markupColors, setMarkupColors] = useState<Record<string, string>>(() => {
-    const defaults: Record<string, string> = { 'key-word':'#f5e7b9', 'repeated-idea':'#dcece0', contrast:'#f3dfd7', command:'#e6e1f1', promise:'#f6edc9', question:'#dce9f2' };
+    const defaults: Record<string, string> = {
+      'key-word':'#f5e7b9', 'repeated-idea':'#dcece0', contrast:'#f3dfd7', command:'#e6e1f1', promise:'#f6edc9', question:'#dce9f2',
+      'relationship-cause-reason':'#f0d5c5', 'relationship-comparison':'#d7e7f4', 'relationship-conditional':'#e4dcf2',
+      'relationship-continuation':'#d8eee5', 'relationship-contrast':'#f2d8d4', 'relationship-emphasis':'#f6e7ac',
+      'relationship-explanation':'#e5e8d8', 'relationship-location-position':'#d6e9ec',
+      'relationship-purpose-result':'#e1e5c6', 'relationship-time':'#e8dfd1'
+    };
     try { return { ...defaults, ...JSON.parse(window.localStorage.getItem('ibs-preview-markup-colors-v1') || '{}') }; } catch { return defaults; }
   });
   const [selectedTextMarkup, setSelectedTextMarkup] = useState<{ verse: number; start: number; end: number; text: string } | null>(null);
@@ -372,6 +378,8 @@ export default function App() {
 
 
   const current = stages.find(s => s.id === stage)!;
+  const observationMarkupTypes = SCRIPTURE_MARKUP_TYPES.filter(type => type.group === 'observation');
+  const relationshipMarkupTypes = SCRIPTURE_MARKUP_TYPES.filter(type => type.group === 'relationship');
   const passageDraftKey = book + '|' + chapter;
   const emptyNotes: PreviewStudyDraft = { observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe' };
   const notesByStage = draftsByPassage[passageDraftKey] || emptyNotes;
@@ -1866,8 +1874,8 @@ export default function App() {
             </div>
             <div className="markup-toolbar" aria-label="Scripture observation markup">
               <div className="markup-toolbar-heading"><strong>Observation markup</strong><span>{selectedTextMarkup ? 'Selected text: “' + selectedTextMarkup.text + '”' : selectedVerse === null ? 'Select a verse or highlight words in the text.' : 'Selected verse: ' + book + ' ' + chapter + ':' + selectedVerse}</span></div>
-              <div className="markup-options">
-                {SCRIPTURE_MARKUP_TYPES.map(type => {
+              <div className="markup-options" aria-label="General observation categories">
+                {observationMarkupTypes.map(type => {
                   const active = selectedTextMarkup ? (previewWordMarkup[passageDraftKey]?.[String(selectedTextMarkup.verse)] || []).some(range => range.start === selectedTextMarkup.start && range.end === selectedTextMarkup.end && range.tags.includes(type.id)) : selectedVerseNumbers.length > 0 && selectedVerseNumbers.every(verseNumber => (previewMarkup[passageDraftKey]?.[String(verseNumber)] || []).includes(type.id));
                   return <button key={type.id} type="button" className={active ? 'markup-chip active' : 'markup-chip'} aria-pressed={active} title={type.label + (active ? ' · remove from verse' : ' · add to verse')} disabled={selectedTextMarkup === null && selectedVerseNumbers.length === 0} onClick={() => { if (selectedTextMarkup) setPreviewWordMarkup(previous => toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)); else if (selectedVerseNumbers.length) setPreviewMarkup(previous => selectedVerseNumbers.reduce((next, verseNumber) => toggleVerseMarkup(next, passageDraftKey, verseNumber, type.id), previous)); }}>
                     <span className="markup-symbol">{type.symbol}</span>{type.label}
@@ -1875,9 +1883,24 @@ export default function App() {
                 })}
               </div>
               <p className="markup-storage-note">{selectedTextMarkup ? 'These markings apply to the highlighted words or phrase. Clear the text selection to mark whole verses.' : 'Highlight a word or phrase to mark only that text, or select whole verses to mark the complete verses. Markings are saved in this browser preview only.'}</p>
+              <details className="markup-relationship-panel">
+                <summary>
+                  <span><strong>Relationship conjunction or connecting word</strong><small>Classify the function of a highlighted connector · {relationshipMarkupTypes.length} categories</small></span>
+                </summary>
+                <p className="markup-relationship-help">Select a connecting word or phrase in the passage, then choose the function it serves in that sentence. The same word can serve different functions depending on its context.</p>
+                <div className="markup-relationship-grid">
+                  {relationshipMarkupTypes.map(type => {
+                    const active = selectedTextMarkup ? (previewWordMarkup[passageDraftKey]?.[String(selectedTextMarkup.verse)] || []).some(range => range.start === selectedTextMarkup.start && range.end === selectedTextMarkup.end && range.tags.includes(type.id)) : selectedVerseNumbers.length > 0 && selectedVerseNumbers.every(verseNumber => (previewMarkup[passageDraftKey]?.[String(verseNumber)] || []).includes(type.id));
+                    return <button key={type.id} type="button" className={active ? 'markup-relationship-chip active' : 'markup-relationship-chip'} aria-pressed={active} aria-label={type.label + '. Examples: ' + (type.examples || '') + (type.explanation ? '. ' + type.explanation : '')} title={type.label + ': ' + (type.examples || '')} disabled={selectedTextMarkup === null && selectedVerseNumbers.length === 0} onClick={() => { if (selectedTextMarkup) setPreviewWordMarkup(previous => toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)); else if (selectedVerseNumbers.length) setPreviewMarkup(previous => selectedVerseNumbers.reduce((next, verseNumber) => toggleVerseMarkup(next, passageDraftKey, verseNumber, type.id), previous)); }}>
+                      <span className="markup-relationship-swatch" style={{backgroundColor:markupColors[type.id]}}>{type.symbol}</span>
+                      <span className="markup-relationship-copy"><em>{type.label}</em><small>{type.examples}</small>{type.explanation && <small className="markup-relationship-explanation">{type.explanation}</small>}</span>
+                    </button>;
+                  })}
+                </div>
+              </details>
               <div className="markup-tools-row">
                 <button className="text-button" type="button" onClick={() => setShowObservationIndex(value => !value)} aria-expanded={showObservationIndex}>{showObservationIndex ? 'Hide observation index' : 'Open observation index'}</button>
-                <div className="markup-legend" aria-label="Observation markup legend">{SCRIPTURE_MARKUP_TYPES.map(type => <span key={type.id}><i style={{backgroundColor:markupColors[type.id]}} />{type.label}</span>)}</div>
+                <div className="markup-legend" aria-label="General observation markup legend">{observationMarkupTypes.map(type => <span key={type.id}><i style={{backgroundColor:markupColors[type.id]}} />{type.label}</span>)}</div>
                 <button className="text-button" type="button" onClick={() => setShowMarkupReview(value => !value)} aria-expanded={showMarkupReview}>{showMarkupReview ? 'Hide markup review' : 'Review passage markings'}</button>
               </div>
               <div className="markup-color-settings"><strong>Category colours</strong>{SCRIPTURE_MARKUP_TYPES.map(type => <label key={type.id}>{type.label}<input aria-label={type.label + ' markup colour'} type="color" value={markupColors[type.id]} onChange={event => setMarkupColors(previous => ({...previous,[type.id]:event.target.value}))} /></label>)}</div>

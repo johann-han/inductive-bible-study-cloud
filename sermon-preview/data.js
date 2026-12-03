@@ -30,6 +30,29 @@
   function asArray(value) { return Array.isArray(value) ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item)) : []; }
   function hasObject(value) { return Boolean(value && typeof value === 'object' && !Array.isArray(value)); }
   function clip(value, max) { return typeof value === 'string' ? value.slice(0, max) : ''; }
+  function normalizeManuscriptPreparationGuide(value) {
+    if (!hasObject(value)) return null;
+    const strings = (items, limit) => Array.isArray(items)
+      ? items.filter(item => typeof item === 'string' && item.trim()).slice(0, limit).map(item => item.trim().slice(0, 700))
+      : [];
+    const objects = (items, fields, limit) => Array.isArray(items)
+      ? items.filter(item => hasObject(item)).slice(0, limit).map(item => {
+        const safe = {};
+        fields.forEach(key => { safe[key] = clip(asText(item[key]), 700); });
+        return safe;
+      })
+      : [];
+    return {
+      version: 1,
+      generatedAt: asText(value.generatedAt),
+      preparationGaps: strings(value.preparationGaps, 8),
+      passageMovements: objects(value.passageMovements, ['reference', 'movement', 'evidenceToCheck', 'question'], 8),
+      outlineChecks: objects(value.outlineChecks, ['reference', 'existingPoint', 'textualSupport', 'question'], 8),
+      claimsToVerify: objects(value.claimsToVerify, ['claim', 'verificationQuestion', 'evidence'], 10),
+      writerQuestions: strings(value.writerQuestions, 12),
+      researchGaps: strings(value.researchGaps, 10)
+    };
+  }
   function makeId(prefix) {
     const random = typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
@@ -59,6 +82,7 @@
       appBelievers: asText(record.appBelievers),
       appSuffering: asText(record.appSuffering),
       manuscript: asText(record.manuscript),
+      manuscriptPreparationGuide: normalizeManuscriptPreparationGuide(record.manuscriptPreparationGuide),
       inductiveStudySource: hasObject(record.inductiveStudySource) ? record.inductiveStudySource : null,
       updated_at: asText(record.updated_at) || asText(record.updatedAt),
       created_at: asText(record.created_at) || asText(record.createdAt)
@@ -114,6 +138,7 @@
       appBelievers: '',
       appSuffering: '',
       manuscript: '',
+      manuscriptPreparationGuide: null,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -291,7 +316,7 @@
 
   return {
     STORAGE_KEY, CLAIM_REVIEW_KEY, WORKFLOW_STAGES, BOOK_CHAPTERS,
-    normalizeSermonForDisplay, parseStoredSermons, readLocalSermons, writeLocalSermons,
+    normalizeSermonForDisplay, normalizeManuscriptPreparationGuide, parseStoredSermons, readLocalSermons, writeLocalSermons,
     createSermonRecord, sermonSearchText, filterSermons, getStageProgress, getSourceSummary,
     sortRecentSermons, deriveDashboardStats, normalizeSourcePacket, readClaimReviewStatuses, writeClaimReviewStatus
   };

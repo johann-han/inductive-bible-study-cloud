@@ -11,6 +11,7 @@
   const PENDING_OWNER_KEY = 'kerygma_pending_cloud_deletions_owner_id';
   const CLAIM_REVIEW_KEY = 'kerygma_claim_review_status_v1';
   const CLAIM_REVIEW_BACKUP_PREFIX = 'kerygma_claim_review_status_backup_';
+  const SYNC_STATE_KEY = 'kerygma_cloud_sync_state_v1';
 
   class KerygmaCloudAdapter {
     constructor(options = {}) {
@@ -25,6 +26,7 @@
       this.supabaseClient = null;
       this.pendingCloudDeletions = this.loadPendingCloudDeletions();
       this.localSermonOwnerId = this.readStorage(OWNER_KEY) || '';
+      this.syncStatesByUser = this.loadSyncStates();
       this.cloudUserId = null;
       this.cloudSyncReady = false;
       this.cloudSyncInFlight = null;
@@ -51,6 +53,67 @@
       try {
         if (this.storage && typeof this.storage.removeItem === 'function') this.storage.removeItem(key);
       } catch (_) {}
+    }
+
+    loadSyncStates() {
+      try {
+        const parsed = JSON.parse(this.readStorage(SYNC_STATE_KEY) || '{}');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return Object.create(null);
+        const states = Object.create(null);
+        Object.entries(parsed).forEach(([userId, value]) => {
+          if (!userId || !value || typeof value !== 'object' || Array.isArray(value)) return;
+          const lastSuccessfulSyncAt = typeof value.lastSuccessfulSyncAt === 'string' &&
+            Number.isFinite(Date.parse(value.lastSuccessfulSyncAt))
+            ? value.lastSuccessfulSyncAt
+            : null;
+          const pendingSyncAt = typeof value.pendingSyncAt === 'string' &&
+            Number.isFinite(Date.parse(value.pendingSyncAt))
+            ? value.pendingSyncAt
+            : null;
+          states[userId] = { lastSuccessfulSyncAt, pendingSyncAt };
+        });
+        return states;
+      } catch (_) {
+        return Object.create(null);
+      }
+    }
+
+    persistSyncStates() {
+      return this.writeStorage(SYNC_STATE_KEY, JSON.stringify(this.syncStatesByUser || {}));
+    }
+
+    getSyncMetadata(userId) {
+      const ownerId = String(
+        userId || this.cloudUserId || this.localSermonOwnerId || this.readStorage(OWNER_KEY) || ''
+      );
+      const state = ownerId && this.syncStatesByUser ? this.syncStatesByUser[ownerId] : null;
+      return {
+        userId: ownerId || null,
+        lastSuccessfulSyncAt: state && state.lastSuccessfulSyncAt || null,
+        pendingSyncAt: state && state.pendingSyncAt || null,
+        pending: Boolean(state && state.pendingSyncAt)
+      };
+    }
+
+    markSyncPending(userId, at = new Date().toISOString()) {
+      const ownerId = String(userId || '').trim();
+      if (!ownerId) return false;
+      const previous = this.syncStatesByUser[ownerId] || {};
+      this.syncStatesByUser[ownerId] = {
+        lastSuccessfulSyncAt: previous.lastSuccessfulSyncAt || null,
+        pendingSyncAt: at
+      };
+      return this.persistSyncStates();
+    }
+
+    markSyncSucceeded(userId, at = new Date().toISOString()) {
+      const ownerId = String(userId || '').trim();
+      if (!ownerId) return false;
+      this.syncStatesByUser[ownerId] = {
+        lastSuccessfulSyncAt: at,
+        pendingSyncAt: null
+      };
+      return this.persistSyncStates();
     }
 
     async withCloudTimeout(operation, label, timeoutMs = 15000) {
@@ -219,8 +282,19 @@
     }
 
     scheduleCloudSync(delay = 700) {
-      if (!this.cloudSyncReady || this.isApplyingCloudData) return;
+      if (this.isApplyingCloudData) return;
+      const ownerId = this.cloudUserId || this.localSermonOwnerId || this.readStorage(OWNER_KEY) || '';
+      if (!ownerId) return;
+
+      // Keep the dirty marker even when the page has not re-established its
+      // explicitly approved cloud session after a refresh. Never sync here.
+      this.markSyncPending(ownerId);
+      if (!this.cloudSyncReady) {
+        this.setCloudSyncStatus('Local changes saved · waiting for cloud connection', 'warning');
+        return;
+      }
       if (this.cloudSyncTimer) root.clearTimeout(this.cloudSyncTimer);
+      this.setCloudSyncStatus('Local changes saved · waiting to sync', 'warning');
       this.cloudSyncTimer = root.setTimeout(() => {
         this.cloudSyncTimer = null;
         this.syncCloudSermons({ allowAccountSwitch: false }).catch(error => this.setCloudSyncStatus(error.message || 'Cloud sync failed; local data is safe.', 'error'));
@@ -302,6 +376,7 @@
           this.setCloudSyncStatus('A different IBS account is signed in. Use Sync in Account & Sync to switch accounts safely.', 'warning');
           return false;
         }
+        this.markSyncPending(userId);
         this.setCloudSyncStatus('Loading your saved sermons for a safe merge check…', 'normal');
         // Fetch the account-scoped cloud rows before sending any deletion tombstones.
         // This lets the adapter reject an orphaned deletion request without writing
@@ -451,11 +526,13 @@
 
         this.cloudUserId = userId;
         this.cloudSyncReady = true;
+        const syncMetadataSaved = this.markSyncSucceeded(userId);
+        const successMessage = pendingDeletionHeldForOwner
+          ? 'Cloud synced · ' + merged.length + ' sermon(s) · deletion queue retained for its original account'
+          : 'Cloud synced · ' + merged.length + ' sermon(s)';
         this.setCloudSyncStatus(
-          pendingDeletionHeldForOwner
-            ? 'Cloud synced · ' + merged.length + ' sermon(s) · deletion queue retained for its original account'
-            : 'Cloud synced · ' + merged.length + ' sermon(s)',
-          pendingDeletionHeldForOwner ? 'warning' : 'success'
+          syncMetadataSaved ? successMessage : successMessage + ' · sync time could not be saved in this browser',
+          pendingDeletionHeldForOwner || !syncMetadataSaved ? 'warning' : 'success'
         );
         return true;
       })();

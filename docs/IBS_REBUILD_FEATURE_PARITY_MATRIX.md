@@ -202,3 +202,21 @@ The following capability increments are implemented on `feat/ibs-validated-archi
 - When one incoming study collides with multiple local records, Keep preserves all matching local records once and Replace adopts the archive record. Incompatible mixed choices within the same collision group fail closed with an actionable error. No storage write is performed during preflight or import planning.
 - Regression tests cover same-passage/different-ID collisions, same-ID/different-passage collisions, preserving a shared conflict exactly once, compatible replacement decisions, and rejection of incompatible decisions.
 - Latest verified code commit: `6fad09a58382befb6dd95db9940146cbf30f884f`; CI run [#44353813102](https://github.com/johann-han/inductive-bible-study-cloud/actions/runs/44353813102) passed with 361/361 Node tests, TypeScript and Vite build. Documentation is current on the PR head.
+
+
+## Supabase staging readiness audit — 2026-12-03
+
+A current read-only audit of the connected `Inductive Study App` Supabase project confirmed the following:
+
+- Project status is `ACTIVE_HEALTHY`; no development branches currently exist.
+- Exact aggregate counts are `study_records: 10 total / 8 active / 2 soft-deleted` and `kerygma_sermons: 3 total / 3 active`. No row contents were selected. The compact `list_tables` row estimate reported zero and was inaccurate; the aggregate counts supersede it. Preserve these records.
+- RLS is enabled on both tables. SELECT/INSERT/UPDATE/DELETE policies are scoped to `auth.uid() = user_id`; UPDATE has both `USING` and `WITH CHECK` owner predicates.
+- The active-stage constraint still permits only `observe`, `interpret`, and `apply`. Doctrine text is stored in JSONB but Doctrine cannot be written into `active_section`.
+- Existing migrations are 20261030172334, 20261030173218, 20261104192339 and 20261105180551.
+- The project has no Supabase development branches. The quoted default Micro compute amount for a branch is US$0.01344/hour (about US$9.81 over 730 hours, compute only). Branch creation has **not** been approved or performed.
+
+A Doctrine marker freshness guard is now implemented in `study-records.mjs`: `_activeStage='doctrine'` is accepted only when `_activeStageUpdatedAt` exactly matches the cloud row's `updated_at`. This causes the adapter to ignore a stale marker left behind by an older client that has subsequently updated the row. New unit tests cover matching timestamps, stale markers and missing timestamps. Mixed-client behaviour still requires validation against the isolated staging branch.
+
+The full audit, required staging configuration, isolation requirements, cost gate and release checklist are documented in [IBS_SUPABASE_STAGING_READINESS.md](IBS_SUPABASE_STAGING_READINESS.md).
+
+No Supabase branch, database write, migration, production setting or credential was changed. Do not enable cloud integration until an isolated staging branch exists and the user explicitly approves its quoted cost.

@@ -72,13 +72,15 @@ A compatibility improvement has now been added:
 
 This is a code-level guard covered by unit tests. A mixed-client integration test against the isolated staging branch is still required before cloud writes are enabled.
 
-## Staging branch cost and approval gate
+## Local development selected on 2026-12-03
 
-Supabase reported the default Micro compute estimate for a development branch as **US$0.01344 per hour**. If it ran continuously for 730 hours, compute alone would be approximately **US$9.81**. Other usage items (such as egress or storage beyond included allowances) may add to this amount.
+The quoted development-branch compute estimate was **US$0.01344 per hour** (approximately US$9.81 over 730 hours, compute only). The user approved proceeding, but Supabase rejected branch creation because the organization is not on a plan that supports database branching. No development branch was created and no branch compute charge began.
 
-Creating a Supabase branch requires explicit cost approval. No branch has been created and no charge has been incurred. Do not call the branch-creation operation until the user explicitly approves this quoted recurring hourly cost.
+The user selected local Supabase development instead. The repository now has a local CLI configuration for Postgres 17, a bootstrap script that creates a timestamped migration from the complete repository schema snapshot, a local-only database test suite, and a GitHub Actions workflow to start/reset/test the local stack.
 
-Supabase development branches are isolated and do not copy production data. They apply the project's migrations to a fresh branch database. Use synthetic test records only; do not clone the current study or sermon data into test fixtures.
+The active IBS Supabase project remains untouched. Its existing 13 study and sermon records are not copied into local development. Local tests use synthetic records and roll back their changes.
+
+The repository's earlier migration filenames did not match the migration version identifiers reported by the hosted database. Their SQL is preserved under `supabase/archived-remote-migrations`. The new local baseline is intended for local database resets only. Do not push it to the hosted project until migration history has been reconciled in a separate reviewed change.
 
 ## Required staging setup
 
@@ -108,4 +110,4 @@ Cloud integration is not ready for production until all of the following are tru
 - Browser acceptance is completed on desktop and mobile.
 - The user explicitly approves any production rollout and any data transfer.
 
-**Current status:** code-side preparation and read-only database audit complete; staging branch creation awaits explicit cost approval. Production data and settings are unchanged.
+**Current status:** code-side preparation and read-only database audit complete; local Supabase development is now the selected path. Local CLI execution and CI verification are pending. The hosted project and all 13 records remain unchanged. Production data and settings are unchanged.

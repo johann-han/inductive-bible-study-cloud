@@ -40,7 +40,7 @@ test('Kerygma selects Azure SQL from server config and retains Supabase fallback
 });
 
 test('server protects the Azure SQL storage routes with verified Supabase auth and an explicit flag', () => {
-  assert.match(server, /if \(process\.env\.IBS_AZURE_SQL_ENABLED !== 'true'\)/);
+  assert.match(server, /const azureStorageEnabled = IS_PULL_REQUEST_PREVIEW[\s\S]*?process\.env\.IBS_AZURE_SQL_ENABLED === 'true'/);
   assert.match(server, /url\.pathname\.match\(\/\^\\\/api\\\/storage\\\/\(studies\|sermons\)\$\/\)/);
   assert.match(server, /const ownerId = auth\.user\.id/);
   assert.match(server, /await store\.upsertStudies\(ownerId, body\.rows\)/);

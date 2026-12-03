@@ -15,8 +15,6 @@ function loadEnv() {
 }
 loadEnv();
 const PORT = Number(process.env.PORT || 8787);
-const MODEL = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
-const CLOUDFLARE_AI_MODEL = process.env.CLOUDFLARE_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const MAX_BODY = 64 * 1024;
 const AI_RATE_WINDOW_MS = 10 * 60 * 1000;
 const AI_RATE_LIMIT = 30;

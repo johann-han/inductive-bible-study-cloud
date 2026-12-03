@@ -97,17 +97,33 @@ test('writes edited sermons only to the existing Kerygma cache key', () => {
   assert.equal(values.get('unrelated-preference'), 'keep-me');
 });
 
-test('record normalization preserves existing extension fields and unknown sermon metadata', () => {
+test('record normalization preserves extension fields and the structured manuscript preparation guide', () => {
+  const guide = {
+    version: 1,
+    generatedAt: '2026-12-03T08:00:00.000Z',
+    preparationGaps: ['Check the literary context.'],
+    passageMovements: [{ reference: 'Romans 2:1-4', movement: 'Paul exposes judgment.', evidenceToCheck: 'Therefore', question: 'How does the connector work?' }],
+    outlineChecks: [],
+    claimsToVerify: [],
+    writerQuestions: ['What does the text establish?'],
+    researchGaps: ['Verify the historical setting.']
+  };
   const raw = {
     ...sample,
     customExtension: { retained: true },
     importMetadata: { schemaVersion: 1 },
+    manuscriptPreparationGuide: guide,
     inductiveStudySource: { ...sample.inductiveStudySource, extraSourceField: 'preserve' }
   };
   const normalized = Data.normalizeSermonForDisplay(raw);
   assert.deepEqual(normalized.customExtension, raw.customExtension);
   assert.deepEqual(normalized.importMetadata, raw.importMetadata);
+  assert.deepEqual(normalized.manuscriptPreparationGuide, guide);
   assert.equal(normalized.inductiveStudySource.extraSourceField, 'preserve');
+  const cache = new Map();
+  assert.equal(Data.writeLocalSermons({ setItem: (key, value) => cache.set(key, value) }, [normalized]), true);
+  const restored = Data.parseStoredSermons(cache.get(Data.STORAGE_KEY));
+  assert.deepEqual(restored[0].manuscriptPreparationGuide, guide);
 });
 
 test('new sermon records retain the established Kerygma field contract', () => {
@@ -115,8 +131,9 @@ test('new sermon records retain the established Kerygma field contract', () => {
   assert.match(record.id, /^sermon-/);
   for (const key of [
     'title','passage','text','context','keywords','exeSubject','exeComplement','bigIdea','aim',
-    'outline','illustrations','appSeekers','appBelievers','appSuffering','manuscript'
+    'outline','illustrations','appSeekers','appBelievers','appSuffering','manuscript','manuscriptPreparationGuide'
   ]) assert.ok(Object.hasOwn(record, key), 'missing existing Kerygma field: ' + key);
+  assert.equal(record.manuscriptPreparationGuide, null);
   assert.equal(record.outline.length, 1);
   assert.equal(record.inductiveStudySource, undefined);
 });
@@ -389,7 +406,7 @@ test('redesigned PR preview requires explicit sign-in and confirmed cloud sync',
   assert.ok(app.includes("window.open('/sermon/index.html'"));
 });
 
-test('Manuscript AI prepares the user without composing or saving sermon prose', () => {
+test('Manuscript AI saves its preparation guide separately without composing or changing sermon prose', () => {
   const root = path.join(__dirname, '..');
   const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'sermon-preview', 'styles.css'), 'utf8');
@@ -404,8 +421,12 @@ test('Manuscript AI prepares the user without composing or saving sermon prose',
   assert.ok(app.includes('writerQuestions'));
   assert.ok(app.includes('Questions and evidence checks — not sermon copy'));
   assert.ok(app.includes('The AI preparation guide never changes this field.'));
-  assert.ok(app.includes('state.manuscriptCoachGuide = {'));
-  assert.ok(app.includes("if (profile !== 'manuscript') saveNow();"));
+  assert.ok(app.includes('sermon.manuscriptPreparationGuide = {'));
+  assert.ok(app.includes("if (!saveNow())"));
+  assert.ok(app.includes('renderManuscriptCoachGuide(sermon.manuscriptPreparationGuide)'));
+  assert.ok(app.includes('Clear saved guide'));
+  assert.ok(app.includes('AI MANUSCRIPT PREPARATION GUIDE — SAVED SEPARATELY'));
+  assert.ok(!app.includes('state.manuscriptCoachGuide = {'));
   assert.ok(!app.includes("sermon.manuscript = answer"));
   assert.ok(!app.includes('Draft manuscript with AI'));
   assert.ok(css.includes('.manuscript-coach-guide'));
@@ -455,6 +476,16 @@ test('workspace archive preserves every sermon field, extension data, IBS source
     exeSubject: 'The Word exists eternally',
     exeComplement: 'and is with God',
     manuscript: longNote,
+    manuscriptPreparationGuide: {
+      version: 1,
+      generatedAt: '2026-12-03T08:00:00.000Z',
+      preparationGaps: ['Check the literary context.'],
+      passageMovements: [{ reference: 'Romans 2:1-4', movement: 'Paul exposes judgment.', evidenceToCheck: 'Therefore', question: 'How does the connector work?' }],
+      outlineChecks: [],
+      claimsToVerify: [],
+      writerQuestions: ['What does the text establish?'],
+      researchGaps: ['Verify the historical setting.']
+    },
     customExtension: { version: 7, nested: ['kept', { enabled: true }] },
     inductiveStudySource: {
       ...sample.inductiveStudySource,
@@ -470,6 +501,7 @@ test('workspace archive preserves every sermon field, extension data, IBS source
   assert.equal(restored.sermonCount, 1);
   assert.equal(restored.ownerId, 'owner-a');
   assert.equal(restored.sermons[0].manuscript, longNote);
+  assert.deepEqual(restored.sermons[0].manuscriptPreparationGuide, complete.manuscriptPreparationGuide);
   assert.deepEqual(restored.sermons[0].customExtension, complete.customExtension);
   assert.deepEqual(restored.sermons[0].inductiveStudySource, complete.inductiveStudySource);
   assert.deepEqual(restored.claimReviewStatuses, statuses);

@@ -23,7 +23,7 @@ test('IBS retains Supabase storage as the fallback provider', () => {
 
 test('IBS preserves Doctrine state and unknown study JSON metadata on Azure SQL round trips', () => {
   assert.match(ibs, /cloudSections\._activeStage === 'doctrine'/);
-  assert.match(ibs, /markerUpdatedAt === normalizeCloudStageTimestamp\(row\.updated_at\)/);
+  assert.match(ibs, /markerUpdatedAt === normalizeTimestamp\(row\.updated_at\)/);
   assert.match(ibs, /nextCloudSections\._activeStage = 'doctrine'/);
   assert.match(ibs, /nextCloudSections\._activeStageUpdatedAt = updatedAt/);
   assert.match(ibs, /cloudSectionExtras = \{ \.\.\.remoteSectionExtras, \.\.\.localSectionExtras \}/);
@@ -35,6 +35,7 @@ test('Kerygma selects Azure SQL from server config and retains Supabase fallback
   assert.match(kerygma, /this\.storageProvider = config\.storageProvider === 'azure_sql' \? 'azure_sql' : 'supabase'/);
   assert.match(kerygma, /fetch\('\/api\/storage\/sermons'/);
   assert.match(kerygma, /if \(this\.storageProvider === 'azure_sql'\)[\s\S]*?requestAzureSqlSermonStorage\(null, session\.access_token\)[\s\S]*?else[\s\S]*?\.from\('kerygma_sermons'\)/);
+  assert.match(kerygma, /if \(this\.storageProvider === 'azure_sql'\)[\s\S]*?requestAzureSqlSermonStorage\(pendingRows, session\.access_token\)/);
   assert.match(kerygma, /if \(this\.storageProvider === 'azure_sql'\)[\s\S]*?requestAzureSqlSermonStorage\(upsertRows, session\.access_token\)[\s\S]*?else[\s\S]*?\.from\('kerygma_sermons'\)/);
 });
 

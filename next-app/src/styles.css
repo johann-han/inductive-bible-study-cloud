@@ -1085,3 +1085,133 @@
   .top-actions{gap:6px}
   .workspace-export-button{padding:7px 8px;font-size:10px}
 }
+
+
+/* Relationship conjunctions and connecting-word observation categories. */
+.markup-relationship-panel{
+  margin-top:10px;
+  border:1px solid #dce6dc;
+  border-radius:9px;
+  background:#fff;
+  overflow:hidden;
+}
+.markup-relationship-panel>summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:10px 12px;
+  color:#2d503b;
+  background:#f3f7f2;
+  cursor:pointer;
+  list-style:none;
+}
+.markup-relationship-panel>summary::-webkit-details-marker{display:none}
+.markup-relationship-panel>summary:after{
+  content:'＋';
+  flex:none;
+  color:#456a50;
+  font-size:16px;
+  font-weight:700;
+}
+.markup-relationship-panel[open]>summary:after{content:'−'}
+.markup-relationship-panel>summary>span:first-child{display:grid;gap:3px}
+.markup-relationship-panel>summary strong{font-size:12px;color:#294b38}
+.markup-relationship-panel>summary small{font-size:10px;color:#718176;line-height:1.4}
+.markup-relationship-help{
+  margin:0;
+  padding:10px 12px 0;
+  color:#68766e;
+  font-size:11px;
+  line-height:1.55;
+}
+.markup-relationship-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px;
+  padding:10px 12px 12px;
+}
+.markup-relationship-chip{
+  min-width:0;
+  display:flex;
+  align-items:flex-start;
+  gap:9px;
+  padding:9px 10px;
+  border:1px solid #dfe7df;
+  border-radius:8px;
+  background:#fff;
+  color:#30473a;
+  text-align:left;
+  cursor:pointer;
+  transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease;
+}
+.markup-relationship-chip:hover:not(:disabled){border-color:#9bb39f;background:#f7faf6}
+.markup-relationship-chip:disabled{opacity:.58;cursor:not-allowed}
+.markup-relationship-chip.active{
+  border-color:#4d8060;
+  background:#eaf2e9;
+  box-shadow:inset 0 0 0 1px #7da18a;
+}
+.markup-relationship-swatch{
+  min-width:40px;
+  min-height:29px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  padding:2px 4px;
+  border:1px solid #b9c4bc;
+  border-radius:6px;
+  color:#354b3c;
+  font-size:9px;
+  font-weight:800;
+  line-height:1;
+}
+.markup-relationship-copy{
+  min-width:0;
+  display:grid;
+  gap:3px;
+}
+.markup-relationship-copy em{
+  color:#294b38;
+  font-size:11px;
+  font-style:italic;
+  font-weight:750;
+  line-height:1.35;
+}
+.markup-relationship-copy small{
+  color:#68766e;
+  font-size:10px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.markup-relationship-copy .markup-relationship-explanation{
+  padding-top:4px;
+  border-top:1px solid #e8eee7;
+  color:#4c6854;
+  font-style:italic;
+}
+.markup-relationship-chip.active .markup-relationship-copy em{color:#245b45}
+.markup-relationship-panel>summary:focus-visible,
+.markup-relationship-chip:focus-visible{
+  outline:3px solid #b68a48;
+  outline-offset:2px;
+}
+
+.word-markup-relationship-cause-reason{background:var(--markup-relationship-cause-reason,#f0d5c5);text-decoration:underline;text-decoration-color:#a45c3b;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-comparison{background:var(--markup-relationship-comparison,#d7e7f4);text-decoration:underline;text-decoration-color:#4a7396;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-conditional{background:var(--markup-relationship-conditional,#e4dcf2);text-decoration:underline;text-decoration-color:#75639b;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-continuation{background:var(--markup-relationship-continuation,#d8eee5);text-decoration:underline;text-decoration-color:#3d7a5f;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-contrast{background:var(--markup-relationship-contrast,#f2d8d4);text-decoration:underline;text-decoration-color:#a65a52;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-emphasis{background:var(--markup-relationship-emphasis,#f6e7ac);text-decoration:underline;text-decoration-color:#8a6d20;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-explanation{background:var(--markup-relationship-explanation,#e5e8d8);text-decoration:underline;text-decoration-color:#64734e;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-location-position{background:var(--markup-relationship-location-position,#d6e9ec);text-decoration:underline;text-decoration-color:#467e8b;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-purpose-result{background:var(--markup-relationship-purpose-result,#e1e5c6);text-decoration:underline;text-decoration-color:#687c35;text-decoration-thickness:2px;text-underline-offset:3px}
+.word-markup-relationship-time{background:var(--markup-relationship-time,#e8dfd1);text-decoration:underline;text-decoration-color:#846a4a;text-decoration-thickness:2px;text-underline-offset:3px}
+
+@media(max-width:600px){
+  .markup-relationship-panel>summary{align-items:flex-start}
+  .markup-relationship-grid{grid-template-columns:minmax(0,1fr);gap:6px;padding:9px}
+  .markup-relationship-chip{padding:9px}
+  .markup-relationship-copy small{font-size:10.5px}
+}

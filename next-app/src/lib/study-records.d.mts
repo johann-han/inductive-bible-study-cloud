@@ -40,6 +40,7 @@ export interface CloudStudyRow {
 export declare const STUDY_STAGE_KEYS: readonly StudyStage[];
 export declare const CLOUD_ACTIVE_SECTION_KEYS: readonly ('observe' | 'interpret' | 'apply')[];
 export declare const DOCTRINE_ACTIVE_STAGE_MARKER: '_activeStage';
+export declare const DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER: '_activeStageUpdatedAt';
 export declare function cloudRowToStudyRecord(row: Record<string, unknown>): StudyRecord;
 export declare function normalizeLocalStudyRecord(record: Record<string, unknown>, fallbackIdentity?: { book?: string; chapter?: number }): StudyRecord;
 export declare function studyRecordToCloudRow(record: Record<string, unknown>, userId: string): CloudStudyRow;

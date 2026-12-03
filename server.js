@@ -477,8 +477,8 @@ const server = http.createServer(async (req, res) => {
         : await store.upsertSermons(ownerId, body.rows);
       return send(res, 200, { ok: true, saved });
     } catch (error) {
-      if (error && error.statusCode === 400) {
-        return send(res, 400, { error: error.message });
+      if (error && (error.statusCode === 400 || error.statusCode === 413)) {
+        return send(res, error.statusCode, { error: error.message });
       }
       // Do not return or log connection strings, SQL parameters, passwords or raw driver errors.
       console.error('Azure SQL storage request failed:', {

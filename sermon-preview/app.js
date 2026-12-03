@@ -18,6 +18,7 @@
     saveTimer: null,
     savingAI: '',
     aiError: '',
+    aiRequiresSignIn: false,
     manuscriptCoachGuide: null,
     manuscriptCoachGuideSermonId: '',
     sourcePacketToImport: null,
@@ -29,6 +30,7 @@
     guideStage: '',
     guidePrompt: '',
     guideError: '',
+    guideRequiresSignIn: false,
     claimNotice: '',
     cloudStatus: 'Cloud sync held back in preview',
     cloudTone: 'warning'
@@ -587,7 +589,14 @@
         : 'Cloud storage status: ' + state.cloudStatus + '. Local edits remain saved in this browser.');
     content.appendChild(storageNotice);
 
-    if (state.aiError) content.appendChild(el('p', 'inline-error workspace-error', state.aiError));
+    if (state.aiError) {
+      const errorBox = el('div', 'workspace-ai-error');
+      errorBox.appendChild(el('p', 'inline-error workspace-error', state.aiError));
+      if (state.aiRequiresSignIn) {
+        errorBox.appendChild(makeButton('Open Account & Sync to sign in', 'outline-button', openCloudAccountDialog));
+      }
+      content.appendChild(errorBox);
+    }
     const editor = el('div', 'editor-layout');
     const mainEditor = el('div', 'editor-main');
     mainEditor.appendChild(renderStageEditor(sermon));
@@ -1980,10 +1989,19 @@
     const config = await ensureAppSupabaseClient();
     const configured = config.aiConfigured === true || config.geminiConfigured === true || config.openrouterConfigured === true;
     if (!configured) throw new Error('No AI provider is configured on the server. Configure GEMINI_API_KEY or OPENROUTER_API_KEY in the deployment environment.');
-    const result = await supabaseClient.auth.getSession();
-    if (result.error) throw new Error('Could not read the current sign-in session. Refresh and sign in again.');
+    let result;
+    try {
+      result = await supabaseClient.auth.getSession();
+    } catch (error) {
+      const detail = String(error?.message || error?.name || 'The authentication client could not access its stored session.').slice(0, 220);
+      throw new Error('Kerygma could not read the IBS sign-in session. Open Account & Sync, sign in with your invited IBS account, and retry the AI action. Details: ' + detail);
+    }
+    if (result.error) {
+      const detail = String(result.error.message || result.error.name || 'Supabase returned a session error.').slice(0, 220);
+      throw new Error('Kerygma could not read the IBS sign-in session. Open Account & Sync, sign in with your invited IBS account, and retry the AI action. Details: ' + detail);
+    }
     const token = result.data?.session?.access_token;
-    if (!token) throw new Error('Sign in to your IBS account, then refresh Kerygma to use the AI workflows.');
+    if (!token) throw new Error('You are not signed in to IBS on this Kerygma preview. Open Account & Sync and sign in with your invited IBS account. Signing in does not start cloud synchronisation.');
     return token;
   }
 
@@ -2110,6 +2128,7 @@
     const prompt = generationPrompt(profile, sermon);
     state.savingAI = profile;
     state.aiError = '';
+    state.aiRequiresSignIn = false;
     render();
     try {
       const answer = await callAI(prompt.system, prompt.query, prompt.schema || null);
@@ -2158,6 +2177,7 @@
       if (profile !== 'manuscript') saveNow();
     } catch (error) {
       state.aiError = 'AI request failed: ' + (error.message || 'Please try again.');
+      state.aiRequiresSignIn = /Open Account & Sync|sign-in session|not signed in to IBS/i.test(error.message || '');
     } finally {
       state.savingAI = '';
       render();
@@ -2191,6 +2211,7 @@
     state.guidePrompt = '';
     state.guideBusy = true;
     state.guideError = '';
+    state.guideRequiresSignIn = false;
     render();
     const profileByStage = { passage: 'exegesis', bigIdea: 'bigIdea', outline: 'outline', illustrations: 'applications', manuscript: 'manuscript' };
     const source = sourcePromptContext(sermon, profileByStage[state.stage]);
@@ -2230,6 +2251,7 @@
       }
     } catch (error) {
       state.guideError = error.message || 'The Guide could not respond.';
+      state.guideRequiresSignIn = /Open Account & Sync|sign-in session|not signed in to IBS/i.test(error.message || '');
     } finally {
       state.guideBusy = false;
       if (state.guideOpen) render();
@@ -2385,7 +2407,14 @@
     });
     if (state.guideBusy) messageList.appendChild(el('p', 'guide-working', 'Kerygma Guide is considering the passage…'));
     panel.appendChild(messageList);
-    if (state.guideError) panel.appendChild(el('p', 'inline-error guide-error', state.guideError));
+    if (state.guideError) {
+      const errorBox = el('div', 'guide-error-box');
+      errorBox.appendChild(el('p', 'inline-error guide-error', state.guideError));
+      if (state.guideRequiresSignIn) {
+        errorBox.appendChild(makeButton('Open Account & Sync to sign in', 'outline-button', openCloudAccountDialog));
+      }
+      panel.appendChild(errorBox);
+    }
     const quick = el('div', 'guide-quick-actions');
     quick.append(
       makeButton('Guide me through this stage', 'quick-chip', () => { state.guidePrompt = 'Guide me through this step. Ask me useful questions rather than doing all the work for me.'; render(); focusGuideInput(); }),

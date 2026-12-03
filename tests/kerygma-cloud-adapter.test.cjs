@@ -132,6 +132,16 @@ test('cloud adapter keeps local sermons and claim-review statuses when no sessio
 
 test('cloud adapter merges newer local data and upserts only the existing Kerygma table contract', async () => {
   const local = sermon('sermon-a', 'Local newer', '2026-11-20T09:00:00.000Z');
+  local.manuscriptPreparationGuide = {
+    version: 1,
+    generatedAt: '2026-12-03T08:00:00.000Z',
+    preparationGaps: ['Check the literary context.'],
+    passageMovements: [],
+    outlineChecks: [],
+    claimsToVerify: [],
+    writerQuestions: ['What does the text establish?'],
+    researchGaps: []
+  };
   const cloudRow = {
     sermon_id: local.id,
     sermon_data: { ...local, title: 'Older cloud title' },
@@ -154,6 +164,7 @@ test('cloud adapter merges newer local data and upserts only the existing Kerygm
   assert.equal(adapter.cloudSyncReady, true);
   assert.equal(adapter.cloudUserId, 'user-a');
   assert.equal(merged[0].title, 'Local newer');
+  assert.deepEqual(merged[0].manuscriptPreparationGuide, local.manuscriptPreparationGuide);
   assert.equal(JSON.parse(storage.getItem('kerygma_sermons'))[0].title, 'Local newer');
   assert.equal(storage.getItem('kerygma_local_owner_id'), 'user-a');
   assert.ok(supabase.calls.some(call => call.method === 'from' && call.table === 'kerygma_sermons'));
@@ -161,6 +172,7 @@ test('cloud adapter merges newer local data and upserts only the existing Kerygm
   assert.ok(saved);
   assert.equal(saved.values[0].user_id, 'user-a');
   assert.equal(saved.values[0].sermon_id, local.id);
+  assert.deepEqual(saved.values[0].sermon_data.manuscriptPreparationGuide, local.manuscriptPreparationGuide);
   assert.equal(saved.options.onConflict, 'user_id,sermon_id');
   assert.equal(JSON.parse(storage.getItem('kerygma_claim_review_status_v1'))[local.id].claim, 'reviewed');
 });

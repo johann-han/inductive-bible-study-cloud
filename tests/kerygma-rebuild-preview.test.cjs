@@ -461,6 +461,7 @@ test('Kerygma high contrast workspace can be toggled accessibly and remembers th
   assert.ok(css.includes('color:#fff'));
   assert.ok(css.includes('outline:4px solid #ffff00'));
   assert.ok(css.includes('.contrast-toggle[aria-pressed="true"]'));
+  assert.ok(css.includes('#kerygma-rebuild-root .topbar-actions{flex-wrap:wrap;justify-content:flex-start}'));
   assert.ok(css.includes('@media(max-width:650px)'));
   assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
   assert.ok(!adapter.includes('kerygma_workspace_contrast_v1'), 'display preference stays outside cloud sermon syncing');

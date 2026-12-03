@@ -42,6 +42,23 @@ test('extracts highlighted phrase text by its saved offsets', () => {
   assert.equal(result[0].verse, 1);
 });
 
+test('includes relationship connector categories in structured observations', () => {
+  const phrase = 'In the beginning';
+  const start = verses[0].text.indexOf(phrase);
+  const result = listPassageObservations({
+    passageKey: 'Genesis|1',
+    verses,
+    scriptureMarkup: { 'Genesis|1': { '2': ['relationship-continuation'] } },
+    wordMarkup: { 'Genesis|1': { '1': [{
+      start, end: start + phrase.length, tags: ['relationship-cause-reason']
+    }] } }
+  });
+  assert.deepEqual(result.map(item => item.tags), [
+    ['relationship-cause-reason'],
+    ['relationship-continuation']
+  ]);
+});
+
 test('ignores malformed, out-of-range and unclassified phrase ranges', () => {
   const result = listPassageObservations({
     passageKey: 'Genesis|1',

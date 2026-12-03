@@ -1988,7 +1988,7 @@
   async function getAIClientToken() {
     const config = await ensureAppSupabaseClient();
     const configured = config.aiConfigured === true || config.cloudflareAiConfigured === true || config.openrouterConfigured === true;
-    if (!configured) throw new Error('No AI provider is configured on the server. Configure GEMINI_API_KEY or OPENROUTER_API_KEY in the deployment environment.');
+    if (!configured) throw new Error('No AI provider is configured for this account tier. Configure CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for free/testing accounts, or OPENROUTER_API_KEY for subscription accounts.');
     let result;
     try {
       result = await supabaseClient.auth.getSession();

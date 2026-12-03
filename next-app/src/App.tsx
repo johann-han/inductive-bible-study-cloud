@@ -1851,7 +1851,26 @@ export default function App() {
           </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => { const existing = notesByStage[stage] || ''; const separator = existing.trim() ? (existing.endsWith('\\n') ? '\\n' : '\\n\\n') : ''; updateStudyNote(existing+separator+prompt.text); }}>{prompt.label}</button>)}</div></details>
           <textarea id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => updateStudyNote(event.target.value)} placeholder={'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
-        </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview">{bible?.verses.slice(0,3).map(verse => <p key={verse.number}><b>{verse.number}</b> {verse.text}</p>) || <p>Scripture passage loading…</p>}</div><button className="primary-button" type="button" onClick={() => setView('reader')}>Read and mark passage <Icon name="chevron"/></button></aside></div>
+        </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>
+          {bible?.verses.length ? bible.verses.map(verse => {
+            const verseTags = previewMarkup[passageDraftKey]?.[String(verse.number)] || [];
+            const selected = selectedVerseNumbers.includes(verse.number);
+            return <button key={verse.number} type="button" className={selected ? 'active-study-source-verse selected' : 'active-study-source-verse'} aria-pressed={selected} onClick={() => {
+              setSelectedVerseNumbers([verse.number]);
+              verseSelectionAnchorRef.current = verse.number;
+              setReaderNotice('Selected ' + book + ' ' + chapter + ':' + verse.number + ' from the study passage.');
+            }}>
+              <b>{verse.number}</b>
+              <span>{verse.text}</span>
+              {verseTags.length > 0 && <small>{verseTags.map(tag => scriptureMarkupLabel(tag)).join(' · ')}</small>}
+            </button>;
+          }) : <p>Scripture passage loading…</p>}
+        </div>
+        {selectedVerseRecords.length > 0 && <div className="active-study-source-selection" role="status">
+          <strong>Selected {selectedVerseCitation}</strong>
+          <button type="button" className="text-button" onClick={() => {setEvidenceKind('Scripture');setEvidenceReference(selectedVerseCitation + ' · ' + translation);setEvidenceDetail(selectedVerseRecords.map(item => item.number + '. ' + item.text).join('\n'));setEvidenceSource('Bible text displayed in this preview · ' + translation);}}>Use selected verses as evidence</button>
+        </div>}
+        <button className="primary-button" type="button" onClick={() => setView('reader')}>Open Bible reader <Icon name="chevron"/></button></aside></div>
       </section> : <div className="study-page">
         <section className="study-heading">
           <div><div className="eyebrow">INDUCTIVE STUDY <span>•</span> {bookInfo.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT'}</div><h1>{book} <em>{chapter}</em></h1><p>{book === 'Genesis' && chapter === 1 ? 'Creation · The beginning of all things' : 'Read the passage carefully before recording your study.'}</p></div>

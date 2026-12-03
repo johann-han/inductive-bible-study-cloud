@@ -177,6 +177,75 @@ test('cloud adapter merges newer local data and upserts only the existing Kerygm
   assert.equal(JSON.parse(storage.getItem('kerygma_claim_review_status_v1'))[local.id].claim, 'reviewed');
 });
 
+test('cloud sync metadata persists the last successful sync and remains isolated by account', async () => {
+  const local = sermon('metadata-sermon', 'Metadata sermon');
+  const previousSync = '2026-12-02T08:00:00.000Z';
+  const pendingAt = '2026-12-03T08:10:00.000Z';
+  const storage = storageFixture({
+    kerygma_sermons: JSON.stringify([local]),
+    kerygma_local_owner_id: 'user-a',
+    kerygma_cloud_sync_state_v1: JSON.stringify({
+      'user-a': { lastSuccessfulSyncAt: previousSync, pendingSyncAt: pendingAt },
+      'user-b': { lastSuccessfulSyncAt: '2026-11-30T12:00:00.000Z', pendingSyncAt: null }
+    })
+  });
+  const supabase = createSupabaseMock({ session: { user: { id: 'user-a' } } });
+  const adapter = createAdapter({ storage, supabase, sermons: [local], currentId: local.id });
+
+  assert.deepEqual(adapter.getSyncMetadata('user-a'), {
+    userId: 'user-a',
+    lastSuccessfulSyncAt: previousSync,
+    pendingSyncAt: pendingAt,
+    pending: true
+  });
+  assert.equal(await adapter.syncCloudSermons(), true);
+
+  const accountA = adapter.getSyncMetadata('user-a');
+  assert.equal(accountA.pending, false);
+  assert.equal(accountA.pendingSyncAt, null);
+  assert.ok(Date.parse(accountA.lastSuccessfulSyncAt) > Date.parse(previousSync));
+  assert.deepEqual(adapter.getSyncMetadata('user-b'), {
+    userId: 'user-b',
+    lastSuccessfulSyncAt: '2026-11-30T12:00:00.000Z',
+    pendingSyncAt: null,
+    pending: false
+  });
+  const persisted = JSON.parse(storage.getItem('kerygma_cloud_sync_state_v1'));
+  assert.equal(persisted['user-a'].pendingSyncAt, null);
+  assert.equal(persisted['user-a'].lastSuccessfulSyncAt, accountA.lastSuccessfulSyncAt);
+  assert.equal(persisted['user-b'].lastSuccessfulSyncAt, '2026-11-30T12:00:00.000Z');
+});
+
+test('local edits after refresh persist a pending cloud marker without auto-starting sync', () => {
+  const local = sermon('offline-edit', 'Offline edit');
+  const previousSync = '2026-12-02T08:00:00.000Z';
+  const storage = storageFixture({
+    kerygma_sermons: JSON.stringify([local]),
+    kerygma_local_owner_id: 'user-a',
+    kerygma_cloud_sync_state_v1: JSON.stringify({
+      'user-a': { lastSuccessfulSyncAt: previousSync, pendingSyncAt: null }
+    })
+  });
+  const supabase = createSupabaseMock({ session: null });
+  const messages = [];
+  const adapter = createAdapter({
+    storage, supabase, sermons: [local],
+    onStatus: (message, tone) => messages.push({ message, tone })
+  });
+
+  assert.equal(adapter.cloudSyncReady, false);
+  adapter.scheduleCloudSync();
+  const metadata = adapter.getSyncMetadata('user-a');
+  assert.equal(metadata.pending, true);
+  assert.equal(metadata.lastSuccessfulSyncAt, previousSync);
+  assert.ok(Date.parse(metadata.pendingSyncAt));
+  assert.equal(adapter.cloudSyncTimer, null);
+  assert.equal(supabase.calls.some(call => call.method === 'from'), false);
+  assert.equal(messages.at(-1).tone, 'warning');
+  assert.match(messages.at(-1).message, /waiting for cloud connection/i);
+  adapter.destroy();
+});
+
 test('cloud adapter backs up a prior owner cache and never uploads it to another account', async () => {
   const previous = sermon('private-a', 'Account A private sermon');
   const accountB = sermon('private-b', 'Account B cloud sermon');

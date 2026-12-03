@@ -37,7 +37,36 @@ test('only known markup types and positive verse numbers are persisted', () => {
   const restored = readPreviewMarkup(storage);
   assert.deepEqual(restored['Genesis|1']['1'], ['key-word']);
   assert.equal(restored.invalid, undefined);
-  assert.equal(Object.keys(SCRIPTURE_MARKUP_TYPES).length, 6);
+  assert.equal(SCRIPTURE_MARKUP_TYPES.length, 16);
+});
+
+test('relationship connector categories preserve the supplied functions and examples', () => {
+  const relationshipTypes = SCRIPTURE_MARKUP_TYPES.filter(type => type.group === 'relationship');
+  assert.equal(relationshipTypes.length, 10);
+  const byLabel = Object.fromEntries(relationshipTypes.map(type => [type.label, type]));
+
+  assert.equal(byLabel['Cause / Reason'].examples, 'Because, For this reason, Since, That');
+  assert.equal(byLabel.Comparison.examples, 'As, Also, Just as, Like, Likewise, More, More than, So as, So also, Too');
+  assert.equal(byLabel.Conditional.examples, 'If');
+  assert.match(byLabel.Conditional.explanation, /condition/i);
+  assert.equal(byLabel.Continuation.examples, 'And, Either, Neither, Nor, Or');
+  assert.equal(byLabel.Contrast.examples, 'Although, But, Except, Even though, However, Much more, Nevertheless, Only, Otherwise, Whereas, Yet');
+  assert.equal(byLabel.Emphasis.examples, 'Indeed, Only');
+  assert.equal(byLabel.Explanation.examples, 'For, Now');
+  assert.equal(byLabel['Location / Position'].examples, 'At, In, On, Over, Where, Wherever');
+  assert.equal(byLabel['Purpose / Result'].examples, 'For this purpose, In order that, So that, That, Then, Therefore, Thus');
+  assert.equal(byLabel.Time.examples, 'After, As, Before, Now, Then, Until, When, While');
+  assert.ok(relationshipTypes.every(type => type.id.startsWith('relationship-')));
+});
+
+test('relationship categories can be saved on a verse and restored from browser storage', () => {
+  const storage = memoryStorage();
+  let markup = toggleVerseMarkup({}, 'Matthew|4', 4, 'relationship-purpose-result');
+  markup = toggleVerseMarkup(markup, 'Matthew|4', 6, 'relationship-conditional');
+  assert.equal(writePreviewMarkup(markup, storage), true);
+  const restored = readPreviewMarkup(storage);
+  assert.deepEqual(restored['Matthew|4']['4'], ['relationship-purpose-result']);
+  assert.deepEqual(restored['Matthew|4']['6'], ['relationship-conditional']);
 });
 
 test('markup survives a preview reload using its dedicated storage key', () => {

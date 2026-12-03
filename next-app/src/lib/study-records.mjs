@@ -1,6 +1,7 @@
 export const STUDY_STAGE_KEYS = Object.freeze(['observe', 'interpret', 'doctrine', 'apply']);
 export const CLOUD_ACTIVE_SECTION_KEYS = Object.freeze(['observe', 'interpret', 'apply']);
 export const DOCTRINE_ACTIVE_STAGE_MARKER = '_activeStage';
+export const DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER = '_activeStageUpdatedAt';
 
 const CLOUD_METADATA_FIELDS = Object.freeze({
   scriptureMarkups: '_scriptureMarkups',
@@ -67,7 +68,7 @@ function cloudSectionExtras(sectionPayload) {
   const extras = {};
   Object.entries(sectionPayload).forEach(function (entry) {
     const key = entry[0];
-    if (STAGE_KEY_SET.has(key) || CLOUD_METADATA_KEYS.has(key) || key === DOCTRINE_ACTIVE_STAGE_MARKER) return;
+    if (STAGE_KEY_SET.has(key) || CLOUD_METADATA_KEYS.has(key) || key === DOCTRINE_ACTIVE_STAGE_MARKER || key === DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER) return;
     extras[key] = cloneJson(entry[1], null);
   });
   return extras;
@@ -87,8 +88,13 @@ export function cloudRowToStudyRecord(row) {
     throw new TypeError('A study row must include a book and a positive integer chapter.');
   }
   const cloudSections = isObject(row.sections) ? row.sections : {};
+  const rowUpdatedAt = normalizeTimestamp(row.updated_at);
+  const markerUpdatedAt = normalizeTimestamp(cloudSections[DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER]);
   const activeMarker = cloudSections[DOCTRINE_ACTIVE_STAGE_MARKER];
-  const activeSection = STAGE_KEY_SET.has(String(activeMarker || '').toLowerCase())
+  // A legacy client may update the row without knowing about the Doctrine marker.
+  // Trust it only when its companion timestamp matches this exact row revision.
+  const hasFreshDoctrineMarker = Boolean(rowUpdatedAt && markerUpdatedAt && rowUpdatedAt === markerUpdatedAt);
+  const activeSection = hasFreshDoctrineMarker && STAGE_KEY_SET.has(String(activeMarker || '').toLowerCase())
     ? normalizeStage(activeMarker)
     : ACTIVE_SECTION_SET.has(String(row.active_section || '').toLowerCase())
       ? normalizeStage(row.active_section)
@@ -99,7 +105,7 @@ export function cloudRowToStudyRecord(row) {
     chapter: Number(row.chapter),
     sections: normalizeSections(cloudSections),
     activeSection: activeSection,
-    updatedAt: normalizeTimestamp(row.updated_at) || normalizeTimestamp(row.deleted_at) || null,
+    updatedAt: rowUpdatedAt || normalizeTimestamp(row.deleted_at) || null,
     deletedAt: normalizeTimestamp(row.deleted_at),
     ...cloudMetadataToRecord(cloudSections),
     cloudSectionExtras: cloudSectionExtras(cloudSections)
@@ -175,10 +181,13 @@ export function studyRecordToCloudRow(record, userId) {
   });
 
   const activeSection = normalizeStage(normalized.activeSection);
+  const updatedAt = normalized.updatedAt || new Date().toISOString();
   if (activeSection === 'doctrine') {
     payload[DOCTRINE_ACTIVE_STAGE_MARKER] = 'doctrine';
+    payload[DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER] = updatedAt;
   } else {
     delete payload[DOCTRINE_ACTIVE_STAGE_MARKER];
+    delete payload[DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER];
   }
 
   const row = {
@@ -187,7 +196,7 @@ export function studyRecordToCloudRow(record, userId) {
     chapter: normalized.chapter,
     sections: payload,
     active_section: activeSection === 'doctrine' ? 'interpret' : activeSection,
-    updated_at: normalized.updatedAt || new Date().toISOString(),
+    updated_at: updatedAt,
     deleted_at: normalized.deletedAt || null
   };
 
@@ -197,7 +206,7 @@ export function studyRecordToCloudRow(record, userId) {
   row.chapter = normalized.chapter;
   row.sections = payload;
   row.active_section = activeSection === 'doctrine' ? 'interpret' : activeSection;
-  row.updated_at = normalized.updatedAt || row.updated_at;
+  row.updated_at = updatedAt;
   row.deleted_at = normalized.deletedAt || null;
   return row;
 }

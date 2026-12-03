@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CLOUD_ACTIVE_SECTION_KEYS,
   DOCTRINE_ACTIVE_STAGE_MARKER,
+  DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER,
   cloudRowToStudyRecord,
   normalizeLocalStudyRecord,
   studyRecordKey,
@@ -80,6 +81,48 @@ test('Doctrine active stage uses a constrained fallback plus a round-trip marker
   const restored = cloudRowToStudyRecord(cloud);
   assert.equal(restored.activeSection, 'doctrine');
   assert.equal(restored.sections.doctrine, 'God is Creator');
+});
+
+test('Doctrine marker is accepted only when its timestamp matches the current cloud row revision', () => {
+  const updatedAt = '2026-12-03T10:00:00.000Z';
+  const cloud = studyRecordToCloudRow({
+    book: 'Romans', chapter: 8,
+    sections: { observe: '', interpret: '', doctrine: 'Doctrine notes', apply: '' },
+    activeSection: 'doctrine',
+    updatedAt
+  }, USER_ID);
+
+  assert.equal(cloud.updated_at, updatedAt);
+  assert.equal(cloud.sections[DOCTRINE_ACTIVE_STAGE_MARKER], 'doctrine');
+  assert.equal(cloud.sections[DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER], updatedAt);
+  assert.equal(cloudRowToStudyRecord(cloud).activeSection, 'doctrine');
+});
+
+test('a stale Doctrine marker cannot override a row updated by a legacy client', () => {
+  const row = {
+    book: 'Romans', chapter: 8,
+    sections: {
+      observe: 'O', interpret: 'I', doctrine: 'D', apply: 'A',
+      [DOCTRINE_ACTIVE_STAGE_MARKER]: 'doctrine',
+      [DOCTRINE_ACTIVE_STAGE_UPDATED_AT_MARKER]: '2026-12-02T09:00:00.000Z'
+    },
+    active_section: 'apply',
+    updated_at: '2026-12-03T09:00:00.000Z',
+    deleted_at: null
+  };
+
+  assert.equal(cloudRowToStudyRecord(row).activeSection, 'apply');
+});
+
+test('a Doctrine marker without a valid freshness timestamp falls back to the constrained database stage', () => {
+  const row = {
+    book: 'Romans', chapter: 8,
+    sections: { [DOCTRINE_ACTIVE_STAGE_MARKER]: 'doctrine' },
+    active_section: 'interpret',
+    updated_at: '2026-12-03T09:00:00.000Z',
+    deleted_at: null
+  };
+  assert.equal(cloudRowToStudyRecord(row).activeSection, 'interpret');
 });
 
 test('supported active stages use their existing database values and need no marker', () => {

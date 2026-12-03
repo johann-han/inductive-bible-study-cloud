@@ -1,0 +1,59 @@
+name: Supabase local database
+
+on:
+  pull_request:
+    paths:
+      - "supabase/**"
+      - "supabase_schema.sql"
+      - "scripts/bootstrap-local-supabase.mjs"
+      - ".github/workflows/supabase-local.yml"
+  push:
+    branches:
+      - "feat/ibs-local-supabase-development"
+    paths:
+      - "supabase/**"
+      - "supabase_schema.sql"
+      - "scripts/bootstrap-local-supabase.mjs"
+      - ".github/workflows/supabase-local.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  local-database:
+    name: Rebuild local schema and test RLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Generate local baseline migration
+        run: node scripts/bootstrap-local-supabase.mjs
+
+      - name: Start local Supabase stack
+        run: supabase start
+
+      - name: Rebuild local database from migrations
+        run: supabase db reset
+
+      - name: Run pgTAP schema and RLS tests
+        run: supabase test db
+
+      - name: Show local service status
+        if: always()
+        run: supabase status
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: supabase stop

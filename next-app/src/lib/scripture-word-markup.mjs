@@ -1,6 +1,8 @@
+import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
+
 export const PREVIEW_WORD_MARKUP_STORAGE_KEY = 'ibs-next-generation-preview-word-markup-v1';
 
-const VALID_TAGS = new Set(['key-word', 'repeated-idea', 'contrast', 'command', 'promise', 'question']);
+const VALID_TAGS = new Set(SCRIPTURE_MARKUP_TYPES.map(type => type.id));
 
 function normalizeWordMarkup(input) {
   const result = Object.create(null);

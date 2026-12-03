@@ -183,6 +183,12 @@ function getSelectedTextOffsets(root: HTMLElement, selection: Selection | null):
   return { start: Math.min(start, end), end: Math.max(start, end) };
 }
 
+function scriptureMarkupLabel(tag: string): string {
+  const type = SCRIPTURE_MARKUP_TYPES.find(item => item.id === tag);
+  if (!type) return tag;
+  return type.group === 'relationship' ? type.label + ' · connector' : type.label;
+}
+
 function renderMarkedText(text: string, offset: number, ranges: WordMarkupRange[], onRemove?: (start: number, end: number) => void): React.ReactNode[] {
   const boundaries = new Set<number>([0, text.length]);
   ranges.forEach(range => {
@@ -1090,7 +1096,7 @@ export default function App() {
       if (Object.hasOwn(planned, 'drafts')) setDraftsByPassage(planned.drafts as PreviewDrafts);
       if (Object.hasOwn(planned, 'scriptureMarkup')) setPreviewMarkup(planned.scriptureMarkup as ReturnType<typeof readPreviewMarkup>);
       if (Object.hasOwn(planned, 'wordMarkup')) setPreviewWordMarkup(planned.wordMarkup as ReturnType<typeof readPreviewWordMarkup>);
-      if (Object.hasOwn(planned, 'markupColors')) setMarkupColors(planned.markupColors as Record<string, string>);
+      if (Object.hasOwn(planned, 'markupColors')) setMarkupColors(previous => ({ ...previous, ...(planned.markupColors as Record<string, string>) }));
       if (Object.hasOwn(planned, 'crossReferences')) setPreviewCrossReferences(planned.crossReferences as PreviewCrossReference[]);
       if (Object.hasOwn(planned, 'evidence')) setEvidenceRecords(planned.evidence as EvidenceRecord[]);
       if (Object.hasOwn(planned, 'claimSynthesis')) setClaimSyntheses(planned.claimSynthesis as Record<string, ClaimSynthesis>);
@@ -1704,7 +1710,7 @@ export default function App() {
                 <div className="observations-made-entry">
                   <div className="observations-made-entry-top"><strong>{book} {chapter}:{entry.verse}</strong><span>{entry.kind === 'phrase' ? 'Highlighted phrase' : 'Marked verse'}</span></div>
                   <p>{entry.text}</p>
-                  <div className="observations-made-tags">{entry.tags.map(tag => <span key={tag}>{SCRIPTURE_MARKUP_TYPES.find(type => type.id === tag)?.label || tag}</span>)}</div>
+                  <div className="observations-made-tags">{entry.tags.map(tag => <span key={tag}>{scriptureMarkupLabel(tag)}</span>)}</div>
                   <button type="button" className="text-button" onClick={() => {setSelectedVerseNumbers([entry.verse]);verseSelectionAnchorRef.current=entry.verse;setView('reader');}}>View in Bible reader</button>
                 </div>
               </li>)}
@@ -1903,7 +1909,7 @@ export default function App() {
                 <div className="markup-legend" aria-label="General observation markup legend">{observationMarkupTypes.map(type => <span key={type.id}><i style={{backgroundColor:markupColors[type.id]}} />{type.label}</span>)}</div>
                 <button className="text-button" type="button" onClick={() => setShowMarkupReview(value => !value)} aria-expanded={showMarkupReview}>{showMarkupReview ? 'Hide markup review' : 'Review passage markings'}</button>
               </div>
-              <div className="markup-color-settings"><strong>Category colours</strong>{SCRIPTURE_MARKUP_TYPES.map(type => <label key={type.id}>{type.label}<input aria-label={type.label + ' markup colour'} type="color" value={markupColors[type.id]} onChange={event => setMarkupColors(previous => ({...previous,[type.id]:event.target.value}))} /></label>)}</div>
+              <div className="markup-color-settings"><strong>Category colours</strong>{SCRIPTURE_MARKUP_TYPES.map(type => <label key={type.id}>{scriptureMarkupLabel(type.id)}<input aria-label={scriptureMarkupLabel(type.id) + ' markup colour'} type="color" value={markupColors[type.id]} onChange={event => setMarkupColors(previous => ({...previous,[type.id]:event.target.value}))} /></label>)}</div>
               {showObservationIndex && <section className="markup-review observation-index" aria-label="Study observation index">
                 <div className="markup-review-heading"><strong>Observation index · All saved passages</strong><span>Review, search and revisit observations across your study</span></div>
                 {(() => {
@@ -1947,11 +1953,11 @@ export default function App() {
                     <div className="observation-index-summary"><span><strong>{filtered.length}</strong> markings</span><span><strong>{phraseCount}</strong> phrases</span><span><strong>{wholeVerseCount}</strong> whole verses</span><span><strong>{uniqueVerses}</strong> verses</span><span><strong>{groups.size}</strong> chapters</span></div>
                     <div className="observation-index-controls">
                       <label className="markup-search-label">Search observations<input type="search" value={observationIndexSearch} onChange={event => setObservationIndexSearch(event.target.value)} placeholder="Search words, verses or passages…" /></label>
-                      <label className="markup-search-label">Observation category<select value={observationIndexCategory} onChange={event => setObservationIndexCategory(event.target.value)}><option value="all">All categories</option>{SCRIPTURE_MARKUP_TYPES.map(type => <option key={type.id} value={type.id}>{type.label} ({categoryCounts[type.id] || 0})</option>)}</select></label>
+                      <label className="markup-search-label">Observation category<select value={observationIndexCategory} onChange={event => setObservationIndexCategory(event.target.value)}><option value="all">All categories</option>{SCRIPTURE_MARKUP_TYPES.map(type => <option key={type.id} value={type.id}>{scriptureMarkupLabel(type.id)} ({categoryCounts[type.id] || 0})</option>)}</select></label>
                       <label className="markup-search-label">Marking type<select value={observationIndexKind} onChange={event => setObservationIndexKind(event.target.value as typeof observationIndexKind)}><option value="all">Phrases and whole verses</option><option value="Phrase">Highlighted phrases</option><option value="Verse">Whole-verse markings</option></select></label>
                     </div>
                     {(observationIndexSearch || observationIndexCategory !== 'all' || observationIndexKind !== 'all') && <div className="observation-index-clear-row"><button type="button" onClick={() => {setObservationIndexSearch('');setObservationIndexCategory('all');setObservationIndexKind('all');}}>Clear search and filters</button></div>}
-                    <div className="observation-index-export-row"><button type="button" className="text-button" disabled={!filtered.length} onClick={() => {const content=filtered.map(entry => entry.passage.replace('|',' ') + ':' + entry.verse + ' (' + translation + ') · ' + entry.kind + ' · ' + entry.text + ' · ' + entry.tags.map(tag=>SCRIPTURE_MARKUP_TYPES.find(type=>type.id===tag)?.label||tag).join(', ')).join('\n\n');void (async()=>{try{await navigator.clipboard.writeText(content);setObservationIndexNotice(filtered.length+' observation '+(filtered.length===1?'copied':'entries copied')+'.');}catch{setObservationIndexNotice('Copy is unavailable in this browser.');}})();}}>Copy {filtered.length} filtered {filtered.length===1?'observation':'observations'}</button>{observationIndexNotice && <span role="status">{observationIndexNotice}</span>}</div>
+                    <div className="observation-index-export-row"><button type="button" className="text-button" disabled={!filtered.length} onClick={() => {const content=filtered.map(entry => entry.passage.replace('|',' ') + ':' + entry.verse + ' (' + translation + ') · ' + entry.kind + ' · ' + entry.text + ' · ' + entry.tags.map(tag=>scriptureMarkupLabel(tag)).join(', ')).join('\n\n');void (async()=>{try{await navigator.clipboard.writeText(content);setObservationIndexNotice(filtered.length+' observation '+(filtered.length===1?'copied':'entries copied')+'.');}catch{setObservationIndexNotice('Copy is unavailable in this browser.');}})();}}>Copy {filtered.length} filtered {filtered.length===1?'observation':'observations'}</button>{observationIndexNotice && <span role="status">{observationIndexNotice}</span>}</div>
                     {observationIndexStatus === 'loading' && <p className="markup-review-empty">Loading Scripture text for marked passages…</p>}
                     {groups.size ? <div className="observation-index-groups">{Array.from(groups.entries()).map(([passage,groupEntries]) => <section className="observation-index-group" key={passage}>
                       <div className="observation-index-group-heading"><strong>{passage.replace('|',' ')}</strong><span>{groupEntries.length} {groupEntries.length===1?'marking':'markings'}</span></div>
@@ -1972,7 +1978,7 @@ export default function App() {
                     const wholeMatch = wholeTags.length && (!markupSearch.trim() || verse.text.toLocaleLowerCase().includes(markupSearch.trim().toLocaleLowerCase()));
                     return [...matches.map(item => ({verse:verse.number,text:item.text,tags:item.tags})), ...(wholeMatch ? [{verse:verse.number,text:verse.text,tags:wholeTags}] : [])];
                   });
-                  return rows.length ? <ul className="markup-review-list">{rows.map((row,index)=><li key={row.verse+'-'+index}><button type="button" onClick={() => {setSelectedVerseNumbers([row.verse]);verseSelectionAnchorRef.current=row.verse;setShowMarkupReview(false);}}><strong>{book} {chapter}:{row.verse}</strong><span>{row.text}</span><small>{row.tags.map(tag => SCRIPTURE_MARKUP_TYPES.find(type => type.id===tag)?.label || tag).join(' · ')}</small></button></li>)}</ul> : <p className="markup-review-empty">No markings match this search in the current chapter.</p>;
+                  return rows.length ? <ul className="markup-review-list">{rows.map((row,index)=><li key={row.verse+'-'+index}><button type="button" onClick={() => {setSelectedVerseNumbers([row.verse]);verseSelectionAnchorRef.current=row.verse;setShowMarkupReview(false);}}><strong>{book} {chapter}:{row.verse}</strong><span>{row.text}</span><small>{row.tags.map(tag => scriptureMarkupLabel(tag)).join(' · ')}</small></button></li>)}</ul> : <p className="markup-review-empty">No markings match this search in the current chapter.</p>;
                 })()}
               </section>}
             </div>
@@ -1993,7 +1999,7 @@ export default function App() {
                   });
                   setSelectedTextMarkup(null);
                   setReaderNotice('Highlight removed.');
-                }, (id, word, annotation) => { void openLexicon(id, word, annotation, verse.number); })}{tags.length > 0 && <span className="verse-markup-tags" aria-label={'Observation tags: ' + tags.map(tag => SCRIPTURE_MARKUP_TYPES.find(type => type.id === tag)?.label || tag).join(', ')}>{tags.map(tag => { const type = SCRIPTURE_MARKUP_TYPES.find(item => item.id === tag); return <span className="verse-markup-tag" key={tag}>{type?.symbol} {type?.label}</span>; })}</span>}</p></div>;
+                }, (id, word, annotation) => { void openLexicon(id, word, annotation, verse.number); })}{tags.length > 0 && <span className="verse-markup-tags" aria-label={'Observation tags: ' + tags.map(tag => scriptureMarkupLabel(tag)).join(', ')}>{tags.map(tag => { const type = SCRIPTURE_MARKUP_TYPES.find(item => item.id === tag); return <span className="verse-markup-tag" key={tag}>{type?.symbol} {type ? scriptureMarkupLabel(type.id) : tag}</span>; })}</span>}</p></div>;
               })}
               {!loadingBible && !bibleError && !bible?.verses.length && <div className="reader-message">No verse text was returned for this passage.</div>}
             </div>

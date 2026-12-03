@@ -267,12 +267,47 @@
       node.textContent = state.cloudStatus;
       node.className = 'cloud-status cloud-' + state.cloudTone;
     });
+    const retry = root.querySelector('[data-cloud-retry]');
+    if (retry) retry.hidden = state.cloudTone !== 'error';
     const notice = root.querySelector('.storage-notice');
     if (notice) {
       notice.textContent = 'Sermon edits use the existing Kerygma record format and browser cache. ' +
         (state.cloudTone === 'success'
           ? 'Your sermons are synchronised with your signed-in account. Deletions are queued using the existing recovery tombstones.'
           : 'Cloud storage status: ' + state.cloudStatus + '. Local edits remain saved in this browser.');
+    }
+  }
+
+  async function retryCloudSync() {
+    // A failed first sync must return to the explicit preview-and-confirm flow.
+    // Only an already-approved account may use this direct retry action.
+    if (!cloudAdapter || !cloudAdapter.cloudSyncReady || !cloudAdapter.cloudUserId) {
+      openCloudAccountDialog();
+      return;
+    }
+    const button = root.querySelector('[data-cloud-retry]');
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Retrying…';
+    }
+    setCloudStatus('Retrying cloud sync…', 'normal');
+    try {
+      const synced = await cloudAdapter.syncCloudSermons({ allowAccountSwitch: false });
+      if (!synced && state.cloudTone === 'normal') {
+        setCloudStatus('Cloud sync was not completed. Open Account & Sync to review the account.', 'warning');
+      }
+    } catch (error) {
+      setCloudStatus(
+        (error && error.message) || 'Cloud sync failed. Your local sermon copy remains saved in this browser.',
+        'error'
+      );
+    } finally {
+      const retry = root.querySelector('[data-cloud-retry]');
+      if (retry) {
+        retry.disabled = false;
+        retry.textContent = 'Retry sync';
+        retry.hidden = state.cloudTone !== 'error';
+      }
     }
   }
 
@@ -387,6 +422,10 @@
     cloudStatus.setAttribute('role', 'status');
     cloudStatus.setAttribute('aria-live', 'polite');
     cloudStatus.classList.add('cloud-' + state.cloudTone);
+    const retry = makeButton('Retry sync', 'topbar-button topbar-quiet cloud-retry-button', retryCloudSync);
+    retry.setAttribute('data-cloud-retry', '');
+    retry.setAttribute('aria-label', 'Retry synchronising Kerygma sermons to Supabase');
+    retry.hidden = state.cloudTone !== 'error';
     const save = el('span', 'save-state', statusText());
     save.setAttribute('data-save-state', '');
     if (state.saveState === 'error') save.classList.add('save-error');
@@ -396,7 +435,7 @@
     const backupButton = makeButton(icon('download') + ' Backup', 'topbar-button topbar-quiet', backupWorkspace);
     const restoreButton = makeButton(icon('import') + ' Restore', 'topbar-button topbar-quiet', openWorkspaceRestorePicker);
     const newButton = makeButton(icon('plus') + ' New Sermon', 'topbar-button topbar-primary', createNewSermon);
-    actions.append(legacy, account, cloudStatus, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
+    actions.append(legacy, account, cloudStatus, retry, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
     bar.append(left, actions);
     return bar;
   }

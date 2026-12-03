@@ -419,8 +419,8 @@ test('cloud sync failures expose a guarded retry action without bypassing first-
   assert.ok(app.includes('cloudAdapter.syncCloudSermons({ allowAccountSwitch: false })'));
   assert.ok(app.includes("retry.hidden = state.cloudTone !== 'error';"));
   assert.ok(css.includes('.cloud-retry-button[hidden]{display:none!important}'));
-  assert.ok(html.includes('styles.css?v=readable-type-20261203'));
-  assert.ok(html.includes('app.js?v=cloud-sync-metadata-20261203'));
+  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
+  assert.ok(html.includes('app.js?v=high-contrast-20261203'));
 });
 
 test('Kerygma preview increases supporting text sizes across dashboard, workflow and editor', () => {
@@ -438,7 +438,7 @@ test('Kerygma preview increases supporting text sizes across dashboard, workflow
   assert.ok(css.includes('.guide-message p{font-size:12.5px}'));
   assert.ok(css.includes('@media(max-width:650px)'));
   assert.ok(css.includes('.workflow-tab-label{font-size:10px}'));
-  assert.ok(html.includes('styles.css?v=readable-type-20261203'));
+  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
 });
 
 test('Kerygma high contrast workspace can be toggled accessibly and remembers the browser preference', () => {
@@ -485,8 +485,8 @@ test('cloud sync metadata is visible and distinguishes pending uploads from the 
   assert.ok(adapter.includes('this.markSyncSucceeded(userId)'));
   assert.ok(css.includes('.cloud-sync-meta.sync-pending'));
   assert.ok(html.includes('cloud-adapter.js?v=cloud-sync-metadata-20261203'));
-  assert.ok(html.includes('app.js?v=cloud-sync-metadata-20261203'));
-  assert.ok(html.includes('styles.css?v=readable-type-20261203'));
+  assert.ok(html.includes('app.js?v=high-contrast-20261203'));
+  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
 });
 
 test('Manuscript AI saves its preparation guide separately without composing or changing sermon prose', () => {

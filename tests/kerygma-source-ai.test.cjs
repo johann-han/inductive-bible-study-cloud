@@ -142,6 +142,84 @@ test('server routes free and testing AI to Cloudflare and subscriptions to OpenR
   assert.ok(!html.includes("OPENROUTER_API_KEY="));
 });
 
+test('Cloudflare Workers AI request uses its OpenAI-compatible endpoint and JSON Mode schema', async () => {
+  const helperStart = serverSource.indexOf('function toOpenRouterJsonSchema(');
+  const helperEnd = serverSource.indexOf('const adminInviteBuckets', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const sandbox = {
+    AbortSignal,
+    process: { env: { OPENROUTER_API_KEY: 'paid-key-must-not-be-used' } },
+    console: { error() {} },
+    fetch: async (url, options) => {
+      sandbox.request = { url, options };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+          choices: [{ message: { content: '{"context":"Text-grounded observation"}' } }]
+        })
+      };
+    }
+  };
+  vm.runInNewContext(
+    serverSource.slice(helperStart, helperEnd) +
+      '\nthis.requestAICompletion = requestAICompletion; this.prepareProviderResponseFormat = prepareProviderResponseFormat;',
+    sandbox
+  );
+  const schema = sandbox.prepareProviderResponseFormat({
+    type: 'OBJECT',
+    properties: { context: { type: 'STRING' } },
+    propertyOrdering: ['context']
+  }, 'cloudflare');
+  const result = await sandbox.requestAICompletion({
+    provider: 'cloudflare',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    accountId: 'cloudflare-account-id',
+    apiToken: 'cloudflare-server-token',
+    gatewayId: 'default'
+  }, [
+    { role: 'system', content: 'Return structured observations only.' },
+    { role: 'user', content: 'Analyse Romans 2.' }
+  ], { maxTokens: 700, responseFormat: schema.responseFormat });
+
+  assert.equal(result.provider, 'cloudflare');
+  assert.equal(result.answer, '{"context":"Text-grounded observation"}');
+  assert.equal(sandbox.request.url, 'https://api.cloudflare.com/client/v4/accounts/cloudflare-account-id/ai/v1/chat/completions');
+  assert.equal(sandbox.request.options.headers.Authorization, 'Bearer cloudflare-server-token');
+  assert.equal(sandbox.request.options.headers['cf-aig-gateway-id'], 'default');
+  const payload = JSON.parse(sandbox.request.options.body);
+  assert.equal(payload.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  assert.equal(payload.max_tokens, 700);
+  assert.equal(payload.response_format.type, 'json_schema');
+  assert.equal(payload.response_format.json_schema.type, 'object');
+});
+
+test('Cloudflare free-tier quota errors are returned without an OpenRouter fallback', async () => {
+  const helperStart = serverSource.indexOf('function toOpenRouterJsonSchema(');
+  const helperEnd = serverSource.indexOf('const adminInviteBuckets', helperStart);
+  const sandbox = {
+    AbortSignal,
+    process: { env: { OPENROUTER_API_KEY: 'paid-key-must-not-be-used' } },
+    console: { error() {} },
+    fetch: async () => ({
+      ok: false,
+      status: 429,
+      json: async () => ({ errors: [{ message: 'Daily free allocation exhausted' }] })
+    })
+  };
+  vm.runInNewContext(serverSource.slice(helperStart, helperEnd) + '\nthis.requestAICompletion = requestAICompletion;', sandbox);
+  const result = await sandbox.requestAICompletion({
+    provider: 'cloudflare',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    accountId: 'cloudflare-account-id',
+    apiToken: 'cloudflare-server-token',
+    gatewayId: 'default'
+  }, [{ role: 'user', content: 'Test' }], { maxTokens: 100 });
+  assert.match(result.error, /shared daily free Neuron allocation/);
+  assert.match(result.error, /will not be charged through OpenRouter/);
+});
+
 test('OpenRouter schema converter maps Gemini-style uppercase types to strict JSON Schema', () => {
   const start = serverSource.indexOf('function toOpenRouterJsonSchema(');
   const end = serverSource.indexOf('const server = http.createServer', start);

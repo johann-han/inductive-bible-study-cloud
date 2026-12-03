@@ -121,15 +121,23 @@ test('browser-side Gemini key handling has not returned', () => {
 const serverPath = path.join(__dirname, '..', 'server.js');
 const serverSource = fs.readFileSync(serverPath, 'utf8');
 
-test('Kerygma server supports Gemini or OpenRouter without exposing provider secrets', () => {
-  assert.ok(serverSource.includes("openrouterConfigured: !!process.env.OPENROUTER_API_KEY"));
-  assert.ok(serverSource.includes("aiConfigured: Boolean(aiProvider)"));
-  assert.ok(serverSource.includes("if (hasGemini)"));
-  assert.ok(serverSource.includes("if (!hasGemini && !hasOpenRouter)"));
-  assert.ok(serverSource.includes("fetch('https://openrouter.ai/api/v1/chat/completions'"));
-  assert.ok(serverSource.includes("fetch(apiUrl"));
-  assert.ok(serverSource.includes("authorizeAIMentor(req)"));
-  assert.ok(serverSource.includes("consumeAIRateLimit('sermon:' + identity.userId)"));
+test('server routes free and testing AI to Cloudflare and subscriptions to OpenRouter', () => {
+  const routing = fs.readFileSync(path.join(__dirname, '..', 'lib', 'ai-provider-routing.js'), 'utf8');
+  assert.ok(serverSource.includes("cloudflareAiConfigured"));
+  assert.ok(serverSource.includes("openrouterConfigured"));
+  assert.ok(serverSource.includes("selectAiProvider(identity.aiTier)"));
+  assert.equal((serverSource.match(/selectAiProvider\(identity\.aiTier\)/g) || []).length, 2);
+  assert.ok(serverSource.includes("https://api.cloudflare.com/client/v4/accounts/"));
+  assert.ok(serverSource.includes("/ai/v1/chat/completions"));
+  assert.ok(serverSource.includes("'cf-aig-gateway-id': provider.gatewayId || 'default'"));
+  assert.ok(serverSource.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.ok(serverSource.includes("prepareProviderResponseFormat(body.responseSchema, provider.provider)"));
+  assert.ok(serverSource.includes("resolveAiTier(user)"));
+  assert.ok(routing.includes("user.app_metadata"));
+  assert.ok(routing.includes("user_metadata is user-editable"));
+  assert.ok(routing.includes("ai_tier"));
+  assert.ok(serverSource.includes("consumeAIRateLimit('sermon:' + identity.userId, rateLimit)"));
+  assert.ok(!serverSource.includes("process.env.GEMINI_API_KEY"));
   assert.ok(!serverSource.includes("OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY"));
   assert.ok(!html.includes("OPENROUTER_API_KEY="));
 });
@@ -972,12 +980,12 @@ test('Kerygma Guide panel is wider, screen-bounded, and horizontally resizable',
   assert.ok(!html.includes('fixed bottom-20 right-5 z-40 flex max-h-[84vh]'), 'panel must no longer rise over the workflow-tab row');
 });
 
-test('the guide-only response limit is bounded server-side for Gemini and OpenRouter', () => {
+test('the guide-only response limit is bounded for Cloudflare and OpenRouter', () => {
   assert.ok(html.includes('async callSermonAI(systemPrompt, userQuery, responseSchema = null, maxOutputTokens = null)'));
   assert.ok(serverSource.includes('const maxOutputTokens = Number.isInteger(body.maxOutputTokens)'));
   assert.ok(serverSource.includes('Math.max(128, Math.min(1200, body.maxOutputTokens))'));
-  assert.ok(serverSource.includes('max_tokens: maxOutputTokens || 5000'));
-  assert.ok(serverSource.includes('...(maxOutputTokens ? { maxOutputTokens } : {})'));
+  assert.ok(serverSource.includes('const maxTokens = Number.isInteger(options.maxTokens) ? options.maxTokens : 1200'));
+  assert.ok(serverSource.includes('max_tokens: maxTokens'));
 });
 
 test('Kerygma Guide safely renders Markdown headings, emphasis, lists and http(s) links', () => {
@@ -1086,10 +1094,10 @@ test('source appendix keeps the four IBS stages and provenance categories distin
   assert.ok(!appendix.includes('OPENROUTER_API_KEY'));
 });
 
-test('Kerygma UI accepts either server-side provider and never asks for a browser key', () => {
+test('Kerygma UI accepts tiered Cloudflare/OpenRouter configuration without browser keys', () => {
   assert.ok(html.includes('config.aiConfigured === true'));
   assert.ok(html.includes('config.openrouterConfigured === true'));
-  assert.ok(html.includes('OPENROUTER_API_KEY'));
+  assert.ok(html.includes('config.cloudflareAiConfigured === true'));
   assert.ok(html.includes('Never paste an API key into this page or chat.'));
   assert.ok(!html.includes('kerygma_gemini_api_key'));
   assert.ok(!html.includes('generativelanguage.googleapis.com'));

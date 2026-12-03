@@ -73,6 +73,14 @@ test('preview Auth must be HTTPS and must not reuse production project credentia
   }).enabled, false);
   assert.equal(getPreviewApiConfiguration({
     ...PREVIEW_ENV,
+    IBS_PREVIEW_SUPABASE_URL: 'https://IBS-PRODUCTION.supabase.co/'
+  }).enabled, false);
+  assert.equal(getPreviewApiConfiguration({
+    ...PREVIEW_ENV,
+    IBS_PREVIEW_SUPABASE_URL: 'https://ibs-preview-testing.supabase.co/custom-path'
+  }).enabled, false);
+  assert.equal(getPreviewApiConfiguration({
+    ...PREVIEW_ENV,
     IBS_PREVIEW_SUPABASE_ANON_KEY: PREVIEW_ENV.SUPABASE_ANON_KEY
   }).enabled, false);
 });

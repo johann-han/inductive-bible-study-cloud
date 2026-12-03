@@ -88,6 +88,33 @@
     return 'Saved in this browser';
   }
 
+  function cloudSyncMetaPresentation() {
+    if (!cloudAdapter || typeof cloudAdapter.getSyncMetadata !== 'function') {
+      return { text: '', pending: false };
+    }
+    const meta = cloudAdapter.getSyncMetadata();
+    if (!meta || !meta.userId) return { text: '', pending: false };
+
+    const formattedLastSync = meta.lastSuccessfulSyncAt && Number.isFinite(Date.parse(meta.lastSuccessfulSyncAt))
+      ? new Intl.DateTimeFormat(undefined, {
+          day: 'numeric', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        }).format(new Date(meta.lastSuccessfulSyncAt))
+      : '';
+    if (meta.pending) {
+      return {
+        text: formattedLastSync
+          ? 'Upload pending · Last synced ' + formattedLastSync
+          : 'Upload pending · Not yet synced',
+        pending: true
+      };
+    }
+    return {
+      text: formattedLastSync ? 'Last synced ' + formattedLastSync : 'Cloud sync not yet completed',
+      pending: false
+    };
+  }
+
   function dateLabel(sermon) {
     const value = Date.parse(sermon.updated_at || sermon.updatedAt || sermon.created_at || '');
     if (!Number.isFinite(value) || value <= 0) return 'Date not recorded';
@@ -269,6 +296,12 @@
     });
     const retry = root.querySelector('[data-cloud-retry]');
     if (retry) retry.hidden = state.cloudTone !== 'error';
+    const syncMetaState = cloudSyncMetaPresentation();
+    root.querySelectorAll('[data-cloud-meta]').forEach(node => {
+      node.textContent = syncMetaState.text;
+      node.classList.toggle('sync-pending', syncMetaState.pending);
+      node.hidden = !syncMetaState.text;
+    });
     const notice = root.querySelector('.storage-notice');
     if (notice) {
       notice.textContent = 'Sermon edits use the existing Kerygma record format and browser cache. ' +
@@ -422,6 +455,12 @@
     cloudStatus.setAttribute('role', 'status');
     cloudStatus.setAttribute('aria-live', 'polite');
     cloudStatus.classList.add('cloud-' + state.cloudTone);
+    const syncMetaState = cloudSyncMetaPresentation();
+    const syncMeta = el('span', 'cloud-sync-meta', syncMetaState.text);
+    syncMeta.setAttribute('data-cloud-meta', '');
+    syncMeta.setAttribute('role', 'status');
+    syncMeta.classList.toggle('sync-pending', syncMetaState.pending);
+    syncMeta.hidden = !syncMetaState.text;
     const retry = makeButton('Retry sync', 'topbar-button topbar-quiet cloud-retry-button', retryCloudSync);
     retry.setAttribute('data-cloud-retry', '');
     retry.setAttribute('aria-label', 'Retry synchronising Kerygma sermons to Supabase');
@@ -435,7 +474,7 @@
     const backupButton = makeButton(icon('download') + ' Backup', 'topbar-button topbar-quiet', backupWorkspace);
     const restoreButton = makeButton(icon('import') + ' Restore', 'topbar-button topbar-quiet', openWorkspaceRestorePicker);
     const newButton = makeButton(icon('plus') + ' New Sermon', 'topbar-button topbar-primary', createNewSermon);
-    actions.append(legacy, account, cloudStatus, retry, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
+    actions.append(legacy, account, cloudStatus, syncMeta, retry, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
     bar.append(left, actions);
     return bar;
   }

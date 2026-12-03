@@ -18,6 +18,8 @@
     saveTimer: null,
     savingAI: '',
     aiError: '',
+    manuscriptCoachGuide: null,
+    manuscriptCoachGuideSermonId: '',
     sourcePacketToImport: null,
     pendingArchiveRestore: null,
     guideOpen: false,
@@ -947,14 +949,17 @@
 
   function renderManuscriptStage(sermon) {
     const wrap = el('div', 'stage-content');
-    const manuscript = panel('Sermon manuscript / preaching notes', 'Develop the sermon in your own voice. Generated material remains an editable draft and requires your review.');
+    const manuscript = panel('Sermon manuscript / preaching notes', 'Write the sermon in your own words. The AI preparation guide provides questions and evidence checks; it never writes in this manuscript field.');
     const tools = el('div', 'manuscript-toolbar');
     tools.append(
-      makeButton('Build from approved outline', 'outline-button', compileOutline),
-      makeButton(state.savingAI === 'manuscript' ? 'Drafting…' : 'Draft manuscript with AI ' + icon('sparkle'), 'ai-button', () => runAIGeneration('manuscript'))
+      makeButton('Insert outline scaffold', 'outline-button', compileOutline, 'Inserts headings and prompts from your existing approved outline; it does not generate sermon paragraphs.'),
+      makeButton(state.savingAI === 'manuscript' ? 'Preparing guide…' : 'Prepare manuscript guide with AI ' + icon('sparkle'), 'ai-button', () => runAIGeneration('manuscript'), 'Produces preparation questions and evidence checks only. It does not write to the manuscript.')
     );
     manuscript.appendChild(tools);
-    manuscript.appendChild(field('Manuscript', sermon.manuscript, { name: 'manuscript', multiline: true, rows: 26, wide: true, placeholder: 'Write or paste your sermon manuscript here…', help: 'Your manuscript is saved to the existing sermon record. Editing here does not change the imported IBS source.' }));
+    if (state.manuscriptCoachGuide && state.manuscriptCoachGuideSermonId === sermon.id) {
+      manuscript.appendChild(renderManuscriptCoachGuide(state.manuscriptCoachGuide));
+    }
+    manuscript.appendChild(field('Your manuscript', sermon.manuscript, { name: 'manuscript', multiline: true, rows: 26, wide: true, placeholder: 'Develop and write the sermon here, in your own words…', help: 'Only text you write or deliberately insert is saved here. The AI preparation guide never changes this field.' }));
     if (sermon.inductiveStudySource) manuscript.appendChild(renderEvidenceCard('Evidence traceability · Manuscript / Notes', [
       ['Approved Big Idea', sermon.bigIdea],
       ['Approved homiletical outline', sermon.outline.map((point, index) => (index + 1) + '. ' + (point.reference || 'Reference not set') + ' — ' + (point.statement || 'Point not stated')).join('\n')],
@@ -965,6 +970,99 @@
     wrap.appendChild(manuscript);
     wrap.appendChild(renderInlineClaimReview(sermon));
     return wrap;
+  }
+
+
+  function renderManuscriptCoachGuide(guide) {
+    const card = el('section', 'manuscript-coach-guide');
+    const header = el('div', 'manuscript-coach-header');
+    const headerText = el('div', '');
+    headerText.append(
+      el('p', 'eyebrow', 'AI PREPARATION GUIDE'),
+      el('h3', '', 'Questions and evidence checks — not sermon copy'),
+      el('p', 'manuscript-coach-intro', 'Use this guide to do your own thinking and writing. Nothing below is inserted into the manuscript editor or saved as sermon text.')
+    );
+    header.appendChild(headerText);
+    header.appendChild(makeButton('Clear guide', 'outline-button', () => {
+      state.manuscriptCoachGuide = null;
+      state.manuscriptCoachGuideSermonId = '';
+      render();
+    }));
+    card.appendChild(header);
+
+    const addStringList = (title, items) => {
+      if (!Array.isArray(items) || !items.length) return;
+      const section = el('section', 'manuscript-coach-section');
+      section.appendChild(el('h4', '', title));
+      const list = el('ul', 'manuscript-coach-list');
+      items.forEach(item => {
+        const value = String(item || '').trim();
+        if (value) list.appendChild(el('li', '', value));
+      });
+      if (list.childNodes.length) {
+        section.appendChild(list);
+        card.appendChild(section);
+      }
+    };
+
+    addStringList('Preparation gaps', guide.preparationGaps);
+
+    if (Array.isArray(guide.passageMovements) && guide.passageMovements.length) {
+      const section = el('section', 'manuscript-coach-section');
+      section.appendChild(el('h4', '', 'Passage movements to examine'));
+      const list = el('div', 'manuscript-coach-cards');
+      guide.passageMovements.forEach(item => {
+        const movement = el('article', 'manuscript-coach-item');
+        movement.append(
+          el('strong', 'manuscript-coach-reference', item.reference || 'Reference to verify'),
+          el('p', 'manuscript-coach-label', item.movement || 'Textual movement not specified'),
+          el('p', 'manuscript-coach-detail', 'Evidence to examine: ' + (item.evidenceToCheck || 'Not specified')),
+          el('p', 'manuscript-coach-question', 'Work through: ' + (item.question || 'What does the text establish?'))
+        );
+        list.appendChild(movement);
+      });
+      section.appendChild(list);
+      card.appendChild(section);
+    }
+
+    if (Array.isArray(guide.outlineChecks) && guide.outlineChecks.length) {
+      const section = el('section', 'manuscript-coach-section');
+      section.appendChild(el('h4', '', 'Test your approved outline against the text'));
+      const list = el('div', 'manuscript-coach-cards');
+      guide.outlineChecks.forEach(item => {
+        const check = el('article', 'manuscript-coach-item');
+        check.append(
+          el('strong', 'manuscript-coach-reference', item.reference || 'Point reference not recorded'),
+          el('p', 'manuscript-coach-label', item.existingPoint || 'Existing point not recorded'),
+          el('p', 'manuscript-coach-detail', 'Textual support to check: ' + (item.textualSupport || 'Not specified')),
+          el('p', 'manuscript-coach-question', 'Ask yourself: ' + (item.question || 'How does this point arise from its verses?'))
+        );
+        list.appendChild(check);
+      });
+      section.appendChild(list);
+      card.appendChild(section);
+    }
+
+    if (Array.isArray(guide.claimsToVerify) && guide.claimsToVerify.length) {
+      const section = el('section', 'manuscript-coach-section');
+      section.appendChild(el('h4', '', 'Claims in your existing draft to verify'));
+      const list = el('div', 'manuscript-coach-cards');
+      guide.claimsToVerify.forEach(item => {
+        const check = el('article', 'manuscript-coach-item is-review');
+        check.append(
+          el('p', 'manuscript-coach-claim', 'Draft wording: “' + (item.claim || '') + '”'),
+          el('p', 'manuscript-coach-detail', 'Verification issue: ' + (item.verificationQuestion || 'Check this claim against the passage.')),
+          el('p', 'manuscript-coach-reference', 'Evidence to consult: ' + (item.evidence || 'Passage and imported IBS evidence'))
+        );
+        list.appendChild(check);
+      });
+      section.appendChild(list);
+      card.appendChild(section);
+    }
+
+    addStringList('Questions for your own preparation', guide.writerQuestions);
+    addStringList('Research still needed', guide.researchGaps);
+    return card;
   }
 
   function renderEvidenceCard(title, sections, note = '') {
@@ -1960,8 +2058,26 @@
         schema: { type: 'OBJECT', properties: { illustrations: { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: { type: 'STRING' }, content: { type: 'STRING' } }, propertyOrdering: ['title', 'content'] } }, appSeekers: { type: 'STRING' }, appBelievers: { type: 'STRING' }, appSuffering: { type: 'STRING' } }, propertyOrdering: ['illustrations', 'appSeekers', 'appBelievers', 'appSuffering'] }
       },
       manuscript: {
-        system: common + ' Draft an editable expository sermon manuscript based on the supplied passage and the user-approved Big Idea, outline and applications. Follow the passage and approved outline; do not introduce unsupported doctrines or claims. Use clear transitions, explanation and pastoral application. Mark any illustrative material as a suggestion. Return manuscript text only.',
-        query: 'Title: ' + sermon.title + '\nPassage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nApproved Big Idea: ' + sermon.bigIdea + '\nAim: ' + sermon.aim + '\nApproved outline:\n' + JSON.stringify(sermon.outline) + '\nApplications:\nSeekers: ' + sermon.appSeekers + '\nBelievers: ' + sermon.appBelievers + '\nSuffering: ' + sermon.appSuffering + '\n\n' + sourcePromptContext(sermon, profile)
+        system: common + ' You are a manuscript preparation coach, not a sermon writer. Do not write, draft, compose, paraphrase, or supply any sermon introduction, exposition, point paragraphs, transitions, illustrations, applications, conclusion, prayer, invitation, or sample pulpit wording. Do not write in a preacher speaking to a congregation. Never produce prose that could be delivered as the sermon. Your task is to help the user prepare to write the sermon themselves. Return ONLY the structured JSON requested by the schema. Provide concise passage-movement labels, textual evidence to examine, questions for the preacher, outline checks, and research gaps. For existing manuscript wording, quote only a short exact excerpt and frame it as a claim to verify; never rewrite it. Use only the supplied passage, existing user-authored outline, and imported IBS evidence. Do not invent new outline points or add unsupported verse references. If source material is missing, identify the gap rather than filling it with invented content. The guide is advisory only and must never be inserted into or treated as a replacement for the manuscript.',
+        query: 'SERMON: ' + sermon.title + '\\nPASSAGE: ' + sermon.passage + '\\nSCRIPTURE TEXT:\\n' + sermon.text + '\\nAPPROVED BIG IDEA (review only; do not replace): ' + sermon.bigIdea + '\\nAIM (review only): ' + sermon.aim + '\\nEXISTING APPROVED OUTLINE (test each point; do not invent replacements):\\n' + JSON.stringify(sermon.outline) + '\\nEXISTING APPLICATION NOTES (questions for the user only; do not rewrite):\\nSeekers: ' + sermon.appSeekers + '\\nBelievers: ' + sermon.appBelievers + '\\nSuffering: ' + sermon.appSuffering + '\\nEXISTING MANUSCRIPT FOR REVIEW ONLY — DO NOT REWRITE OR REPLACE:\\n' + String(sermon.manuscript || '').slice(0, 14000) + '\\n\\n' + sourcePromptContext(sermon, profile) + '\\n\\nReturn a preparation guide, not a sermon. If the existing manuscript is empty, do not create sermon wording.',
+        schema: {
+          type: 'OBJECT',
+          properties: {
+            preparationGaps: { type: 'ARRAY', items: { type: 'STRING' } },
+            passageMovements: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+              reference: { type: 'STRING' }, movement: { type: 'STRING' }, evidenceToCheck: { type: 'STRING' }, question: { type: 'STRING' }
+            }, propertyOrdering: ['reference', 'movement', 'evidenceToCheck', 'question'] } },
+            outlineChecks: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+              reference: { type: 'STRING' }, existingPoint: { type: 'STRING' }, textualSupport: { type: 'STRING' }, question: { type: 'STRING' }
+            }, propertyOrdering: ['reference', 'existingPoint', 'textualSupport', 'question'] } },
+            claimsToVerify: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+              claim: { type: 'STRING' }, verificationQuestion: { type: 'STRING' }, evidence: { type: 'STRING' }
+            }, propertyOrdering: ['claim', 'verificationQuestion', 'evidence'] } },
+            writerQuestions: { type: 'ARRAY', items: { type: 'STRING' } },
+            researchGaps: { type: 'ARRAY', items: { type: 'STRING' } }
+          },
+          propertyOrdering: ['preparationGaps', 'passageMovements', 'outlineChecks', 'claimsToVerify', 'writerQuestions', 'researchGaps']
+        }
       }
     };
     return prompts[profile];
@@ -1980,16 +2096,16 @@
       bigIdea: ['Exegetical subject', 'Exegetical complement', 'Big Idea', 'Sermon aim'],
       outline: ['Homiletical outline'],
       applications: ['Illustrations and audience-specific applications'],
-      manuscript: ['Sermon manuscript']
+      manuscript: []
     };
     const targets = {
       exegesis: [sermon.context, sermon.keywords],
       bigIdea: [sermon.exeSubject, sermon.exeComplement, sermon.bigIdea, sermon.aim],
       outline: [sermon.outline?.some(item => item.reference || item.statement || item.notes)],
       applications: [sermon.illustrations?.some(item => item.title || item.content), sermon.appSeekers, sermon.appBelievers, sermon.appSuffering],
-      manuscript: [sermon.manuscript]
+      manuscript: []
     }[profile] || [];
-    if (targets.some(Boolean) && !window.confirm('This AI action may replace existing ' + targetLabels[profile].join(' and ') + '. Continue? Your imported IBS source packet will remain unchanged.')) return;
+    if (profile !== 'manuscript' && targets.some(Boolean) && !window.confirm('This AI action may replace existing ' + targetLabels[profile].join(' and ') + '. Continue? Your imported IBS source packet will remain unchanged.')) return;
 
     const prompt = generationPrompt(profile, sermon);
     state.savingAI = profile;
@@ -2017,8 +2133,29 @@
         const result = JSON.parse(answer);
         if (Array.isArray(result.illustrations)) sermon.illustrations = result.illustrations.slice(0, 10).map((item, index) => ({ id: Date.now() + index, title: String(item.title || 'Illustration'), content: String(item.content || '') }));
         ['appSeekers', 'appBelievers', 'appSuffering'].forEach(key => { if (typeof result[key] === 'string') sermon[key] = result[key]; });
-      } else if (profile === 'manuscript') sermon.manuscript = answer;
-      saveNow();
+      } else if (profile === 'manuscript') {
+        const result = JSON.parse(answer);
+        const strings = (value, limit = 8) => Array.isArray(value)
+          ? value.filter(item => typeof item === 'string' && item.trim()).slice(0, limit).map(item => item.trim().slice(0, 700))
+          : [];
+        const objects = (value, fields, limit = 8) => Array.isArray(value)
+          ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item)).slice(0, limit).map(item => {
+            const clean = {};
+            fields.forEach(key => { clean[key] = typeof item[key] === 'string' ? item[key].trim().slice(0, 700) : ''; });
+            return clean;
+          })
+          : [];
+        state.manuscriptCoachGuide = {
+          preparationGaps: strings(result.preparationGaps),
+          passageMovements: objects(result.passageMovements, ['reference', 'movement', 'evidenceToCheck', 'question'], 8),
+          outlineChecks: objects(result.outlineChecks, ['reference', 'existingPoint', 'textualSupport', 'question'], 8),
+          claimsToVerify: objects(result.claimsToVerify, ['claim', 'verificationQuestion', 'evidence'], 10),
+          writerQuestions: strings(result.writerQuestions, 12),
+          researchGaps: strings(result.researchGaps, 10)
+        };
+        state.manuscriptCoachGuideSermonId = sermon.id;
+      }
+      if (profile !== 'manuscript') saveNow();
     } catch (error) {
       state.aiError = 'AI request failed: ' + (error.message || 'Please try again.');
     } finally {

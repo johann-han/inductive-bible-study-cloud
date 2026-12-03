@@ -66,6 +66,18 @@ CREATE TABLE IF NOT EXISTS ibs_invitation_tokens (
     ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS ibs_rate_limits (
+  bucket_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  bucket_type ENUM('login', 'invitation', 'access_request') NOT NULL,
+  attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+  window_started_at DATETIME(6) NOT NULL,
+  blocked_until DATETIME(6) NULL,
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (bucket_hash),
+  KEY idx_ibs_rate_limits_blocked (blocked_until),
+  KEY idx_ibs_rate_limits_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS study_records (
   user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   book VARCHAR(80) NOT NULL,

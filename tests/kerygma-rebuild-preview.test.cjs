@@ -406,6 +406,23 @@ test('redesigned PR preview requires explicit sign-in and confirmed cloud sync',
   assert.ok(app.includes("window.open('/sermon/index.html'"));
 });
 
+test('cloud sync failures expose a guarded retry action without bypassing first-sync confirmation', () => {
+  const root = path.join(__dirname, '..');
+  const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'sermon-preview', 'styles.css'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'sermon-preview', 'index.html'), 'utf8');
+
+  assert.ok(app.includes("makeButton('Retry sync'"));
+  assert.ok(app.includes("retry.hidden = state.cloudTone !== 'error'"));
+  assert.ok(app.includes("if (!cloudAdapter || !cloudAdapter.cloudSyncReady || !cloudAdapter.cloudUserId)"));
+  assert.ok(app.includes('openCloudAccountDialog();'));
+  assert.ok(app.includes('cloudAdapter.syncCloudSermons({ allowAccountSwitch: false })'));
+  assert.ok(app.includes("retry.hidden = state.cloudTone !== 'error';"));
+  assert.ok(css.includes('.cloud-retry-button[hidden]{display:none!important}'));
+  assert.ok(html.includes('styles.css?v=cloud-sync-retry-20261203'));
+  assert.ok(html.includes('app.js?v=cloud-sync-retry-20261203'));
+});
+
 test('Manuscript AI saves its preparation guide separately without composing or changing sermon prose', () => {
   const root = path.join(__dirname, '..');
   const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');

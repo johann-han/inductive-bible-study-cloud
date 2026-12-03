@@ -12,11 +12,12 @@ Every other /api route remains disabled in a pull-request preview. This includes
 
 ## Required preview-only Render variables
 
-Add the following only to the Render pull-request preview environment or its dedicated preview environment group. Do not add them to the live production service.
+Render automatically sets IS_PULL_REQUEST=true for a pull-request preview. Do not add or change that variable manually.
+
+After the PR preview service has been created, open that specific preview service in the Render Dashboard and add the variables below to that preview service's Environment settings. Do not add these preview secrets to the live production service or to an environment group linked to the live service. Render initially copies the base service's settings, including environment variables, into a new preview, so explicitly set these isolated preview values on the preview instance itself.
 
 | Variable | Value |
 |---|---|
-| IS_PULL_REQUEST | Render-managed true value for the PR preview |
 | IBS_PREVIEW_API_ENABLED | true |
 | IBS_PREVIEW_STORAGE_PROVIDER | azure_sql |
 | IBS_PREVIEW_SUPABASE_URL | URL of a separate Supabase project created for preview testing |

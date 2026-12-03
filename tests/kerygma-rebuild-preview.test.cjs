@@ -419,8 +419,26 @@ test('cloud sync failures expose a guarded retry action without bypassing first-
   assert.ok(app.includes('cloudAdapter.syncCloudSermons({ allowAccountSwitch: false })'));
   assert.ok(app.includes("retry.hidden = state.cloudTone !== 'error';"));
   assert.ok(css.includes('.cloud-retry-button[hidden]{display:none!important}'));
-  assert.ok(html.includes('styles.css?v=cloud-sync-metadata-20261203'));
+  assert.ok(html.includes('styles.css?v=readable-type-20261203'));
   assert.ok(html.includes('app.js?v=cloud-sync-metadata-20261203'));
+});
+
+test('Kerygma preview increases supporting text sizes across dashboard, workflow and editor', () => {
+  const root = path.join(__dirname, '..');
+  const css = fs.readFileSync(path.join(root, 'sermon-preview', 'styles.css'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'sermon-preview', 'index.html'), 'utf8');
+
+  assert.ok(css.includes('.page-subtitle{font-size:14px}'));
+  assert.ok(css.includes('.stat-label{font-size:11.5px}'));
+  assert.ok(css.includes('.stat-note{font-size:10.5px}'));
+  assert.ok(css.includes('.process-copy small{font-size:11px;line-height:1.6}'));
+  assert.ok(css.includes('.sermon-card-title h3{font-size:14px}'));
+  assert.ok(css.includes('.workflow-tab-label{font-size:11.5px}'));
+  assert.ok(css.includes('.field-control{font-size:13px}'));
+  assert.ok(css.includes('.guide-message p{font-size:12.5px}'));
+  assert.ok(css.includes('@media(max-width:650px)'));
+  assert.ok(css.includes('.workflow-tab-label{font-size:10px}'));
+  assert.ok(html.includes('styles.css?v=readable-type-20261203'));
 });
 
 test('cloud sync metadata is visible and distinguishes pending uploads from the last successful sync', () => {

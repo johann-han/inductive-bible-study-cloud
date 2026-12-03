@@ -1057,6 +1057,7 @@
                 this.currentSermonId = null;
                 this.supabaseClient = null;
                 this.supabaseConfigPromise = null;
+                this.storageProvider = 'supabase';
                 this.aiProvider = '';
                 this.aiConfigured = false;
                 this.cloudSyncReady = false;
@@ -1168,6 +1169,7 @@
                         }
                         if (!response.ok) throw new Error('The Supabase sign-in service is unavailable.');
                         const config = await response.json();
+                        this.storageProvider = config.storageProvider === 'azure_sql' ? 'azure_sql' : 'supabase';
                         if (!config.supabaseUrl || !config.supabaseAnonKey) {
                             throw new Error('Supabase is not configured on this deployment. Local sermon data remains saved in this browser.');
                         }
@@ -1196,6 +1198,26 @@
                 const token = result.data && result.data.session && result.data.session.access_token;
                 if (!token) throw new Error('Sign in to your Inductive Bible Study account in the main app, then refresh Kerygma to use AI.');
                 return token;
+            }
+
+            async requestAzureSqlSermonStorage(rows, accessToken) {
+                if (!accessToken) throw new Error('Your IBS sign-in session has expired. Sign in again before syncing sermons.');
+                const isWrite = Array.isArray(rows);
+                const request = fetch('/api/storage/sermons', {
+                    method: isWrite ? 'PUT' : 'GET',
+                    headers: {
+                        Authorization: 'Bearer ' + accessToken,
+                        ...(isWrite ? { 'Content-Type': 'application/json' } : {})
+                    },
+                    ...(isWrite ? { body: JSON.stringify({ rows }) } : {}),
+                    cache: 'no-store'
+                });
+                const response = await this.withCloudTimeout(request, 'Azure SQL Kerygma storage request', 15000);
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(payload.error || 'Azure SQL could not complete the Kerygma storage request.');
+                }
+                return isWrite ? payload : (Array.isArray(payload.rows) ? payload.rows : []);
             }
 
             setCloudSyncStatus(message, tone = 'normal') {
@@ -1308,24 +1330,34 @@
                         this.pendingCloudDeletions, userId, new Date().toISOString()
                     );
                     if (pendingRows.length) {
-                        const deletionResult = await this.supabaseClient
-                            .from('kerygma_sermons')
-                            .upsert(pendingRows, { onConflict: 'user_id,sermon_id' });
-                        if (deletionResult.error) throw deletionResult.error;
+                        if (this.storageProvider === 'azure_sql') {
+                            await this.requestAzureSqlSermonStorage(pendingRows, session.access_token);
+                        } else {
+                            const deletionResult = await this.supabaseClient
+                                .from('kerygma_sermons')
+                                .upsert(pendingRows, { onConflict: 'user_id,sermon_id' });
+                            if (deletionResult.error) throw deletionResult.error;
+                        }
                         this.pendingCloudDeletions = [];
                         this.persistPendingCloudDeletions();
                         localStorage.removeItem('kerygma_pending_cloud_deletions_owner_id');
                     }
 
                     this.setCloudSyncStatus('Loading your saved sermons…', 'normal');
-                    const cloudResult = await this.withCloudTimeout(
-                        this.supabaseClient
-                            .from('kerygma_sermons')
-                            .select('sermon_id,sermon_data,updated_at,deleted_at')
-                            .eq('user_id', userId),
-                        'Kerygma sermon database request'
-                    );
-                    if (cloudResult.error) throw cloudResult.error;
+                    let cloudRows;
+                    if (this.storageProvider === 'azure_sql') {
+                        cloudRows = await this.requestAzureSqlSermonStorage(null, session.access_token);
+                    } else {
+                        const cloudResult = await this.withCloudTimeout(
+                            this.supabaseClient
+                                .from('kerygma_sermons')
+                                .select('sermon_id,sermon_data,updated_at,deleted_at')
+                                .eq('user_id', userId),
+                            'Kerygma sermon database request'
+                        );
+                        if (cloudResult.error) throw cloudResult.error;
+                        cloudRows = cloudResult.data || [];
+                    }
 
                     const storedOwnerId = localStorage.getItem('kerygma_local_owner_id') || this.localSermonOwnerId || '';
                     let localSermonsForMerge = this.sermons;
@@ -1336,7 +1368,7 @@
                         } catch (_) {}
                         localSermonsForMerge = [];
                     }
-                    const merged = window.KerygmaCloudSync.mergeSermons(localSermonsForMerge, cloudResult.data || []);
+                    const merged = window.KerygmaCloudSync.mergeSermons(localSermonsForMerge, cloudRows || []);
                     const previousCurrentId = this.currentSermonId;
                     this.isApplyingCloudData = true;
                     try {
@@ -1355,10 +1387,14 @@
 
                     const upsertRows = window.KerygmaCloudSync.buildUpsertRows(this.sermons, userId);
                     if (upsertRows.length) {
-                        const saveResult = await this.supabaseClient
-                            .from('kerygma_sermons')
-                            .upsert(upsertRows, { onConflict: 'user_id,sermon_id' });
-                        if (saveResult.error) throw saveResult.error;
+                        if (this.storageProvider === 'azure_sql') {
+                            await this.requestAzureSqlSermonStorage(upsertRows, session.access_token);
+                        } else {
+                            const saveResult = await this.supabaseClient
+                                .from('kerygma_sermons')
+                                .upsert(upsertRows, { onConflict: 'user_id,sermon_id' });
+                            if (saveResult.error) throw saveResult.error;
+                        }
                     }
 
                     this.cloudUserId = userId;

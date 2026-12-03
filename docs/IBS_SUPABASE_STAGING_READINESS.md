@@ -1,5 +1,19 @@
 # IBS Supabase integration — staging readiness and safety plan
 
+
+## Hosted backend direction changed — 3 December 2026
+
+The user chose to evaluate the existing Africanhost DirectAdmin MariaDB server instead of creating a hosted Supabase branch or installing a local Supabase/Docker stack.
+
+The supplied DirectAdmin screenshot shows MariaDB 10.11.19, two of three database slots used, one slot available, and 36.27 MB combined across the two existing databases. The current source tables were previously audited at 10 study records (8 active, 2 soft-deleted) and 3 sermon records (all active). Their contents have not been exported or transferred.
+
+A separate feature branch, `feat/ibs-mariadb-backend`, now contains a MariaDB 10.11.19 schema proposal and a disposable CI integration test. The schema is designed to retain existing UUID user identities, all four IBS stages, JSON metadata, Kerygma sermon payloads, soft deletion and invitation/access-request data. The PHP API and frontend adapters are not yet implemented.
+
+The new MariaDB schema CI passed against a disposable MariaDB 10.11.19 service. This validates the SQL structure and constraints, not the user's hosting environment. The exact hosting package, remaining disk quota, available subdomain count, and PHP PDO MySQL extension still need confirmation.
+
+**No DirectAdmin database or user has been created. No PHP files have been uploaded. No WordPress database, Render configuration, Supabase setting, or Supabase record has been changed. Supabase remains the source of truth until an explicitly approved migration and cutover is completed.**
+
+
 **Audit date:** 3 December 2026  
 **Repository branch:** `feat/ibs-study-library-recovery-import`  
 **Supabase project:** `johann-han's Inductive Study App`  
@@ -72,7 +86,7 @@ A compatibility improvement has now been added:
 
 This is a code-level guard covered by unit tests. A mixed-client integration test against the isolated staging branch is still required before cloud writes are enabled.
 
-## Staging branch cost and approval gate
+## Historical Supabase branch cost review (not selected)
 
 Supabase reported the default Micro compute estimate for a development branch as **US$0.01344 per hour**. If it ran continuously for 730 hours, compute alone would be approximately **US$9.81**. Other usage items (such as egress or storage beyond included allowances) may add to this amount.
 
@@ -80,7 +94,7 @@ Creating a Supabase branch requires explicit cost approval. No branch has been c
 
 Supabase development branches are isolated and do not copy production data. They apply the project's migrations to a fresh branch database. Use synthetic test records only; do not clone the current study or sermon data into test fixtures.
 
-## Required staging setup
+## Historical Supabase staging setup (superseded)
 
 After explicit cost approval:
 
@@ -96,7 +110,7 @@ After explicit cost approval:
 10. Keep archive import/export as an explicit, user-controlled data-transfer process. Do not automatically upload browser preview drafts or merge them with existing cloud records.
 11. Delete the temporary staging branch after the agreed test window if a persistent staging environment is not required.
 
-## Release gates
+## Supabase release gates (not the active workflow)
 
 Cloud integration is not ready for production until all of the following are true:
 
@@ -108,4 +122,4 @@ Cloud integration is not ready for production until all of the following are tru
 - Browser acceptance is completed on desktop and mobile.
 - The user explicitly approves any production rollout and any data transfer.
 
-**Current status:** code-side preparation and read-only database audit complete; staging branch creation awaits explicit cost approval. Production data and settings are unchanged.
+**Current status:** the MariaDB hosting route is under evaluation on a separate feature branch. Supabase remains unchanged and remains the source of truth. Production data and settings are unchanged.

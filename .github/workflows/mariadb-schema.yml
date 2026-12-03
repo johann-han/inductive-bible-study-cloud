@@ -1,0 +1,59 @@
+name: MariaDB schema validation
+
+on:
+  pull_request:
+    paths:
+      - "database/mariadb/**"
+      - "tests/mariadb-schema.test.php"
+      - ".github/workflows/mariadb-schema.yml"
+  push:
+    branches:
+      - "feat/ibs-mariadb-backend"
+    paths:
+      - "database/mariadb/**"
+      - "tests/mariadb-schema.test.php"
+      - ".github/workflows/mariadb-schema.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mariadb-schema:
+    name: Apply schema and verify constraints on MariaDB 10.11
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mariadb:
+        image: mariadb:10.11.19
+        env:
+          MARIADB_ROOT_PASSWORD: test-root-password
+          MARIADB_DATABASE: ibs_schema_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3 with PDO MySQL
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql
+          coverage: none
+
+      - name: Check PHP syntax
+        run: php -l tests/mariadb-schema.test.php
+
+      - name: Apply schema and run disposable integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: ibs_schema_test
+          DB_USER: root
+          DB_PASSWORD: test-root-password
+        run: php tests/mariadb-schema.test.php

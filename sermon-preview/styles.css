@@ -653,6 +653,10 @@ html.high-contrast #kerygma-rebuild-root ::selection{background:#ffff00!importan
 html.high-contrast #kerygma-rebuild-root .cloud-retry-button{border-color:#ff7777!important;color:#ff7777!important}
 html.high-contrast #kerygma-rebuild-root .sermon-card.selected{border:3px solid #ffff00!important;box-shadow:0 0 0 2px #000!important}
 
+@media(max-width:1250px){
+  #kerygma-rebuild-root .topbar{height:auto;min-height:66px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}
+  #kerygma-rebuild-root .topbar-actions{flex-wrap:wrap;justify-content:flex-start}
+}
 @media(max-width:650px){
   html.high-contrast #kerygma-rebuild-root .contrast-toggle{min-height:34px}
 }

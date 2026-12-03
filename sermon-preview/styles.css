@@ -464,3 +464,9 @@ a{color:inherit;text-decoration:none}
 .workspace-ai-error .workspace-error{flex:1 1 420px}
 .guide-error-box{display:flex;align-items:flex-start;flex-wrap:wrap;gap:9px;padding:0 16px 10px}
 .guide-error-box .guide-error{flex:1 1 340px;padding:0}
+
+.cloud-retry-button{border-color:#e6c7c2;color:#9a4e48}
+.cloud-retry-button:hover{background:#fbf3f2;border-color:#d9aaa3}
+.cloud-retry-button:disabled{cursor:wait;opacity:.65}
+.cloud-retry-button[hidden]{display:none!important}
+@media(max-width:650px){.cloud-retry-button{min-height:32px}}

@@ -19,8 +19,6 @@
     savingAI: '',
     aiError: '',
     aiRequiresSignIn: false,
-    manuscriptCoachGuide: null,
-    manuscriptCoachGuideSermonId: '',
     sourcePacketToImport: null,
     pendingArchiveRestore: null,
     guideOpen: false,
@@ -965,8 +963,8 @@
       makeButton(state.savingAI === 'manuscript' ? 'Preparing guide…' : 'Prepare manuscript guide with AI ' + icon('sparkle'), 'ai-button', () => runAIGeneration('manuscript'), 'Produces preparation questions and evidence checks only. It does not write to the manuscript.')
     );
     manuscript.appendChild(tools);
-    if (state.manuscriptCoachGuide && state.manuscriptCoachGuideSermonId === sermon.id) {
-      manuscript.appendChild(renderManuscriptCoachGuide(state.manuscriptCoachGuide));
+    if (sermon.manuscriptPreparationGuide) {
+      manuscript.appendChild(renderManuscriptCoachGuide(sermon.manuscriptPreparationGuide));
     }
     manuscript.appendChild(field('Your manuscript', sermon.manuscript, { name: 'manuscript', multiline: true, rows: 26, wide: true, placeholder: 'Develop and write the sermon here, in your own words…', help: 'Only text you write or deliberately insert is saved here. The AI preparation guide never changes this field.' }));
     if (sermon.inductiveStudySource) manuscript.appendChild(renderEvidenceCard('Evidence traceability · Manuscript / Notes', [
@@ -989,12 +987,27 @@
     headerText.append(
       el('p', 'eyebrow', 'AI PREPARATION GUIDE'),
       el('h3', '', 'Questions and evidence checks — not sermon copy'),
-      el('p', 'manuscript-coach-intro', 'Use this guide to do your own thinking and writing. Nothing below is inserted into the manuscript editor or saved as sermon text.')
+      el('p', 'manuscript-coach-intro', 'This guide is saved with the sermon as a separate preparation record. It is never inserted into or used to replace your manuscript.')
     );
+    if (guide.generatedAt) {
+      const generated = Date.parse(guide.generatedAt);
+      if (Number.isFinite(generated)) {
+        headerText.appendChild(el('p', 'muted-meta', 'Generated ' + new Intl.DateTimeFormat(undefined, {
+          day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit'
+        }).format(new Date(generated))));
+      }
+    }
     header.appendChild(headerText);
-    header.appendChild(makeButton('Clear guide', 'outline-button', () => {
-      state.manuscriptCoachGuide = null;
-      state.manuscriptCoachGuideSermonId = '';
+    header.appendChild(makeButton('Clear saved guide', 'outline-button', () => {
+      const sermon = currentSermon();
+      if (!sermon || !sermon.manuscriptPreparationGuide) return;
+      if (!window.confirm('Clear the saved AI preparation guide for this sermon? Your manuscript will remain unchanged.')) return;
+      const previous = sermon.manuscriptPreparationGuide;
+      sermon.manuscriptPreparationGuide = null;
+      if (!saveNow()) {
+        sermon.manuscriptPreparationGuide = previous;
+        state.aiError = 'The saved preparation guide could not be cleared from browser storage. The previous guide has been retained.';
+      }
       render();
     }));
     card.appendChild(header);
@@ -1747,7 +1760,17 @@
       sermon.appSuffering || '[Not recorded]',
       '',
       'MANUSCRIPT / NOTES',
-      sermon.manuscript || '[Not recorded]',
+      sermon.manuscript || '[Not recorded]'
+    );
+    if (sermon.manuscriptPreparationGuide) {
+      lines.push(
+        '',
+        'AI MANUSCRIPT PREPARATION GUIDE — SAVED SEPARATELY',
+        'This is preparation guidance, not sermon manuscript text.',
+        JSON.stringify(sermon.manuscriptPreparationGuide, null, 2)
+      );
+    }
+    lines.push(
       '',
       'RECORD METADATA',
       'ID: ' + (sermon.id || ''),
@@ -2114,14 +2137,14 @@
       bigIdea: ['Exegetical subject', 'Exegetical complement', 'Big Idea', 'Sermon aim'],
       outline: ['Homiletical outline'],
       applications: ['Illustrations and audience-specific applications'],
-      manuscript: []
+      manuscript: ['the saved AI preparation guide']
     };
     const targets = {
       exegesis: [sermon.context, sermon.keywords],
       bigIdea: [sermon.exeSubject, sermon.exeComplement, sermon.bigIdea, sermon.aim],
       outline: [sermon.outline?.some(item => item.reference || item.statement || item.notes)],
       applications: [sermon.illustrations?.some(item => item.title || item.content), sermon.appSeekers, sermon.appBelievers, sermon.appSuffering],
-      manuscript: []
+      manuscript: [sermon.manuscriptPreparationGuide]
     }[profile] || [];
     if (profile !== 'manuscript' && targets.some(Boolean) && !window.confirm('This AI action may replace existing ' + targetLabels[profile].join(' and ') + '. Continue? Your imported IBS source packet will remain unchanged.')) return;
 
@@ -2164,7 +2187,9 @@
             return clean;
           })
           : [];
-        state.manuscriptCoachGuide = {
+        sermon.manuscriptPreparationGuide = {
+          version: 1,
+          generatedAt: new Date().toISOString(),
           preparationGaps: strings(result.preparationGaps),
           passageMovements: objects(result.passageMovements, ['reference', 'movement', 'evidenceToCheck', 'question'], 8),
           outlineChecks: objects(result.outlineChecks, ['reference', 'existingPoint', 'textualSupport', 'question'], 8),
@@ -2172,9 +2197,10 @@
           writerQuestions: strings(result.writerQuestions, 12),
           researchGaps: strings(result.researchGaps, 10)
         };
-        state.manuscriptCoachGuideSermonId = sermon.id;
       }
-      if (profile !== 'manuscript') saveNow();
+      if (!saveNow()) {
+        state.aiError = 'The AI result was generated, but the latest changes could not be saved in this browser. Check the save status before leaving this sermon.';
+      }
     } catch (error) {
       state.aiError = 'AI request failed: ' + (error.message || 'Please try again.');
       state.aiRequiresSignIn = /Open Account & Sync|sign-in session|not signed in to IBS/i.test(error.message || '');

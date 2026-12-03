@@ -441,6 +441,31 @@ test('Kerygma preview increases supporting text sizes across dashboard, workflow
   assert.ok(html.includes('styles.css?v=readable-type-20261203'));
 });
 
+test('Kerygma high contrast workspace can be toggled accessibly and remembers the browser preference', () => {
+  const root = path.join(__dirname, '..');
+  const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'sermon-preview', 'styles.css'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'sermon-preview', 'index.html'), 'utf8');
+  const adapter = fs.readFileSync(path.join(root, 'sermon-preview', 'cloud-adapter.js'), 'utf8');
+
+  assert.ok(app.includes("const CONTRAST_PREFERENCE_KEY = 'kerygma_workspace_contrast_v1'"));
+  assert.ok(app.includes("window.localStorage.getItem(CONTRAST_PREFERENCE_KEY) === 'high'"));
+  assert.ok(app.includes("document.documentElement.classList.toggle('high-contrast', highContrastEnabled)"));
+  assert.ok(app.includes("window.localStorage.setItem(CONTRAST_PREFERENCE_KEY, highContrastEnabled ? 'high' : 'standard')"));
+  assert.ok(app.includes("makeButton(highContrastEnabled ? 'Standard contrast' : 'High contrast'"));
+  assert.ok(app.includes("contrast.setAttribute('aria-pressed', String(highContrastEnabled))"));
+  assert.ok(app.includes("contrast.setAttribute('data-contrast-toggle', '')"));
+  assert.ok(app.includes("Switch to high contrast"));
+  assert.ok(css.includes('html.high-contrast{'));
+  assert.ok(css.includes('background:#000'));
+  assert.ok(css.includes('color:#fff'));
+  assert.ok(css.includes('outline:4px solid #ffff00'));
+  assert.ok(css.includes('.contrast-toggle[aria-pressed="true"]'));
+  assert.ok(css.includes('@media(max-width:650px)'));
+  assert.ok(html.includes('styles.css?v=high-contrast-20261203'));
+  assert.ok(!adapter.includes('kerygma_workspace_contrast_v1'), 'display preference stays outside cloud sermon syncing');
+});
+
 test('cloud sync metadata is visible and distinguishes pending uploads from the last successful sync', () => {
   const root = path.join(__dirname, '..');
   const app = fs.readFileSync(path.join(root, 'sermon-preview', 'app.js'), 'utf8');

@@ -4,10 +4,13 @@ on:
   pull_request:
     branches:
       - main
+      - "feat/**"
+      - "fix/**"
   push:
     branches:
       - main
       - "feat/**"
+      - "fix/**"
 
 permissions:
   contents: read

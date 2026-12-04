@@ -54,3 +54,19 @@ test('browser bundles do not contain Azure SQL credentials or SQL connection con
     assert.doesNotMatch(source, /ibs_app_user/);
   }
 });
+
+test('IBS soft deletion preserves saved stages and study metadata in the cloud tombstone', () => {
+  const deletedBranch = ibs.match(
+    /if \(winner\.kind === 'deleted'\) \{([\s\S]*?)\n          \} else if \(winner\.record && winner\.record\.book\)/
+  );
+  assert.ok(deletedBranch, 'the study cloud merge must retain an explicit deleted-record branch');
+  assert.match(deletedBranch[1], /const retained = remote[\s\S]*?cloudRowToRecord\(remote\)/);
+  for (const section of ['observe', 'interpret', 'doctrine', 'apply']) {
+    assert.match(deletedBranch[1], new RegExp(section + ': String\\(retained\\?\\.sections\\?\\.' + section + ' \\|\\| \'\'\\)'));
+  }
+  assert.match(deletedBranch[1], /scriptureMarkups = Array\.isArray\(retained\?\.scriptureMarkups\)/);
+  assert.match(deletedBranch[1], /cloudSectionExtras = retained\?\.cloudSectionExtras/);
+  assert.match(ibs, /if \(activeSection === 'doctrine'\) \{/);
+  assert.match(ibs, /deleted_at: winner\.kind === 'deleted' \? \(winner\.time \|\| updatedAt\) : null/);
+  assert.doesNotMatch(deletedBranch[1], /sections = \{ observe: '', interpret: '', doctrine: '', apply: '' \}/);
+});

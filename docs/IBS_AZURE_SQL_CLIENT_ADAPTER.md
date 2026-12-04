@@ -31,6 +31,12 @@ Doctrine remains compatible with the existing SQL CHECK constraint:
 
 Tombstones continue to use deleted_at and are sent through the same owner-scoped API.
 
+## Soft deletion and recovery
+
+The legacy IBS Study Library removes a deleted study from its active list and records a deletion tombstone. The Azure SQL sync must preserve the row's last saved `sections` JSON and study metadata while setting `deleted_at`; it must not replace the four note stages with empty strings. `updated_at` remains the timestamp of the last content update, while `deleted_at` records the deletion event.
+
+The legacy IBS screen in this branch does not expose a Recently Deleted view. Recovery is available through the full-workspace JSON backup/restore flow: restore a backup entry newer than the tombstone and sync it to clear `deleted_at`. The separate next-generation preview's Recently Deleted view currently uses browser-local storage and is not the Azure SQL client.
+
 ## Kerygma compatibility
 
 Kerygma retains its current local sermon merge, account-owner protection, built-in sample filtering and pending-deletion queue. In Azure SQL mode it reads and writes the same complete sermon_data object, including nested inductiveStudySource packets.

@@ -33,7 +33,7 @@ function parseLocalKey(key) {
   const book = String(key).slice(0, index);
   const chapter = Number(String(key).slice(index + 1));
   if (!book.trim() || !Number.isInteger(chapter) || chapter < 1) return null;
-  return { book, chapter, key: studyRecordKey(book, chapter) };
+  return { book, chapter, key: book + '|' + chapter };
 }
 
 function metadataForDraft(draft) {
@@ -147,7 +147,7 @@ export function buildStudySyncPlan(options = {}) {
     const book = String(entry.book || entry.record.book || '').trim();
     const chapter = Number(entry.chapter || entry.record.chapter);
     if (!book || !Number.isInteger(chapter) || chapter < 1 || !iso(entry.deletedAt)) return;
-    const key = studyRecordKey(book, chapter);
+    const key = book + '|' + chapter;
     const record = recordFromDraft(book, chapter, entry.record, entry.deletedAt, null);
     localByKey.set(key, {
       kind: 'deleted', book, chapter, record,
@@ -158,7 +158,7 @@ export function buildStudySyncPlan(options = {}) {
   cloudRows.forEach(row => {
     try {
       const record = cloudRowToStudyRecord(row);
-      const key = studyRecordKey(record.book, record.chapter);
+      const key = record.book + '|' + record.chapter;
       cloudByKey.set(key, {
         kind: record.deletedAt ? 'deleted' : 'active',
         book: record.book,
@@ -253,7 +253,7 @@ export function buildStudySyncPlan(options = {}) {
 
 export async function requestStudyRows(options = {}) {
   const accessToken = String(options.accessToken || '').trim();
-  if (!accessToken) throw new TypeError('A valid preview sign-in session is required.');
+  if (!accessToken) throw new TypeError('A valid signed-in preview session is required.');
   const fetcher = options.fetcher || fetch;
   const rows = options.rows;
   const isWrite = Array.isArray(rows);

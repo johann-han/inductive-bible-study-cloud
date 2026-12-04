@@ -38,6 +38,7 @@ import { buildWordStudyEvidenceDraft } from './lib/word-study-evidence.mjs';
 import { appendStudyNoteVersionSnapshot, countStudyNoteVersionWords, normalizeStudyNoteVersionHistory, restoreStudyNoteVersion } from './lib/study-note-history.mjs';
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
+import { isWorkspaceOwnerBound } from './lib/workspace-owner.mjs';
 import { listPassageObservations } from './lib/study-observations.mjs';
 import type { IndexedTheologicalTension, TensionHistoryEventType, TheologicalTensionHistoryEntry, TheologicalDossierVersion } from './lib/theological-tensions.mjs';
 
@@ -272,6 +273,9 @@ export default function App() {
     });
   };
   const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(window.localStorage); } catch { return []; } });
+  const [cloudWorkspaceBound, setCloudWorkspaceBound] = useState(() => {
+    try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(window.localStorage); } catch { return false; }
+  });
   const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(window.localStorage); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
   const [librarySection, setLibrarySection] = useState<'active' | 'deleted'>('active');
   const [libraryAudit, setLibraryAudit] = useState<ReturnType<typeof auditStudyRecoveryState> | null>(null);
@@ -696,6 +700,10 @@ export default function App() {
   };
 
   const permanentlyDeletePreviewDraft = (id: string, bookName: string, chapterNumber: number) => {
+    if (cloudWorkspaceBound) {
+      setLibraryNotice('Permanent deletion is not available for cloud-linked studies in this preview. The cloud record remains in Recently Deleted so it can still be restored.');
+      return;
+    }
     const confirmed = window.confirm('Permanently delete ' + bookName + ' ' + chapterNumber + '?\\n\\nThis cannot be undone. Make sure you have a workspace backup if you may need this study again.');
     if (!confirmed) return;
     try {
@@ -1328,7 +1336,7 @@ export default function App() {
       <header className="topbar">
         {view !== 'overview' && <button className="back-home-button" type="button" onClick={() => setView('overview')} aria-label="Back to start screen" title="Back to start screen"><Icon name="back"/><span>Home</span></button>}
         <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
-        <div className="top-actions"><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onApply={(nextDrafts, nextDeletedStudies) => { setDraftsByPassageState(nextDrafts); setDeletedStudies(nextDeletedStudies); setLibraryAudit(null); setLibraryNotice('Cloud study records were merged successfully.'); }}/>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" disabled title="AI guidance is not connected in this phase"><Icon name="spark"/> AI Guide</button><button className="profile" type="button" disabled>J</button></div>
+        <div className="top-actions"><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onApply={(nextDrafts, nextDeletedStudies) => { setDraftsByPassageState(nextDrafts); setDeletedStudies(nextDeletedStudies); setLibraryAudit(null); setLibraryNotice('Cloud study records were merged successfully.'); }}/>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" disabled title="AI guidance is not connected in this phase"><Icon name="spark"/> AI Guide</button><button className="profile" type="button" disabled>J</button></div>
       </header>
       {view === 'archive' ? <section className="archive-workspace">
         <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export this preview workspace or inspect a saved archive. No data changes until you explicitly restore.</p></div>
@@ -1480,10 +1488,10 @@ export default function App() {
           <div className="recently-deleted-intro"><div><h2>Recently Deleted</h2><p>Deleted studies remain here until you restore them or permanently remove them. Their original passage and all four note stages are preserved.</p></div></div>
           {deletedStudies.length ? deletedStudies.map(entry => <article className="preview-study-card recently-deleted-card" key={entry.id}>
             <div className="preview-study-content"><div className="preview-study-meta"><span className="tag">DELETED PREVIEW STUDY</span><span>Deleted {new Date(entry.deletedAt).toLocaleString()}</span></div><h2>{entry.book} {entry.chapter}</h2><p className="preview-study-progress">{['observe','interpret','doctrine','apply'].filter(stage => typeof entry.record[stage] === 'string' && String(entry.record[stage]).trim()).length} of 4 stages contain notes · Active stage: {stages.find(item => item.id === entry.record.activeStage)?.label || 'Observe'}</p><p className="preview-study-excerpt">{['observe','interpret','doctrine','apply'].map(stage => typeof entry.record[stage] === 'string' ? String(entry.record[stage]) : '').find(value => value.trim())?.trim().slice(0,220) || 'This study contains no stage notes.'}</p></div>
-            <div className="preview-study-actions"><button className="primary-button" type="button" onClick={() => restorePreviewDraft(entry.id)}>Restore study</button><button className="outline-button danger-button" type="button" onClick={() => permanentlyDeletePreviewDraft(entry.id,entry.book,entry.chapter)}>Permanently delete</button></div>
+            <div className="preview-study-actions"><button className="primary-button" type="button" onClick={() => restorePreviewDraft(entry.id)}>Restore study</button><button className="outline-button danger-button" type="button" disabled={cloudWorkspaceBound} title={cloudWorkspaceBound ? 'Permanent deletion is not yet supported for cloud-linked studies.' : 'Permanently delete this browser-only study'} onClick={() => permanentlyDeletePreviewDraft(entry.id,entry.book,entry.chapter)}>Permanently delete</button></div>
           </article>) : <div className="library-empty"><div className="library-empty-mark"><Icon name="library"/></div><h2>Nothing in Recently Deleted</h2><p>When you remove a study from the library, it will appear here so that it can be restored.</p></div>}
         </section>}
-        <p className="library-recovery-footnote">Storage: active and recently deleted studies are stored in this browser preview only. The full workspace backup now includes Recently Deleted items; this does not change or delete production-library records.</p>
+        <p className="library-recovery-footnote">{cloudWorkspaceBound ? 'Cloud-connected preview: active and recently deleted study records sync to the isolated Azure SQL evaluation database. Restore is available; permanent deletion of cloud records is not yet supported. The full workspace backup still includes Recently Deleted items.' : 'Storage: active and recently deleted studies are stored in this browser preview only. The full workspace backup includes Recently Deleted items; this does not change or delete production-library records.'}</p>
       </section> : view === 'word-studies' ? <section className="word-studies-view">
         <div className="library-header"><div><div className="eyebrow">RESEARCH · ORIGINAL-LANGUAGE WORD STUDIES</div><h1>Word studies</h1><p>Save source-backed Strong’s entries and their occurrence-level morphology so you can search, revisit and annotate them alongside passage research. A lexical gloss is not, by itself, an interpretation of how a word functions in context.</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Open Bible reader</button></div>
         {wordStudyNotice && <p className="library-recovery-notice" role="status">{wordStudyNotice}</p>}

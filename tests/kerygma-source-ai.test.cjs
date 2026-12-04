@@ -281,6 +281,9 @@ test('Text and Exegesis guide acts as a critical interpreter and builds on IBS w
   assert.ok(html.includes('Build on it instead of repeating a generic worksheet.'));
   assert.ok(html.includes('Do not ask the user to re-provide information already documented.'));
   assert.ok(html.includes('Focus questions on textual evidence: why a word or connective matters;'));
+  assert.ok(html.includes('When asked for an OBSERVATION question, ask only for something directly visible or verifiable in the supplied text'));
+  assert.ok(html.includes('Do not turn that into an interpretation question about its significance, meaning, purpose, or theological implications.'));
+  assert.ok(html.includes('Audit claims about repeated wording and narrative patterns against the supplied passage before stating them.'));
   assert.ok(html.includes('Do not invent Greek/Hebrew meanings or historical facts.'));
   assert.ok(html.includes('ACTIVE STAGE GUIDANCE:'));
   assert.ok(html.includes('${stageGuidance}'));

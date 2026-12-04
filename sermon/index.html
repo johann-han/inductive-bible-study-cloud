@@ -10,7 +10,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/lucide.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/sermon/cloud-sync.js?v=kerygma-recovery-20261204"></script>
+    <script src="/sermon/cloud-sync.js?v=kerygma-recovery-20261204b"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
     <script>
         tailwind.config = {
@@ -2988,11 +2988,9 @@ Answer the current question in light of the active stage and the available sourc
                             <h4 class="font-semibold text-xs truncate">${s.title || 'Untitled Sermon'}</h4>
                             <p class="text-[10px] text-slate-400 font-mono mt-0.5">${s.passage || 'No Ref'}</p>
                         </div>
-                        ${this.sermons.length > 1 ? `
-                            <button onclick="event.stopPropagation(); sermonApp.deleteSermon('${s.id}')" class="text-slate-300 hover:text-red-500 p-1">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            </button>
-                        ` : ''}
+                        <button type="button" onclick="event.stopPropagation(); sermonApp.deleteSermon('${s.id}')" aria-label="Move sermon to Recently Deleted" title="Move to Recently Deleted" class="text-slate-300 hover:text-red-500 p-1">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
                     `;
                     listEl.appendChild(item);
                 });
@@ -3005,9 +3003,9 @@ Answer the current question in light of the active stage and the available sourc
                 this.loadCurrentSermon();
             }
 
-            createNewSermon() {
-                const newSermon = {
-                    id: 'sermon-' + Date.now(),
+            createBlankSermonRecord() {
+                return {
+                    id: window.KerygmaCloudSync.createUniqueSermonId(this.sermons),
                     title: 'New Expository Sermon',
                     passage: '',
                     text: '',
@@ -3024,22 +3022,36 @@ Answer the current question in light of the active stage and the available sourc
                     appSuffering: '',
                     manuscript: ''
                 };
+            }
+
+            createNewSermon() {
+                const newSermon = this.createBlankSermonRecord();
                 this.sermons.unshift(newSermon);
                 this.currentSermonId = newSermon.id;
                 this.saveToStorage();
                 this.renderSermonList();
                 this.loadCurrentSermon();
+                this.setCloudSyncStatus('New sermon created · syncing to cloud…', 'normal');
             }
 
             deleteSermon(id) {
-                if (this.sermons.length <= 1) return;
                 const deletedSermon = this.sermons.find(sermon => String(sermon.id) === String(id));
-                if (deletedSermon) this.queueCloudDeletion(deletedSermon);
-                this.sermons = this.sermons.filter(s => String(s.id) !== String(id));
+                if (!deletedSermon) return;
+
+                const title = String(deletedSermon.title || 'Untitled sermon');
+                if (!window.confirm('Move "' + title + '" to Recently Deleted? You can restore it later.')) return;
+
+                this.queueCloudDeletion(deletedSermon);
+                this.sermons = this.sermons.filter(sermon => String(sermon.id) !== String(id));
+                if (!this.sermons.length) {
+                    // Keep the editor usable while the deleted sermon remains recoverable in the cloud.
+                    this.sermons.push(this.createBlankSermonRecord());
+                }
                 this.currentSermonId = this.sermons[0].id;
                 this.saveToStorage();
                 this.renderSermonList();
                 this.loadCurrentSermon();
+                this.setCloudSyncStatus('Sermon moved to Recently Deleted · syncing…', 'normal');
             }
 
             loadCurrentSermon() {

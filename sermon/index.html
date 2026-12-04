@@ -1357,7 +1357,7 @@
                     ...(isWrite ? { body: JSON.stringify({ rows }) } : {}),
                     cache: 'no-store'
                 });
-                const response = await this.withCloudTimeout(request, 'Azure SQL Kerygma storage request', 40000);
+                const response = await this.withCloudTimeout(request, 'Azure SQL Kerygma storage request', 55000);
                 const payload = await response.json().catch(() => ({}));
                 if (!response.ok) {
                     throw new Error(payload.error || 'Azure SQL could not complete the Kerygma storage request.');

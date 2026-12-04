@@ -23,6 +23,7 @@ The browser never receives Azure SQL credentials. The preview API allowlist rema
 - The first PUT requires a separate **Confirm merge and sync** action.
 - Study conflicts with no unambiguous timestamp are blocked. The client does not silently overwrite either copy.
 - The client includes local and cloud soft-deleted studies in the merge plan.
+- Permanent deletion is disabled for account-bound cloud workspaces in this release; soft-deleted rows remain recoverable. This avoids removing a local tombstone while leaving the matching Azure SQL row behind.
 - A successful initial connection enables debounced, owner-scoped automatic sync. If an ambiguous conflict or API failure occurs, automatic sync pauses; the local browser copy remains available.
 - API writes are sent in batches of no more than 200 records.
 

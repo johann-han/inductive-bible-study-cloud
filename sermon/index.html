@@ -10,7 +10,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/lucide.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/sermon/cloud-sync.js?v=kerygma-recovery-20261204"></script>
+    <script src="/sermon/cloud-sync.js?v=kerygma-recovery-20261204b"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
     <script>
         tailwind.config = {
@@ -342,9 +342,6 @@
                     </summary>
                     <div id="kerygma-header-actions" class="flex items-center space-x-2 flex-wrap justify-end">
 
-                    <button onclick="sermonApp.createNewSermon()" class="inline-flex items-center px-3 py-1.5 border border-transparent text-xs font-medium rounded-md shadow-sm text-brand-700 bg-amber-500 hover:bg-amber-400 focus:outline-none transition-colors">
-                        <i data-lucide="plus" class="w-4 h-4 mr-1"></i> New Sermon
-                    </button>
                     <button id="importInductiveStudyBtn" type="button" class="inline-flex items-center px-3 py-1.5 border border-amber-400 text-xs font-medium rounded-md text-amber-100 hover:bg-brand-600 focus:outline-none transition-colors" title="Import a versioned study packet from Inductive Bible Study">
                         <i data-lucide="file-down" class="w-4 h-4 mr-1"></i> Import Study
                     </button>
@@ -367,9 +364,16 @@
         <!-- Sidebar Navigation & Workspaces -->
         <aside class="w-72 bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
             <!-- Sermon Selection Header -->
-            <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div class="p-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50">
                 <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Sermon Vault</span>
-                <span id="sermon-count" class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">1</span>
+                <div class="flex items-center gap-2">
+                    <button id="sermon-new-button" type="button" onclick="sermonApp.createNewSermon()"
+                        class="inline-flex min-h-9 items-center justify-center gap-1 rounded-md bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-brand-700 shadow-sm hover:bg-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        aria-label="Create a new sermon" title="Create a new sermon">
+                        <i data-lucide="plus" class="h-4 w-4"></i><span>New Sermon</span>
+                    </button>
+                    <span id="sermon-count" class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">1</span>
+                </div>
             </div>
             
             <!-- Claim review queue: separate from the sermon list and manuscript fields -->
@@ -2988,11 +2992,9 @@ Answer the current question in light of the active stage and the available sourc
                             <h4 class="font-semibold text-xs truncate">${s.title || 'Untitled Sermon'}</h4>
                             <p class="text-[10px] text-slate-400 font-mono mt-0.5">${s.passage || 'No Ref'}</p>
                         </div>
-                        ${this.sermons.length > 1 ? `
-                            <button onclick="event.stopPropagation(); sermonApp.deleteSermon('${s.id}')" class="text-slate-300 hover:text-red-500 p-1">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            </button>
-                        ` : ''}
+                        <button type="button" onclick="event.stopPropagation(); sermonApp.deleteSermon('${s.id}')" aria-label="Move sermon to Recently Deleted" title="Move to Recently Deleted" class="inline-flex shrink-0 items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-300">
+                            <i data-lucide="trash-2" class="h-3 w-3" aria-hidden="true"></i><span>Delete</span>
+                        </button>
                     `;
                     listEl.appendChild(item);
                 });
@@ -3005,9 +3007,9 @@ Answer the current question in light of the active stage and the available sourc
                 this.loadCurrentSermon();
             }
 
-            createNewSermon() {
-                const newSermon = {
-                    id: 'sermon-' + Date.now(),
+            createBlankSermonRecord() {
+                return {
+                    id: window.KerygmaCloudSync.createUniqueSermonId(this.sermons),
                     title: 'New Expository Sermon',
                     passage: '',
                     text: '',
@@ -3024,22 +3026,36 @@ Answer the current question in light of the active stage and the available sourc
                     appSuffering: '',
                     manuscript: ''
                 };
+            }
+
+            createNewSermon() {
+                const newSermon = this.createBlankSermonRecord();
                 this.sermons.unshift(newSermon);
                 this.currentSermonId = newSermon.id;
                 this.saveToStorage();
                 this.renderSermonList();
                 this.loadCurrentSermon();
+                this.setCloudSyncStatus('New sermon created · syncing to cloud…', 'normal');
             }
 
             deleteSermon(id) {
-                if (this.sermons.length <= 1) return;
                 const deletedSermon = this.sermons.find(sermon => String(sermon.id) === String(id));
-                if (deletedSermon) this.queueCloudDeletion(deletedSermon);
-                this.sermons = this.sermons.filter(s => String(s.id) !== String(id));
+                if (!deletedSermon) return;
+
+                const title = String(deletedSermon.title || 'Untitled sermon');
+                if (!window.confirm('Move "' + title + '" to Recently Deleted? You can restore it later.')) return;
+
+                this.queueCloudDeletion(deletedSermon);
+                this.sermons = this.sermons.filter(sermon => String(sermon.id) !== String(id));
+                if (!this.sermons.length) {
+                    // Keep the editor usable while the deleted sermon remains recoverable in the cloud.
+                    this.sermons.push(this.createBlankSermonRecord());
+                }
                 this.currentSermonId = this.sermons[0].id;
                 this.saveToStorage();
                 this.renderSermonList();
                 this.loadCurrentSermon();
+                this.setCloudSyncStatus('Sermon moved to Recently Deleted · syncing…', 'normal');
             }
 
             loadCurrentSermon() {

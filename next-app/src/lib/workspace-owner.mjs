@@ -40,3 +40,9 @@ export function bindWorkspaceOwner(storage, userId) {
   }
   return saved;
 }
+
+/** True once this browser-local workspace has been associated with a preview account. */
+export function isWorkspaceOwnerBound(storage) {
+  assertStorage(storage);
+  return Boolean(String(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY) || '').trim());
+}

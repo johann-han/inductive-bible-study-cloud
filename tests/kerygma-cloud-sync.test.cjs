@@ -214,6 +214,8 @@ test('exposes cloud-backed Recently Deleted recovery in Kerygma', () => {
 test('Kerygma creates distinct sermons and permits moving the sole sermon to Recently Deleted', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'sermon', 'index.html'), 'utf8');
   assert.match(html, /createUniqueSermonId\(this\.sermons\)/);
+  assert.match(html, /id="sermon-new-button"/);
+  assert.match(html, /Create a new sermon/);
   assert.match(html, /createBlankSermonRecord\(\)/);
   assert.match(html, /if \(!this\.sermons\.length\)[\s\S]*?createBlankSermonRecord\(\)/);
   assert.match(html, /confirm\([\s\S]*?Recently Deleted/);

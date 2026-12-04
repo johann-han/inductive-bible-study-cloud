@@ -44,18 +44,21 @@ const STANDARD_CROSS_REFERENCE_MIN_CHARS = 1000000;
 let standardCrossReferenceCache = null;
 let standardCrossReferenceLoadPromise = null;
 
-async function authorizeAIMentor(req) {
+async function authorizeAIMentor(req, authConfig = {}) {
   // Local-only development remains usable without Supabase. Once cloud settings exist,
   // AI calls require a valid signed-in Supabase session to prevent an open public proxy.
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+  // PR previews pass their dedicated Auth credentials; they must never verify against production Auth.
+  const supabaseUrl = authConfig.supabaseUrl || process.env.SUPABASE_URL;
+  const supabaseAnonKey = authConfig.supabaseAnonKey || process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnonKey) {
     return { userId: `local:${req.socket.remoteAddress || 'unknown'}` };
   }
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   if (!match) return { error: 'Sign in to your Bible Study account before using the AI Mentor.', status: 401 };
   try {
-    const baseUrl = process.env.SUPABASE_URL.replace(/\/+$/, '');
+    const baseUrl = supabaseUrl.replace(/\/+$/, '');
     const verifyResponse = await fetch(`${baseUrl}/auth/v1/user`, {
-      headers: { 'apikey': process.env.SUPABASE_ANON_KEY, 'Authorization': `Bearer ${match[1]}` },
+      headers: { 'apikey': supabaseAnonKey, 'Authorization': `Bearer ${match[1]}` },
       signal: AbortSignal.timeout(10000)
     });
     if (!verifyResponse.ok) return { error: 'Your sign-in session has expired. Please sign in again.', status: 401 };
@@ -453,8 +456,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return send(res, 200, previewConfig.clientConfig);
     }
-    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons') {
+    if (url.pathname !== '/api/storage/studies' &&
+        url.pathname !== '/api/storage/sermons' &&
+        url.pathname !== '/api/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
+    }
+    if (url.pathname === '/api/sermon-ai' && req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST to submit a sermon AI request.' });
     }
   }
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
@@ -785,16 +794,23 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { status: 'ok' });
   }
   if (req.method === 'POST' && url.pathname === '/api/sermon-ai') {
-    const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+    // PR previews may call only their configured Cloudflare Workers AI provider.
+    // Do not allow inherited production Gemini or OpenRouter credentials to activate here.
+    const hasGemini = !IS_PULL_REQUEST_PREVIEW && Boolean(process.env.GEMINI_API_KEY);
     const hasCloudflare = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
-    const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY);
+    const hasOpenRouter = !IS_PULL_REQUEST_PREVIEW && Boolean(process.env.OPENROUTER_API_KEY);
     if (!hasGemini && !hasCloudflare && !hasOpenRouter) {
       return send(res, 503, { error: 'No sermon AI provider is configured. Set GEMINI_API_KEY, CLOUDFLARE_ACCOUNT_ID with CLOUDFLARE_API_TOKEN, or OPENROUTER_API_KEY in the server environment.' });
     }
-    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+    const aiAuthConfig = IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {};
+    if (!(aiAuthConfig.supabaseUrl || process.env.SUPABASE_URL) ||
+        !(aiAuthConfig.supabaseAnonKey || process.env.SUPABASE_ANON_KEY)) {
       return send(res, 503, { error: 'Secure sermon AI requires the Inductive Bible Study sign-in service to be configured.' });
     }
-    const identity = await authorizeAIMentor(req);
+    const identity = await authorizeAIMentor(req, aiAuthConfig);
     if (identity.error) return send(res, identity.status || 401, { error: identity.error });
     if (!consumeAIRateLimit('sermon:' + identity.userId)) return send(res, 429, { error: 'The sermon AI request limit has been reached. Please wait a few minutes and try again.' });
     try {

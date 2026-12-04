@@ -3,6 +3,7 @@ import type { PreviewDrafts } from './lib/bible.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { DELETED_STUDIES_STORAGE_KEY } from './lib/study-recovery.mjs';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
+import { assertWorkspaceOwner, bindWorkspaceOwner } from './lib/workspace-owner.mjs';
 import './cloud-sync.css';
 
 type PreviewConfig = {
@@ -94,6 +95,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply }: Prop
     if (result.error || !result.data.session?.access_token) {
       throw new Error(result.error?.message || 'Sign in to the isolated preview account before accessing study records.');
     }
+    assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
     setSession(result.data.session);
     return result.data.session;
   };
@@ -156,6 +158,9 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply }: Prop
         setStatus('Sync paused · resolve the listed study conflicts before writing');
         return;
       }
+      // The explicit confirmation also binds this browser-local workspace to this account.
+      // A different test user must use a separate browser profile.
+      bindWorkspaceOwner(window.localStorage, activeSession.user.id);
       const saved = await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
       try {
         window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
@@ -257,7 +262,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply }: Prop
         <button className="primary-button" type="button" onClick={signIn} disabled={!client || !email.trim() || !password || working}>{working ? 'Signing in…' : 'Sign in'}</button>
       </div> : <div className="cloud-sync-account">
         <p>Signed in as <strong>{session.user.email || 'preview user'}</strong></p>
-        <p className="cloud-sync-boundary">Only this preview account can access its Azure SQL study records. No production Supabase records are used.</p>
+        <p className="cloud-sync-boundary">Only this preview account can access its Azure SQL study records. After the first confirmed sync, this browser workspace is bound to this account. Use a separate browser profile for another test user.</p>
         <div className="cloud-sync-actions">
           <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Preview cloud studies'}</button>
           <button className="cloud-sync-text-button" type="button" onClick={signOut} disabled={working}>Sign out</button>

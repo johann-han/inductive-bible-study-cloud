@@ -138,7 +138,7 @@ export function buildStudySyncPlan(options = {}) {
   Object.entries(localDrafts).forEach(([rawKey, draft]) => {
     const identity = parseLocalKey(rawKey);
     if (!identity || !isObject(draft)) return;
-    const record = recordFromDraft(identity.book, identity.chapter, draft, null, now);
+    const record = recordFromDraft(identity.book, identity.chapter, draft, null, null);
     localByKey.set(identity.key, { kind: 'active', book: identity.book, chapter: identity.chapter, record, draft });
   });
 
@@ -148,7 +148,7 @@ export function buildStudySyncPlan(options = {}) {
     const chapter = Number(entry.chapter || entry.record.chapter);
     if (!book || !Number.isInteger(chapter) || chapter < 1 || !iso(entry.deletedAt)) return;
     const key = studyRecordKey(book, chapter);
-    const record = recordFromDraft(book, chapter, entry.record, entry.deletedAt, now);
+    const record = recordFromDraft(book, chapter, entry.record, entry.deletedAt, null);
     localByKey.set(key, {
       kind: 'deleted', book, chapter, record,
       deletedAt: iso(entry.deletedAt), id: String(entry.id || '')

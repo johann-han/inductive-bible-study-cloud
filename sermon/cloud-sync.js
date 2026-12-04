@@ -38,6 +38,30 @@
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
+  function createUniqueSermonId(existingSermons, options = {}) {
+    const used = new Set((Array.isArray(existingSermons) ? existingSermons : [])
+      .map(sermon => String(sermon && sermon.id || '').trim())
+      .filter(Boolean));
+    const cryptoApi = options.crypto || (root && root.crypto);
+    const randomUUID = options.randomUUID ||
+      (cryptoApi && typeof cryptoApi.randomUUID === 'function'
+        ? () => cryptoApi.randomUUID()
+        : null);
+    const now = typeof options.now === 'function' ? options.now : Date.now;
+    const random = typeof options.random === 'function' ? options.random : Math.random;
+    const generated = randomUUID
+      ? String(randomUUID())
+      : String(now()) + '-' + random().toString(36).slice(2, 10);
+    const baseId = 'sermon-' + (generated || String(now()));
+    let candidate = baseId;
+    let suffix = 1;
+    while (used.has(candidate)) {
+      candidate = baseId + '-' + suffix;
+      suffix += 1;
+    }
+    return candidate;
+  }
+
   function mergeSermons(localSermons, cloudRows) {
     const rows = Array.isArray(cloudRows) ? cloudRows : [];
     const tombstones = new Set(rows.filter(row => row && row.deleted_at).map(row => String(row.sermon_id || '')));
@@ -191,7 +215,7 @@
     };
   }
 
-  const api = { isDefaultSampleSermon, mergeSermons, buildUpsertRows, buildTombstoneRows, listDeletedSermons, buildRestoreRows, normalizeSourcePacketForDisplay };
+  const api = { isDefaultSampleSermon, createUniqueSermonId, mergeSermons, buildUpsertRows, buildTombstoneRows, listDeletedSermons, buildRestoreRows, normalizeSourcePacketForDisplay };
   if (root) root.KerygmaCloudSync = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

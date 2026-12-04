@@ -284,6 +284,10 @@ test('Text and Exegesis guide acts as a critical interpreter and builds on IBS w
   assert.ok(html.includes('When asked for an OBSERVATION question, ask only for something directly visible or verifiable in the supplied text'));
   assert.ok(html.includes('Do not turn that into an interpretation question about its significance, meaning, purpose, or theological implications.'));
   assert.ok(html.includes('Audit claims about repeated wording and narrative patterns against the supplied passage before stating them.'));
+  assert.ok(html.includes('PASSAGE-BOUNDARY AND REFERENCE ACCURACY (mandatory)'));
+  assert.ok(html.includes('Do not attribute an event, statement, or conclusion from the next or previous chapter to the selected chapter.'));
+  assert.ok(html.includes('when the selected passage is Genesis 1'));
+  assert.ok(html.includes('the seventh-day rest is in Genesis 2:1–3'));
   assert.ok(html.includes('Do not invent Greek/Hebrew meanings or historical facts.'));
   assert.ok(html.includes('ACTIVE STAGE GUIDANCE:'));
   assert.ok(html.includes('${stageGuidance}'));

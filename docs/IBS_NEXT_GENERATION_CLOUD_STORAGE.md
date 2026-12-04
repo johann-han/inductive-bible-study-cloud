@@ -18,6 +18,7 @@ The browser never receives Azure SQL credentials. The preview API allowlist rema
 
 - Sign-in is password-only. The preview application does not provide public registration.
 - Signing in does not read or change study records.
+- The first confirmed sync binds the browser-local workspace to that preview account. A different test user must use a separate browser profile; the app blocks another account before it reads any cloud records.
 - **Preview cloud studies** performs a read-only GET and builds a local/cloud merge plan.
 - The first PUT requires a separate **Confirm merge and sync** action.
 - Study conflicts with no unambiguous timestamp are blocked. The client does not silently overwrite either copy.

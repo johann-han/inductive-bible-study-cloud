@@ -184,10 +184,21 @@ test('filters malformed optional related-passage verse collections', () => {
 });
 
 
+test('exposes cloud-backed Recently Deleted recovery in Kerygma', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'sermon', 'index.html'), 'utf8');
+  assert.match(html, /id="kerygma-recently-deleted-btn"/);
+  assert.match(html, /id="kerygma-recently-deleted-modal"/);
+  assert.match(html, /listDeletedSermons\(cloudRows \|\| \[\]\)/);
+  assert.match(html, /buildRestoreRows\(\[deleted\], this\.cloudUserId/);
+  assert.match(html, /requestAzureSqlSermonStorage\(rows, session\.access_token\)/);
+  assert.match(html, /deletedSermons = this\.deletedSermons\.filter/);
+  assert.match(html, /Sermon restored successfully\./);
+});
+
 test('loads the Kerygma cloud helper with a versioned, non-cacheable URL', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'sermon', 'index.html'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 
-  assert.ok(html.includes('src="/sermon/cloud-sync.js?v=298b222"'));
+  assert.ok(html.includes('src="/sermon/cloud-sync.js?v=kerygma-recovery-20261204"'));
   assert.ok(server.includes("'manifest.webmanifest', 'cloud-sync.js'"));
 });

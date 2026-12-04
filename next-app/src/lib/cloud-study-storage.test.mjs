@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './cloud-study-storage.mjs';
+import { studyRecordToCloudRow } from './study-records.mjs';
+
+const owner = '9288ffb5-f08f-441f-92b4-2730e2d5d8f9';
+const notes = {
+  observe: 'Observe the passage.',
+  interpret: 'Interpret the passage.',
+  doctrine: 'Doctrine from the passage.',
+  apply: 'Respond faithfully.',
+  activeStage: 'doctrine'
+};
+function cloudRow(overrides = {}) {
+  return studyRecordToCloudRow({
+    book: 'Obadiah',
+    chapter: 1,
+    sections: {
+      observe: notes.observe,
+      interpret: notes.interpret,
+      doctrine: notes.doctrine,
+      apply: notes.apply
+    },
+    activeSection: 'doctrine',
+    updatedAt: '2026-12-04T10:00:00.000Z'
+  }, owner);
+}
+function localDraft(overrides = {}) {
+  return { ...notes, updatedAt: '2026-12-04T10:00:00.000Z', ...overrides };
+}
+
+test('plans a local-only study for upload with all four stages and Doctrine marker', () => {
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': localDraft({ updatedAt: null }) },
+    cloudRows: [],
+    now: '2026-12-04T12:00:00.000Z'
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows.length, 1);
+  assert.deepEqual(plan.rows[0].sections.observe, notes.observe);
+  assert.deepEqual(plan.rows[0].sections.interpret, notes.interpret);
+  assert.deepEqual(plan.rows[0].sections.doctrine, notes.doctrine);
+  assert.deepEqual(plan.rows[0].sections.apply, notes.apply);
+  assert.equal(plan.rows[0].active_section, 'interpret');
+  assert.equal(plan.rows[0].sections._activeStage, 'doctrine');
+  assert.equal(plan.rows[0].sections._activeStageUpdatedAt, plan.rows[0].updated_at);
+  assert.equal(plan.drafts['Obadiah|1'].updatedAt, '2026-12-04T12:00:00.000Z');
+});
+
+test('imports a cloud-only study and retains unrecognised cloud metadata', () => {
+  const row = cloudRow();
+  row.sections._futureResearchField = { retained: true };
+  const plan = buildStudySyncPlan({ userId: owner, localDrafts: {}, cloudRows: [row] });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.summary.mergedActive, 1);
+  assert.equal(plan.drafts['Obadiah|1'].observe, notes.observe);
+  assert.deepEqual(plan.drafts['Obadiah|1'].cloudMetadata.cloudSectionExtras._futureResearchField, { retained: true });
+  assert.deepEqual(plan.rows[0].sections._futureResearchField, { retained: true });
+});
+
+test('blocks different local and cloud content when local has no trustworthy timestamp', () => {
+  const local = localDraft({ observe: 'Local unsynchronised observation.', updatedAt: null });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [cloudRow()]
+  });
+  assert.equal(plan.conflicts.length, 1);
+  assert.match(plan.conflicts[0].reason, /No data was changed/);
+  assert.equal(plan.rows.length, 0);
+});
+
+test('selects the newer local revision when both copies have explicit timestamps', () => {
+  const local = localDraft({
+    observe: 'The latest local observation.',
+    updatedAt: '2026-12-04T12:00:00.000Z'
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [cloudRow()]
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows[0].sections.observe, 'The latest local observation.');
+  assert.equal(plan.rows[0].updated_at, '2026-12-04T12:00:00.000Z');
+});
+
+test('imports cloud soft deletions into the local Recently Deleted store without losing stage content', () => {
+  const row = cloudRow({ deleted_at: '2026-12-04T11:00:00.000Z' });
+  row.deleted_at = '2026-12-04T11:00:00.000Z';
+  const plan = buildStudySyncPlan({ userId: owner, localDrafts: {}, cloudRows: [row] });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.drafts['Obadiah|1'], undefined);
+  assert.equal(plan.deletedStudies.length, 1);
+  assert.equal(plan.deletedStudies[0].book, 'Obadiah');
+  assert.equal(plan.deletedStudies[0].record.observe, notes.observe);
+  assert.equal(plan.deletedStudies[0].record.interpret, notes.interpret);
+  assert.equal(plan.deletedStudies[0].record.doctrine, notes.doctrine);
+  assert.equal(plan.deletedStudies[0].record.apply, notes.apply);
+  assert.equal(plan.rows[0].deleted_at, '2026-12-04T11:00:00.000Z');
+});
+
+test('a newer local tombstone wins over an older active cloud row', () => {
+  const deleted = {
+    id: 'deleted-obadiah',
+    book: 'Obadiah',
+    chapter: 1,
+    deletedAt: '2026-12-04T12:00:00.000Z',
+    record: { ...notes, updatedAt: '2026-12-04T10:00:00.000Z' }
+  };
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: {},
+    localDeletedStudies: [deleted],
+    cloudRows: [cloudRow()]
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.drafts['Obadiah|1'], undefined);
+  assert.equal(plan.deletedStudies.length, 1);
+  assert.equal(plan.rows[0].deleted_at, deleted.deletedAt);
+  assert.equal(plan.rows[0].sections.observe, notes.observe);
+});
+
+test('requires an authenticated access token and sends it only as a bearer header', async () => {
+  await assert.rejects(() => requestStudyRows({}), /signed-in preview/);
+  let captured;
+  const result = await requestStudyRows({
+    accessToken: 'preview-access-token',
+    fetcher: async (url, options) => {
+      captured = { url, options };
+      return { ok: true, json: async () => ({ rows: [cloudRow()] }) };
+    }
+  });
+  assert.equal(captured.url, '/api/storage/studies');
+  assert.equal(captured.options.headers.Authorization, 'Bearer preview-access-token');
+  assert.equal(captured.options.method, 'GET');
+  assert.equal(result.rows.length, 1);
+});
+
+test('saves cloud rows in bounded batches', async () => {
+  const batches = [];
+  const rows = Array.from({ length: 405 }, (_, index) => ({ book: 'Test', chapter: index + 1 }));
+  const result = await saveStudyRowsInBatches({
+    accessToken: 'preview-access-token',
+    rows,
+    fetcher: async (_url, options) => {
+      const count = JSON.parse(options.body).rows.length;
+      batches.push(count);
+      return { ok: true, json: async () => ({ ok: true, saved: count }) };
+    }
+  });
+  assert.deepEqual(batches, [200, 200, 5]);
+  assert.equal(result.saved, 405);
+});

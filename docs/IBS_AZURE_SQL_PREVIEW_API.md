@@ -1,4 +1,4 @@
-# IBS and Kerygma — isolated Render preview API
+# New IBS — isolated Render preview API
 
 ## Purpose
 
@@ -64,16 +64,17 @@ Do not set IBS_AZURE_SQL_ENABLED or IBS_STORAGE_PROVIDER for this preview policy
 - The preview API provides storage only; AI and administrator endpoints remain disabled.
 - The standard cross-reference API remains disabled in the preview. This is outside the storage validation scope.
 - No production records are migrated or changed by this preview policy.
-- A successful CI run is not a live Azure SQL connection test. Live preview validation must still verify sign-in, create/read/update/soft-delete/restore and Kerygma nested source packet round trips.
+- A successful CI run is not a live Azure SQL connection test. Live validation for this release must verify the new IBS sign-in, study create/read/update, four-stage persistence, soft-delete/restore and second-user isolation. The Kerygma sermon storage route remains available at the server boundary but no Kerygma client is connected or included in this release.
 
 ## Manual preview test checklist
 
 1. Sign into the PR preview using the temporary preview Auth user.
 2. Create a synthetic IBS study and save content in Observe, Interpret, Doctrine and Apply.
 3. Refresh the preview and confirm all four stages and the Doctrine active-stage marker are retained.
-4. Create a synthetic Kerygma sermon linked to the IBS study; save and reopen it.
-5. Confirm its nested inductiveStudySource packet, outline, evidence and manuscript fields survive.
-6. Test delete and restore using only synthetic records.
-7. Confirm the same preview account sees only its own records and a second test account cannot see them.
-8. Confirm /api/admin/status, /api/mentor and /api/sermon-ai remain unavailable in the preview.
-9. Confirm the live IBS and Kerygma services continue to use Supabase and remain unchanged.
+4. Refresh the new IBS preview and confirm all four note stages, the active-stage marker and note history are retained.
+5. Test soft-delete, Recently Deleted and restore using only the synthetic study; verify Azure SQL retains the stage payload while `deleted_at` changes.
+6. Confirm the same preview account sees only its own records and a second test account in a separate browser profile cannot see them.
+7. Confirm `/api/admin/status`, `/api/mentor` and AI routes remain unavailable in this preview.
+8. Confirm the live IBS and Kerygma production services and their production Supabase records remain unchanged.
+
+Kerygma client acceptance is not part of this PR. Do not open or test the legacy Kerygma interface as part of this release path.

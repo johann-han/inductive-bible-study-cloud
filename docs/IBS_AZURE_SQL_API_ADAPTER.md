@@ -4,7 +4,7 @@
 
 The initial Azure SQL schema has been applied to the isolated ibs_sql_evaluation database and its application-table permissions have been verified.
 
-This branch adds the server-side SQL Server driver, storage adapter and authenticated storage API. It does **not** switch either browser client to Azure SQL yet. Until a separate client-integration change is reviewed and deployed with the required feature flags, existing IBS and Kerygma cloud sync continues to use Supabase.
+This release branch adds the server-side SQL Server driver, storage adapter and authenticated storage API, and connects the **new React IBS preview** through the dedicated `CloudSyncPanel` and `cloud-study-storage` adapter. The legacy IBS page and the legacy Kerygma studio are intentionally not modified or switched to Azure SQL. Kerygma client integration is outside this branch.
 
 No production data is copied, deleted or modified by this adapter.
 
@@ -35,7 +35,7 @@ The row payloads retain the current study_records and kerygma_sermons field cont
 
 ## Render environment variables
 
-Do not add or enable these in the live Render service until the separate browser-client integration has been reviewed and is ready for a controlled preview.
+Configure these values only on the dedicated Render pull-request preview service. Do not add or enable them on the live production Render service.
 
 Required server-only variables:
 
@@ -56,7 +56,7 @@ IBS_STORAGE_PROVIDER=azure_sql is a separate client-selection flag reserved for 
 
 - The existing pull-request-preview guard continues to disable /api/* routes. This branch therefore cannot accidentally use production Auth, SQL, admin or AI APIs in the PR preview.
 - The API is feature-flagged off by default.
-- The browser clients are not changed in this branch.
+- The new React IBS preview is the only browser client connected to this isolated storage route. The legacy IBS page and legacy Kerygma studio are not changed.
 - Supabase stays the current source of truth.
 - The schema migration and API adapter do not export or copy existing Supabase records.
 - Real data migration, production provider switching and cutover require a separate implementation, a fresh record manifest, explicit approval and rollback plan.

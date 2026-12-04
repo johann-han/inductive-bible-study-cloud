@@ -9253,22 +9253,38 @@ function renderStandardCrossReferenceList() {
           let book, chapter, sections, activeSection, updatedAt, scriptureMarkups, crossReferences, relatedPassages, verseMaps, passageOutline, versionHistory, evidenceLinks, studyClaims, stageReviews, cloudSectionExtras;
           if (winner.kind === 'deleted') {
             const split = key.lastIndexOf('::');
-            book = winner.record?.book || remote?.book || key.slice(0, split);
-            chapter = Number(winner.record?.chapter || remote?.chapter || key.slice(split + 2));
-            updatedAt = winner.time || new Date().toISOString();
-            mergedTombstones[key] = updatedAt;
-            sections = { observe: '', interpret: '', doctrine: '', apply: '' };
-            cloudSectionExtras = {};
-            activeSection = 'observe';
-            scriptureMarkups = [];
-            crossReferences = [];
-            relatedPassages = [];
-            verseMaps = {};
-            passageOutline = null;
-            versionHistory = [];
-            evidenceLinks = [];
-            studyClaims = [];
-            stageReviews = {};
+            // A tombstone must hide a study without destroying its last saved content.
+            // The remote row is the authoritative retained payload when a local delete
+            // marker wins; this also works on later syncs of an existing tombstone.
+            const retained = remote && remote.sections && typeof remote.sections === 'object' && !Array.isArray(remote.sections)
+              ? cloudRowToRecord(remote)
+              : (winner.record && winner.record.book
+                ? (winner.source === 'remote' ? cloudRowToRecord(winner.record) : winner.record)
+                : null);
+            book = retained?.book || winner.record?.book || remote?.book || key.slice(0, split);
+            chapter = Number(retained?.chapter || winner.record?.chapter || remote?.chapter || key.slice(split + 2));
+            // Keep the content's last-updated timestamp. deleted_at carries the
+            // separate deletion time used for conflict resolution.
+            updatedAt = retained?.updatedAt || remote?.updated_at || winner.time || new Date().toISOString();
+            mergedTombstones[key] = winner.time || new Date().toISOString();
+            sections = {
+              observe: String(retained?.sections?.observe || ''),
+              interpret: String(retained?.sections?.interpret || ''),
+              doctrine: String(retained?.sections?.doctrine || ''),
+              apply: String(retained?.sections?.apply || '')
+            };
+            cloudSectionExtras = retained?.cloudSectionExtras && typeof retained.cloudSectionExtras === 'object' && !Array.isArray(retained.cloudSectionExtras)
+              ? retained.cloudSectionExtras : {};
+            activeSection = NOTE_SECTION_LABELS[retained?.activeSection] ? retained.activeSection : 'observe';
+            scriptureMarkups = Array.isArray(retained?.scriptureMarkups) ? retained.scriptureMarkups : [];
+            crossReferences = Array.isArray(retained?.crossReferences) ? retained.crossReferences : [];
+            relatedPassages = normalizeStudyRelatedPassages(retained?.relatedPassages);
+            verseMaps = normalizeVerseMaps(retained?.verseMaps);
+            passageOutline = normalizePassageOutline(retained?.passageOutline);
+            versionHistory = normalizeStudyNoteVersionHistory(retained?.versionHistory);
+            evidenceLinks = normalizeStudyEvidenceLinks(retained?.evidenceLinks);
+            studyClaims = normalizeStudyClaims(retained?.studyClaims);
+            stageReviews = normalizeStudyStageReviews(retained?.stageReviews);
           } else if (winner.record && winner.record.book) {
             const rec = winner.source === 'remote' ? cloudRowToRecord(winner.record) : winner.record;
             book = rec.book;
@@ -9316,7 +9332,7 @@ function renderStandardCrossReferenceList() {
             _studyClaims: studyClaims,
             _stageReviews: stageReviews
           };
-          if (activeSection === 'doctrine' && winner.kind !== 'deleted') {
+          if (activeSection === 'doctrine') {
             nextCloudSections._activeStage = 'doctrine';
             nextCloudSections._activeStageUpdatedAt = updatedAt;
           } else {
@@ -9330,7 +9346,7 @@ function renderStandardCrossReferenceList() {
             sections: nextCloudSections,
             active_section: activeSection === 'doctrine' ? 'interpret' : activeSection,
             updated_at: updatedAt,
-            deleted_at: winner.kind === 'deleted' ? updatedAt : null
+            deleted_at: winner.kind === 'deleted' ? (winner.time || updatedAt) : null
           };
           // Compare the complete JSON object so future metadata is neither lost nor
           // needlessly rewritten during routine background refreshes.

@@ -34,6 +34,7 @@ test('Kerygma selects Azure SQL from server config and retains Supabase fallback
   assert.match(kerygma, /this\.storageProvider = 'supabase'/);
   assert.match(kerygma, /this\.storageProvider = config\.storageProvider === 'azure_sql' \? 'azure_sql' : 'supabase'/);
   assert.match(kerygma, /fetch\('\/api\/storage\/sermons'/);
+  assert.match(kerygma, /withCloudTimeout\(request, 'Azure SQL Kerygma storage request', 55000\)/);
   assert.match(kerygma, /if \(this\.storageProvider === 'azure_sql'\)[\s\S]*?requestAzureSqlSermonStorage\(null, session\.access_token\)[\s\S]*?else[\s\S]*?\.from\('kerygma_sermons'\)/);
   assert.match(kerygma, /if \(this\.storageProvider === 'azure_sql'\)[\s\S]*?requestAzureSqlSermonStorage\(pendingRows, session\.access_token\)/);
   assert.match(kerygma, /if \(this\.storageProvider === 'azure_sql'\)[\s\S]*?requestAzureSqlSermonStorage\(upsertRows, session\.access_token\)[\s\S]*?else[\s\S]*?\.from\('kerygma_sermons'\)/);

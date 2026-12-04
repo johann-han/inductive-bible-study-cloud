@@ -43,6 +43,12 @@ Kerygma retains its current local sermon merge, account-owner protection, built-
 
 The Kerygma storage path does not depend on an AI provider being configured. AI requests continue to use their existing independent server routes.
 
+## Kerygma soft-delete recovery
+
+Kerygma deletion tombstones retain the complete `sermon_data` object. The Kerygma Sermon Vault now reads authenticated cloud tombstones into a separate Recently Deleted view rather than dropping them from the user's visible recovery options. Restoring a sermon upserts the original `sermon_id` with its complete data and a new `updated_at`, while setting `deleted_at` to null. This is supported for both the Azure SQL API and the existing Supabase fallback.
+
+The recovery list is scoped to the currently authenticated user and is populated from the server's owner-scoped GET response. It does not restore records belonging to another account.
+
 ## Preview boundary
 
 The existing server deliberately returns 503 for all /api/* routes in Render pull-request previews. This branch does not relax that protection. Therefore the client can be statically tested and built in CI, but the Render PR preview will not authenticate or synchronise cloud data until a separately reviewed staging-preview policy is introduced.

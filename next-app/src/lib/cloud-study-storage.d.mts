@@ -1,0 +1,46 @@
+import type { PreviewDrafts } from './bible.mjs';
+import type { CloudStudyRow, StudyRecord } from './study-records.mjs';
+import type { DeletedStudyEntry } from './study-recovery.mjs';
+
+export interface StudySyncConflict {
+  passage: string;
+  reason: string;
+}
+export interface StudySyncSummary {
+  localActive: number;
+  localDeleted: number;
+  cloudActive: number;
+  cloudDeleted: number;
+  mergedActive: number;
+  mergedDeleted: number;
+  rowsToSave: number;
+}
+export interface StudySyncPlan {
+  drafts: PreviewDrafts;
+  deletedStudies: DeletedStudyEntry[];
+  rows: CloudStudyRow[];
+  conflicts: StudySyncConflict[];
+  summary: StudySyncSummary;
+}
+export interface StudySyncPlanOptions {
+  userId: string;
+  localDrafts?: PreviewDrafts;
+  localDeletedStudies?: DeletedStudyEntry[];
+  cloudRows?: CloudStudyRow[];
+  now?: string;
+}
+export declare function buildStudySyncPlan(options: StudySyncPlanOptions): StudySyncPlan;
+export declare function draftFromCloudStudyRow(row: CloudStudyRow): {
+  book: string;
+  chapter: number;
+  draft: PreviewDrafts[string];
+  deletedAt: string | null;
+};
+export declare function requestStudyRows(options: { accessToken: string; fetcher?: typeof fetch }): Promise<{ rows: CloudStudyRow[] }>;
+export declare function requestStudyRows(options: { accessToken: string; rows: CloudStudyRow[]; fetcher?: typeof fetch }): Promise<{ saved: number }>;
+export declare function saveStudyRowsInBatches(options: {
+  accessToken: string;
+  rows: CloudStudyRow[];
+  batchSize?: number;
+  fetcher?: typeof fetch;
+}): Promise<{ saved: number }>;

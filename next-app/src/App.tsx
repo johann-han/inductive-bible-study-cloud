@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
 import './evidence-manager.css';
+import CloudSyncPanel from './CloudSyncPanel';
 import {
   BIBLE_BOOKS,
   BIBLE_TRANSLATIONS,
@@ -36,6 +37,7 @@ import type { WordStudyRecord } from './lib/word-studies.mjs';
 import { buildWordStudyEvidenceDraft } from './lib/word-study-evidence.mjs';
 import { appendStudyNoteVersionSnapshot, countStudyNoteVersionWords, normalizeStudyNoteVersionHistory, restoreStudyNoteVersion } from './lib/study-note-history.mjs';
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
+import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { listPassageObservations } from './lib/study-observations.mjs';
 import type { IndexedTheologicalTension, TensionHistoryEventType, TheologicalTensionHistoryEntry, TheologicalDossierVersion } from './lib/theological-tensions.mjs';
 
@@ -255,8 +257,21 @@ const initialPassage = readSavedPassage() || { book: 'Genesis', chapter: 1, tran
 
 export default function App() {
   const [stage, setStage] = useState<Stage>('observe');
-  const [draftsByPassage, setDraftsByPassage] = useState<PreviewDrafts>(() => readPreviewDrafts());
-  const [deletedStudies, setDeletedStudies] = useState(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(window.localStorage); } catch { return []; } });
+  const [draftsByPassage, setDraftsByPassageState] = useState<PreviewDrafts>(() => readPreviewDrafts());
+  const setDraftsByPassage = (update: PreviewDrafts | ((previous: PreviewDrafts) => PreviewDrafts)) => {
+    setDraftsByPassageState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      if (next === previous) return previous;
+      const stamped: PreviewDrafts = { ...next };
+      Object.entries(next).forEach(([key, draft]) => {
+        if (JSON.stringify(previous[key] ?? null) !== JSON.stringify(draft ?? null)) {
+          stamped[key] = { ...draft, updatedAt: new Date().toISOString() };
+        }
+      });
+      return stamped;
+    });
+  };
+  const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(window.localStorage); } catch { return []; } });
   const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(window.localStorage); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
   const [librarySection, setLibrarySection] = useState<'active' | 'deleted'>('active');
   const [libraryAudit, setLibraryAudit] = useState<ReturnType<typeof auditStudyRecoveryState> | null>(null);
@@ -1313,7 +1328,7 @@ export default function App() {
       <header className="topbar">
         {view !== 'overview' && <button className="back-home-button" type="button" onClick={() => setView('overview')} aria-label="Back to start screen" title="Back to start screen"><Icon name="back"/><span>Home</span></button>}
         <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
-        <div className="top-actions"><span className="sync-status"><i/> Preview · local drafts only</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" disabled title="AI guidance is not connected in this phase"><Icon name="spark"/> AI Guide</button><button className="profile" type="button" disabled>J</button></div>
+        <div className="top-actions"><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onApply={(nextDrafts, nextDeletedStudies) => { setDraftsByPassageState(nextDrafts); setDeletedStudies(nextDeletedStudies); setLibraryAudit(null); setLibraryNotice('Cloud study records were merged successfully.'); }}/>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" disabled title="AI guidance is not connected in this phase"><Icon name="spark"/> AI Guide</button><button className="profile" type="button" disabled>J</button></div>
       </header>
       {view === 'archive' ? <section className="archive-workspace">
         <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export this preview workspace or inspect a saved archive. No data changes until you explicitly restore.</p></div>
@@ -2353,8 +2368,8 @@ export default function App() {
               <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
             </section>}
             <div className="editor-heading"><label htmlFor="study-notes">STUDY NOTES</label><div className="editor-tools"><button className="tool-button" type="button" onClick={()=>setNotesFontSize(v=>Math.max(15,v-1))} aria-label="Decrease notes text size">A−</button><button className="tool-button" type="button" onClick={()=>setNotesFontSize(v=>Math.min(24,v+1))} aria-label="Increase notes text size">A+</button><button className="tool-button" type="button" onClick={()=>{setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button><button className="tool-button notes-expand-button" type="button" onClick={()=>setNotesExpanded(value=>!value)} aria-expanded={notesExpanded}>{notesExpanded?'Collapse editor':'Expand editor'}</button><span>{wordCount} words</span></div></div>
-            <textarea id="study-notes" className={notesExpanded?'notes-textarea-expanded':''} style={{fontSize: notesFontSize}} value={note} onChange={e=>updateStudyNote(e.target.value)} placeholder={'Begin your '+current.label.toLowerCase()+' notes here…\n\nStudy-note cloud storage will be connected in a later, separately verified phase.'}/>
-            <div className="editor-footer"><span>{draftSaveStatus === 'saving' ? 'Saving preview draft…' : draftSaveStatus === 'saved' ? 'Auto-saved in this preview only' : 'Browser storage unavailable · draft not saved'}</span><span>Text size {notesFontSize}px</span></div>
+            <textarea id="study-notes" className={notesExpanded?'notes-textarea-expanded':''} style={{fontSize: notesFontSize}} value={note} onChange={e=>updateStudyNote(e.target.value)} placeholder={'Begin your '+current.label.toLowerCase()+' notes here…\n\nUse Cloud sync to connect this preview to the isolated Azure SQL study store.'}/>
+            <div className="editor-footer"><span>{draftSaveStatus === 'saving' ? 'Saving preview draft…' : draftSaveStatus === 'saved' ? 'Auto-saved in this browser · cloud status shown above' : 'Browser storage unavailable · draft not saved'}</span><span>Text size {notesFontSize}px</span></div>
             <div className="stage-footer"><button className="outline-button" type="button" onClick={()=>move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={()=>move(1)} disabled={stage==='apply'}>Continue to next stage <Icon name="chevron"/></button></div>
           </section>
         </div>

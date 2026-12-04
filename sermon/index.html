@@ -2992,8 +2992,8 @@ Answer the current question in light of the active stage and the available sourc
                             <h4 class="font-semibold text-xs truncate">${s.title || 'Untitled Sermon'}</h4>
                             <p class="text-[10px] text-slate-400 font-mono mt-0.5">${s.passage || 'No Ref'}</p>
                         </div>
-                        <button type="button" onclick="event.stopPropagation(); sermonApp.deleteSermon('${s.id}')" aria-label="Move sermon to Recently Deleted" title="Move to Recently Deleted" class="text-slate-300 hover:text-red-500 p-1">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <button type="button" onclick="event.stopPropagation(); sermonApp.deleteSermon('${s.id}')" aria-label="Move sermon to Recently Deleted" title="Move to Recently Deleted" class="inline-flex shrink-0 items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-300">
+                            <i data-lucide="trash-2" class="h-3 w-3" aria-hidden="true"></i><span>Delete</span>
                         </button>
                     `;
                     listEl.appendChild(item);

@@ -9,6 +9,8 @@ const {
   mergeSermons,
   buildUpsertRows,
   buildTombstoneRows,
+  listDeletedSermons,
+  buildRestoreRows,
   normalizeSourcePacketForDisplay
 } = require('../sermon/cloud-sync');
 
@@ -86,6 +88,65 @@ test('builds per-user upsert and deletion rows', () => {
   assert.equal(tombstones[0].user_id, 'user-1');
   assert.equal(tombstones[0].sermon_id, 's1');
   assert.equal(tombstones[0].deleted_at, '2026-10-30T13:00:00.000Z');
+});
+
+test('lists deleted sermons with their complete retained cloud payload', () => {
+  const rows = [
+    {
+      sermon_id: 'old',
+      sermon_data: { id: 'old', title: 'Older deleted sermon', manuscript: 'Older content' },
+      updated_at: '2026-10-30T10:00:00.000Z',
+      deleted_at: '2026-10-30T11:00:00.000Z'
+    },
+    {
+      sermon_id: 'live',
+      sermon_data: { id: 'live', title: 'Active sermon' },
+      updated_at: '2026-10-30T12:00:00.000Z',
+      deleted_at: null
+    },
+    {
+      sermon_id: 'new',
+      sermon_data: { id: 'new', title: 'Newer deleted sermon', manuscript: 'Full saved manuscript' },
+      updated_at: '2026-10-30T13:00:00.000Z',
+      deleted_at: '2026-10-30T14:00:00.000Z'
+    }
+  ];
+
+  const deleted = listDeletedSermons(rows);
+  assert.deepEqual(deleted.map(item => item.id), ['new', 'old']);
+  assert.equal(deleted[0].manuscript, 'Full saved manuscript');
+  assert.equal(deleted[0].deleted_at, '2026-10-30T14:00:00.000Z');
+});
+
+test('restores a deleted sermon with the same id and complete content', () => {
+  const deleted = listDeletedSermons([{
+    sermon_id: 's1',
+    sermon_data: {
+      id: 's1',
+      title: 'Restorable sermon',
+      passage: 'Genesis 1:1–5',
+      bigIdea: 'God creates by His word.',
+      manuscript: 'Full manuscript content',
+      inductiveStudySource: { sections: { observe: 'Observation', doctrine: 'Doctrine' } }
+    },
+    updated_at: '2026-10-30T10:00:00.000Z',
+    deleted_at: '2026-10-30T11:00:00.000Z'
+  }]);
+  const rows = buildRestoreRows(deleted, 'user-1', '2026-10-30T12:00:00.000Z');
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].user_id, 'user-1');
+  assert.equal(rows[0].sermon_id, 's1');
+  assert.equal(rows[0].updated_at, '2026-10-30T12:00:00.000Z');
+  assert.equal(rows[0].deleted_at, null);
+  assert.equal(rows[0].sermon_data.id, 's1');
+  assert.equal(rows[0].sermon_data.manuscript, 'Full manuscript content');
+  assert.deepEqual(rows[0].sermon_data.inductiveStudySource.sections, {
+    observe: 'Observation',
+    doctrine: 'Doctrine'
+  });
+  assert.equal(Object.hasOwn(rows[0].sermon_data, 'deleted_at'), false);
+  assert.equal(mergeSermons([], rows)[0].id, 's1');
 });
 
 test('renders legacy IBS source packets with missing optional collections safely', () => {

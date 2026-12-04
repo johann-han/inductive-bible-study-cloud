@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   isDefaultSampleSermon,
+  createUniqueSermonId,
   mergeSermons,
   buildUpsertRows,
   buildTombstoneRows,
@@ -43,6 +44,20 @@ test('recognises only the unchanged built-in sample', () => {
   assert.equal(isDefaultSampleSermon(sample), true);
   assert.equal(isDefaultSampleSermon({ ...sample, bigIdea: 'A revised big idea' }), false);
   assert.equal(isDefaultSampleSermon({ ...sample, inductiveStudySource: { format: 'ibs' } }), false);
+});
+
+
+test('generates a distinct sermon id when creating a new record', () => {
+  const existing = [{ id: 'sermon-fixed-id', title: 'Existing sermon' }];
+  const id = createUniqueSermonId(existing, { randomUUID: () => 'fixed-id' });
+  assert.equal(id, 'sermon-fixed-id-1');
+
+  const rows = buildUpsertRows([
+    existing[0],
+    { id, title: 'New sermon' }
+  ], 'user-1');
+  assert.deepEqual(rows.map(row => row.sermon_id), ['sermon-fixed-id', 'sermon-fixed-id-1']);
+  assert.equal(rows[1].sermon_data.title, 'New sermon');
 });
 
 test('imports local sermons when the cloud vault is empty', () => {
@@ -195,10 +210,21 @@ test('exposes cloud-backed Recently Deleted recovery in Kerygma', () => {
   assert.match(html, /Sermon restored successfully\./);
 });
 
+
+test('Kerygma creates distinct sermons and permits moving the sole sermon to Recently Deleted', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'sermon', 'index.html'), 'utf8');
+  assert.match(html, /createUniqueSermonId\(this\.sermons\)/);
+  assert.match(html, /createBlankSermonRecord\(\)/);
+  assert.match(html, /if \(!this\.sermons\.length\)[\s\S]*?createBlankSermonRecord\(\)/);
+  assert.match(html, /confirm\([\s\S]*?Recently Deleted/);
+  assert.doesNotMatch(html, /this\.sermons\.length <= 1\) return/);
+  assert.doesNotMatch(html, /this\.sermons\.length > 1 \?/);
+});
+
 test('loads the Kerygma cloud helper with a versioned, non-cacheable URL', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'sermon', 'index.html'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 
-  assert.ok(html.includes('src="/sermon/cloud-sync.js?v=kerygma-recovery-20261204"'));
+  assert.ok(html.includes('src="/sermon/cloud-sync.js?v=kerygma-recovery-20261204b"'));
   assert.ok(server.includes("'manifest.webmanifest', 'cloud-sync.js'"));
 });

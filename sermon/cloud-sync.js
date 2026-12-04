@@ -105,6 +105,37 @@
       });
   }
 
+  function listDeletedSermons(cloudRows) {
+    return (Array.isArray(cloudRows) ? cloudRows : [])
+      .filter(row => row && row.deleted_at && String(row.sermon_id || '').trim() &&
+        row.sermon_data && typeof row.sermon_data === 'object' && !Array.isArray(row.sermon_data))
+      .map(row => ({
+        ...row.sermon_data,
+        id: String(row.sermon_id),
+        updated_at: row.updated_at || row.sermon_data.updated_at || null,
+        deleted_at: row.deleted_at
+      }))
+      .sort((a, b) => timestamp(b.deleted_at) - timestamp(a.deleted_at));
+  }
+
+  function buildRestoreRows(deletedSermons, userId, restoredAt) {
+    const timestampValue = restoredAt || new Date().toISOString();
+    return (Array.isArray(deletedSermons) ? deletedSermons : [])
+      .filter(sermon => sermon && typeof sermon === 'object' && String(sermon.id || '').trim())
+      .map(sermon => {
+        const id = String(sermon.id);
+        const data = { ...sermon };
+        delete data.deleted_at;
+        return {
+          user_id: userId,
+          sermon_id: id,
+          sermon_data: { ...data, id },
+          updated_at: timestampValue,
+          deleted_at: null
+        };
+      });
+  }
+
   // Older IBS source packets predate optional collections such as relatedPassages.
   // Return a display-only safe view so opening an existing sermon never mutates its saved data.
   function normalizeSourcePacketForDisplay(packet) {
@@ -160,7 +191,7 @@
     };
   }
 
-  const api = { isDefaultSampleSermon, mergeSermons, buildUpsertRows, buildTombstoneRows, normalizeSourcePacketForDisplay };
+  const api = { isDefaultSampleSermon, mergeSermons, buildUpsertRows, buildTombstoneRows, listDeletedSermons, buildRestoreRows, normalizeSourcePacketForDisplay };
   if (root) root.KerygmaCloudSync = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

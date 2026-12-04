@@ -115,23 +115,34 @@ test('browser-side Gemini key handling has not returned', () => {
   assert.ok(!html.includes('generativelanguage.googleapis.com'));
   assert.ok(!html.includes('kerygma_gemini_api_key'));
   assert.ok(html.includes("fetch('/api/sermon-ai'"));
+  assert.ok(html.includes('cloudflareConfigured'));
+  assert.ok(!html.includes('CLOUDFLARE_API_TOKEN='));
 });
 
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const serverSource = fs.readFileSync(serverPath, 'utf8');
 
-test('Kerygma server supports Gemini or OpenRouter without exposing provider secrets', () => {
+test('Kerygma server supports Gemini, Cloudflare Workers AI, or OpenRouter without exposing provider secrets', () => {
   assert.ok(serverSource.includes("openrouterConfigured: !!process.env.OPENROUTER_API_KEY"));
+  assert.ok(serverSource.includes("cloudflareConfigured: hasCloudflare"));
+  assert.ok(serverSource.includes("CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN"));
+  assert.ok(serverSource.includes("CLOUDFLARE_AI_MODEL"));
   assert.ok(serverSource.includes("aiConfigured: Boolean(aiProvider)"));
   assert.ok(serverSource.includes("if (hasGemini)"));
-  assert.ok(serverSource.includes("if (!hasGemini && !hasOpenRouter)"));
+  assert.ok(serverSource.includes("if (hasCloudflare)"));
+  assert.ok(serverSource.includes("if (!hasGemini && !hasCloudflare && !hasOpenRouter)"));
+  assert.ok(serverSource.includes("https://api.cloudflare.com/client/v4/accounts/"));
+  assert.ok(serverSource.includes("/ai/v1/chat/completions"));
+  assert.ok(serverSource.includes("provider: 'cloudflare'"));
   assert.ok(serverSource.includes("fetch('https://openrouter.ai/api/v1/chat/completions'"));
   assert.ok(serverSource.includes("fetch(apiUrl"));
   assert.ok(serverSource.includes("authorizeAIMentor(req)"));
   assert.ok(serverSource.includes("consumeAIRateLimit('sermon:' + identity.userId)"));
   assert.ok(!serverSource.includes("OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY"));
+  assert.ok(!serverSource.includes("CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN"));
   assert.ok(!html.includes("OPENROUTER_API_KEY="));
+  assert.ok(!html.includes("CLOUDFLARE_API_TOKEN="));
 });
 
 test('OpenRouter schema converter maps Gemini-style uppercase types to strict JSON Schema', () => {

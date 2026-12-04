@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './cloud-study-storage.mjs';
 import { studyRecordToCloudRow } from './study-records.mjs';
+import { PREVIEW_DRAFTS_STORAGE_KEY, readPreviewDrafts, writePreviewDrafts } from './bible.mjs';
 
 const owner = '9288ffb5-f08f-441f-92b4-2730e2d5d8f9';
 const notes = {
@@ -152,4 +153,25 @@ test('saves cloud rows in bounded batches', async () => {
   });
   assert.deepEqual(batches, [200, 200, 5]);
   assert.equal(result.saved, 405);
+});
+
+
+test('browser draft storage retains cloud timestamps and extension metadata across reloads', () => {
+  const values = new Map();
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, String(value)); }
+  };
+  const draft = localDraft({
+    updatedAt: '2026-12-04T13:00:00.000Z',
+    cloudMetadata: {
+      cloudSectionExtras: { futureField: { preserve: 'yes' } },
+      scriptureMarkups: [{ id: 'markup-1', verse: 2 }]
+    }
+  });
+  assert.equal(writePreviewDrafts({ 'Obadiah|1': draft }, storage), true);
+  assert.ok(values.has(PREVIEW_DRAFTS_STORAGE_KEY));
+  const restored = readPreviewDrafts(storage)['Obadiah|1'];
+  assert.equal(restored.updatedAt, draft.updatedAt);
+  assert.deepEqual(restored.cloudMetadata, draft.cloudMetadata);
 });

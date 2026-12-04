@@ -32,6 +32,7 @@ const IS_PULL_REQUEST_PREVIEW = process.env.IS_PULL_REQUEST === 'true';
 const PORT = Number(process.env.PORT || 8787);
 const MODEL = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
+const CLOUDFLARE_AI_MODEL = process.env.CLOUDFLARE_AI_MODEL || '@cf/google/gemma-4-26b-a4b-it';
 const MAX_BODY = 64 * 1024;
 const AI_RATE_WINDOW_MS = 10 * 60 * 1000;
 const AI_RATE_LIMIT = 30;
@@ -43,18 +44,21 @@ const STANDARD_CROSS_REFERENCE_MIN_CHARS = 1000000;
 let standardCrossReferenceCache = null;
 let standardCrossReferenceLoadPromise = null;
 
-async function authorizeAIMentor(req) {
+async function authorizeAIMentor(req, authConfig = {}) {
   // Local-only development remains usable without Supabase. Once cloud settings exist,
   // AI calls require a valid signed-in Supabase session to prevent an open public proxy.
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+  // PR previews pass their dedicated Auth credentials; they must never verify against production Auth.
+  const supabaseUrl = authConfig.supabaseUrl || process.env.SUPABASE_URL;
+  const supabaseAnonKey = authConfig.supabaseAnonKey || process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnonKey) {
     return { userId: `local:${req.socket.remoteAddress || 'unknown'}` };
   }
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   if (!match) return { error: 'Sign in to your Bible Study account before using the AI Mentor.', status: 401 };
   try {
-    const baseUrl = process.env.SUPABASE_URL.replace(/\/+$/, '');
+    const baseUrl = supabaseUrl.replace(/\/+$/, '');
     const verifyResponse = await fetch(`${baseUrl}/auth/v1/user`, {
-      headers: { 'apikey': process.env.SUPABASE_ANON_KEY, 'Authorization': `Bearer ${match[1]}` },
+      headers: { 'apikey': supabaseAnonKey, 'Authorization': `Bearer ${match[1]}` },
       signal: AbortSignal.timeout(10000)
     });
     if (!verifyResponse.ok) return { error: 'Your sign-in session has expired. Please sign in again.', status: 401 };
@@ -452,8 +456,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return send(res, 200, previewConfig.clientConfig);
     }
-    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons') {
+    if (url.pathname !== '/api/storage/studies' &&
+        url.pathname !== '/api/storage/sermons' &&
+        url.pathname !== '/api/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
+    }
+    if (url.pathname === '/api/sermon-ai' && req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST to submit a sermon AI request.' });
     }
   }
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
@@ -765,12 +775,16 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/api/config') {
     // These are intentionally public browser settings. Do not expose OPENROUTER_API_KEY or Supabase service-role keys.
-    const aiProvider = process.env.GEMINI_API_KEY ? 'gemini' : process.env.OPENROUTER_API_KEY ? 'openrouter' : '';
+    const hasCloudflare = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+    const aiProvider = process.env.GEMINI_API_KEY ? 'gemini'
+      : hasCloudflare ? 'cloudflare'
+        : process.env.OPENROUTER_API_KEY ? 'openrouter' : '';
     return send(res, 200, {
       supabaseUrl: process.env.SUPABASE_URL || '',
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
       storageProvider: process.env.IBS_AZURE_SQL_ENABLED === 'true' && process.env.IBS_STORAGE_PROVIDER === 'azure_sql' ? 'azure_sql' : 'supabase',
       geminiConfigured: !!process.env.GEMINI_API_KEY,
+      cloudflareConfigured: hasCloudflare,
       openrouterConfigured: !!process.env.OPENROUTER_API_KEY,
       aiConfigured: Boolean(aiProvider),
       aiProvider
@@ -780,15 +794,23 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { status: 'ok' });
   }
   if (req.method === 'POST' && url.pathname === '/api/sermon-ai') {
-    const hasGemini = Boolean(process.env.GEMINI_API_KEY);
-    const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY);
-    if (!hasGemini && !hasOpenRouter) {
-      return send(res, 503, { error: 'No sermon AI provider is configured. Set GEMINI_API_KEY or OPENROUTER_API_KEY in the server environment.' });
+    // PR previews may call only their configured Cloudflare Workers AI provider.
+    // Do not allow inherited production Gemini or OpenRouter credentials to activate here.
+    const hasGemini = !IS_PULL_REQUEST_PREVIEW && Boolean(process.env.GEMINI_API_KEY);
+    const hasCloudflare = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+    const hasOpenRouter = !IS_PULL_REQUEST_PREVIEW && Boolean(process.env.OPENROUTER_API_KEY);
+    if (!hasGemini && !hasCloudflare && !hasOpenRouter) {
+      return send(res, 503, { error: 'No sermon AI provider is configured. Set GEMINI_API_KEY, CLOUDFLARE_ACCOUNT_ID with CLOUDFLARE_API_TOKEN, or OPENROUTER_API_KEY in the server environment.' });
     }
-    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+    const aiAuthConfig = IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {};
+    if (!(aiAuthConfig.supabaseUrl || process.env.SUPABASE_URL) ||
+        !(aiAuthConfig.supabaseAnonKey || process.env.SUPABASE_ANON_KEY)) {
       return send(res, 503, { error: 'Secure sermon AI requires the Inductive Bible Study sign-in service to be configured.' });
     }
-    const identity = await authorizeAIMentor(req);
+    const identity = await authorizeAIMentor(req, aiAuthConfig);
     if (identity.error) return send(res, identity.status || 401, { error: identity.error });
     if (!consumeAIRateLimit('sermon:' + identity.userId)) return send(res, 429, { error: 'The sermon AI request limit has been reached. Please wait a few minutes and try again.' });
     try {
@@ -850,6 +872,69 @@ const server = http.createServer(async (req, res) => {
           return send(res, 400, { error: error.message || 'The requested response schema is invalid.' });
         }
       }
+      if (hasCloudflare) {
+        const cloudflarePayload = {
+          model: CLOUDFLARE_AI_MODEL,
+          temperature: 0.3,
+          max_completion_tokens: maxOutputTokens || 5000,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userQuery }
+          ]
+        };
+        if (responseFormat) cloudflarePayload.response_format = responseFormat;
+
+        const cloudflareApiUrl = 'https://api.cloudflare.com/client/v4/accounts/' +
+          encodeURIComponent(String(process.env.CLOUDFLARE_ACCOUNT_ID).trim()) +
+          '/ai/v1/chat/completions';
+        const cloudflareResponse = await fetch(cloudflareApiUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(cloudflarePayload),
+          signal: AbortSignal.timeout(60000)
+        });
+        const cloudflareData = await cloudflareResponse.json().catch(() => ({}));
+        if (!cloudflareResponse.ok) {
+          const messages = Array.isArray(cloudflareData.errors)
+            ? cloudflareData.errors.map(error => error && error.message).filter(Boolean).join('; ')
+            : '';
+          const message = cloudflareData.error && cloudflareData.error.message
+            ? cloudflareData.error.message
+            : messages || 'Cloudflare Workers AI returned HTTP ' + cloudflareResponse.status + '.';
+          console.error('Kerygma Cloudflare Workers AI provider error:', cloudflareResponse.status, String(message).slice(0, 300));
+          if ([401, 403].includes(cloudflareResponse.status)) {
+            return send(res, 502, { error: 'Cloudflare rejected the server credentials. Check CLOUDFLARE_API_TOKEN permissions and the configured account ID in the Render environment.' });
+          }
+          if (cloudflareResponse.status === 404) {
+            return send(res, 502, { error: 'The configured Cloudflare Workers AI model was not found. Check CLOUDFLARE_AI_MODEL in the Render environment.' });
+          }
+          if (cloudflareResponse.status === 429) {
+            return send(res, 502, { error: 'Cloudflare Workers AI reported a rate or account limit. Check Workers AI availability and account limits, then try again.' });
+          }
+          return send(res, 502, { error: 'The server-managed Cloudflare Workers AI request failed. Check the model and account configuration, then try again.' });
+        }
+
+        let answer = cloudflareData && cloudflareData.choices && cloudflareData.choices[0] &&
+          cloudflareData.choices[0].message && cloudflareData.choices[0].message.content;
+        if (typeof answer !== 'string' || !answer.trim()) {
+          return send(res, 502, { error: 'Cloudflare Workers AI returned no text response. The model response may have been empty.' });
+        }
+        answer = answer.trim();
+        if (unwrapArray) {
+          try {
+            const wrapped = JSON.parse(answer);
+            if (!wrapped || !Array.isArray(wrapped.items)) throw new Error('The "items" array is missing.');
+            answer = JSON.stringify(wrapped.items);
+          } catch (_) {
+            return send(res, 502, { error: 'Cloudflare Workers AI did not return the requested structured outline. Try again or choose a compatible model.' });
+          }
+        }
+        return send(res, 200, { answer, model: cloudflareData.model || CLOUDFLARE_AI_MODEL, provider: 'cloudflare' });
+      }
+
       const openRouterSystemPrompt = unwrapArray
         ? systemPrompt + '\n\nReturn a single JSON object with one property named "items". Its value must be the requested JSON array. Do not include any other properties or markdown.'
         : systemPrompt;

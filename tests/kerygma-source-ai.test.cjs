@@ -115,23 +115,34 @@ test('browser-side Gemini key handling has not returned', () => {
   assert.ok(!html.includes('generativelanguage.googleapis.com'));
   assert.ok(!html.includes('kerygma_gemini_api_key'));
   assert.ok(html.includes("fetch('/api/sermon-ai'"));
+  assert.ok(html.includes('cloudflareConfigured'));
+  assert.ok(!html.includes('CLOUDFLARE_API_TOKEN='));
 });
 
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const serverSource = fs.readFileSync(serverPath, 'utf8');
 
-test('Kerygma server supports Gemini or OpenRouter without exposing provider secrets', () => {
+test('Kerygma server supports Gemini, Cloudflare Workers AI, or OpenRouter without exposing provider secrets', () => {
   assert.ok(serverSource.includes("openrouterConfigured: !!process.env.OPENROUTER_API_KEY"));
+  assert.ok(serverSource.includes("cloudflareConfigured: hasCloudflare"));
+  assert.ok(serverSource.includes("CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN"));
+  assert.ok(serverSource.includes("CLOUDFLARE_AI_MODEL"));
   assert.ok(serverSource.includes("aiConfigured: Boolean(aiProvider)"));
   assert.ok(serverSource.includes("if (hasGemini)"));
-  assert.ok(serverSource.includes("if (!hasGemini && !hasOpenRouter)"));
+  assert.ok(serverSource.includes("if (hasCloudflare)"));
+  assert.ok(serverSource.includes("if (!hasGemini && !hasCloudflare && !hasOpenRouter)"));
+  assert.ok(serverSource.includes("https://api.cloudflare.com/client/v4/accounts/"));
+  assert.ok(serverSource.includes("/ai/v1/chat/completions"));
+  assert.ok(serverSource.includes("provider: 'cloudflare'"));
   assert.ok(serverSource.includes("fetch('https://openrouter.ai/api/v1/chat/completions'"));
   assert.ok(serverSource.includes("fetch(apiUrl"));
   assert.ok(serverSource.includes("authorizeAIMentor(req)"));
   assert.ok(serverSource.includes("consumeAIRateLimit('sermon:' + identity.userId)"));
   assert.ok(!serverSource.includes("OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY"));
+  assert.ok(!serverSource.includes("CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN"));
   assert.ok(!html.includes("OPENROUTER_API_KEY="));
+  assert.ok(!html.includes("CLOUDFLARE_API_TOKEN="));
 });
 
 test('OpenRouter schema converter maps Gemini-style uppercase types to strict JSON Schema', () => {
@@ -270,6 +281,13 @@ test('Text and Exegesis guide acts as a critical interpreter and builds on IBS w
   assert.ok(html.includes('Build on it instead of repeating a generic worksheet.'));
   assert.ok(html.includes('Do not ask the user to re-provide information already documented.'));
   assert.ok(html.includes('Focus questions on textual evidence: why a word or connective matters;'));
+  assert.ok(html.includes('When asked for an OBSERVATION question, ask only for something directly visible or verifiable in the supplied text'));
+  assert.ok(html.includes('Do not turn that into an interpretation question about its significance, meaning, purpose, or theological implications.'));
+  assert.ok(html.includes('Audit claims about repeated wording and narrative patterns against the supplied passage before stating them.'));
+  assert.ok(html.includes('PASSAGE-BOUNDARY AND REFERENCE ACCURACY (mandatory)'));
+  assert.ok(html.includes('Do not attribute an event, statement, or conclusion from the next or previous chapter to the selected chapter.'));
+  assert.ok(html.includes('when the selected passage is Genesis 1'));
+  assert.ok(html.includes('the seventh-day rest is in Genesis 2:1–3'));
   assert.ok(html.includes('Do not invent Greek/Hebrew meanings or historical facts.'));
   assert.ok(html.includes('ACTIVE STAGE GUIDANCE:'));
   assert.ok(html.includes('${stageGuidance}'));

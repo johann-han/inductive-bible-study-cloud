@@ -39,7 +39,38 @@ test('preview config returns only dedicated preview Auth credentials and forces 
   assert.equal(config.clientConfig.storageProvider, 'azure_sql');
   assert.equal(config.clientConfig.aiConfigured, false);
   assert.equal(config.clientConfig.geminiConfigured, false);
+  assert.equal(config.clientConfig.cloudflareConfigured, false);
   assert.equal(config.clientConfig.openrouterConfigured, false);
+  assert.equal(config.clientConfig.aiProvider, '');
+});
+
+test('preview exposes Cloudflare AI only and never returns provider credentials', () => {
+  const config = getPreviewApiConfiguration({
+    ...PREVIEW_ENV,
+    GEMINI_API_KEY: 'production-gemini-key',
+    OPENROUTER_API_KEY: 'production-openrouter-key',
+    CLOUDFLARE_ACCOUNT_ID: 'preview-cloudflare-account',
+    CLOUDFLARE_API_TOKEN: 'preview-cloudflare-token'
+  });
+  assert.equal(config.enabled, true);
+  assert.equal(config.clientConfig.cloudflareConfigured, true);
+  assert.equal(config.clientConfig.aiConfigured, true);
+  assert.equal(config.clientConfig.aiProvider, 'cloudflare');
+  assert.equal(config.clientConfig.geminiConfigured, false);
+  assert.equal(config.clientConfig.openrouterConfigured, false);
+  const serialized = JSON.stringify(config.clientConfig);
+  assert.ok(!serialized.includes('preview-cloudflare-token'));
+  assert.ok(!serialized.includes('production-gemini-key'));
+  assert.ok(!serialized.includes('production-openrouter-key'));
+
+  const missingCloudflareToken = getPreviewApiConfiguration({
+    ...PREVIEW_ENV,
+    OPENROUTER_API_KEY: 'must-not-be-used',
+    CLOUDFLARE_ACCOUNT_ID: 'preview-cloudflare-account'
+  });
+  assert.equal(missingCloudflareToken.clientConfig.cloudflareConfigured, false);
+  assert.equal(missingCloudflareToken.clientConfig.aiConfigured, false);
+  assert.equal(missingCloudflareToken.clientConfig.aiProvider, '');
 });
 
 test('preview SQL settings are isolated from ordinary production SQL environment variables', () => {
@@ -96,14 +127,14 @@ test('preview API rejects missing dedicated credentials instead of falling back 
   assert.equal(getPreviewApiConfiguration(withoutPreviewSql).enabled, false);
 });
 
-test('preview API is restricted to config and the two storage endpoints', () => {
+test('preview API is restricted to config, storage, and authenticated sermon AI', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/sermon-ai'), true);
   assert.equal(isPreviewApiPathAllowed('/api/admin/status'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
-  assert.equal(isPreviewApiPathAllowed('/api/sermon-ai'), false);
   assert.equal(isPreviewApiPathAllowed('/api/access-requests'), false);
   assert.equal(isPreviewApiPathAllowed('/api/standard-cross-references'), false);
 });

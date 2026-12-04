@@ -29,6 +29,7 @@ type Props = {
   drafts: PreviewDrafts;
   deletedStudies: DeletedStudyEntry[];
   onApply: (drafts: PreviewDrafts, deletedStudies: DeletedStudyEntry[]) => void;
+  onWorkspaceBound?: () => void;
 };
 type CloudPreview = { plan: Plan; cloudRows: number };
 
@@ -41,7 +42,7 @@ function signature(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export default function CloudSyncPanel({ drafts, deletedStudies, onApply }: Props) {
+export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWorkspaceBound }: Props) {
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<PreviewConfig | null>(null);
   const [client, setClient] = useState<SupabaseClient | null>(null);
@@ -161,6 +162,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply }: Prop
       // The explicit confirmation also binds this browser-local workspace to this account.
       // A different test user must use a separate browser profile.
       bindWorkspaceOwner(window.localStorage, activeSession.user.id);
+      onWorkspaceBound?.();
       const saved = await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
       try {
         window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));

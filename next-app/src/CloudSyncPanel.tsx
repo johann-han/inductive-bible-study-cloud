@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PreviewDrafts } from './lib/bible.mjs';
+import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { DELETED_STUDIES_STORAGE_KEY } from './lib/study-recovery.mjs';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
 import './cloud-sync.css';
@@ -25,8 +26,8 @@ declare global {
 type Plan = ReturnType<typeof buildStudySyncPlan>;
 type Props = {
   drafts: PreviewDrafts;
-  deletedStudies: unknown[];
-  onApply: (drafts: PreviewDrafts, deletedStudies: unknown[]) => void;
+  deletedStudies: DeletedStudyEntry[];
+  onApply: (drafts: PreviewDrafts, deletedStudies: DeletedStudyEntry[]) => void;
 };
 type CloudPreview = { plan: Plan; cloudRows: number };
 
@@ -161,7 +162,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply }: Prop
       } catch {
         throw new Error('The cloud save completed, but the local Recently Deleted list could not be saved. Export the workspace before continuing.');
       }
-      onApply(plan.drafts as PreviewDrafts, plan.deletedStudies);
+      onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
       syncedSignatureRef.current = signature([plan.drafts, plan.deletedStudies]);
       setPreview({ plan, cloudRows: result.rows.length });
       setCloudConnected(true);
@@ -222,7 +223,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply }: Prop
           } catch {
             throw new Error('The local Recently Deleted list could not be saved. Cloud data remains intact.');
           }
-          onApply(plan.drafts as PreviewDrafts, plan.deletedStudies);
+          onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
         }
         syncedSignatureRef.current = mergedSignature;
         setStatus('Cloud sync current · changes saved to Azure SQL');

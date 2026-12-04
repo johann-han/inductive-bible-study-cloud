@@ -221,6 +221,8 @@ test('Kerygma creates distinct sermons and permits moving the sole sermon to Rec
   assert.match(html, /confirm\([\s\S]*?Recently Deleted/);
   assert.doesNotMatch(html, /this\.sermons\.length <= 1\) return/);
   assert.doesNotMatch(html, /this\.sermons\.length > 1 \?/);
+  assert.match(html, /<span>Delete<\/span>/);
+  assert.match(html, /bg-red-50[\s\S]*?text-red-700/);
 });
 
 test('loads the Kerygma cloud helper with a versioned, non-cacheable URL', () => {

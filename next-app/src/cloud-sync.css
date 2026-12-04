@@ -1,0 +1,25 @@
+.cloud-sync-control{position:relative;display:inline-flex;align-items:center}
+.cloud-sync-panel{position:absolute;z-index:80;right:0;top:calc(100% + 12px);width:min(420px,calc(100vw - 28px));max-height:min(78vh,760px);overflow:auto;background:#fff;border:1px solid #d9e2dc;border-radius:16px;box-shadow:0 18px 54px rgba(18,42,31,.19);padding:20px;color:#26382f}
+.cloud-sync-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.cloud-sync-heading h2{font-size:20px;margin:3px 0 0}
+.cloud-sync-close{border:0;background:#eef3ef;border-radius:50%;width:30px;height:30px;font-size:21px;line-height:1;cursor:pointer;color:#294b3a}
+.cloud-sync-status{font-size:13px;line-height:1.45;color:#315b43;background:#f0f5f0;border-radius:9px;padding:10px 12px;margin:14px 0}
+.cloud-sync-error{font-size:13px;line-height:1.45;color:#8d2c25;background:#fff1ef;border:1px solid #f3d0cb;border-radius:9px;padding:10px 12px}
+.cloud-sync-form,.cloud-sync-account{display:grid;gap:12px}
+.cloud-sync-form p,.cloud-sync-account p{font-size:13px;line-height:1.5;color:#59685f;margin:0}
+.cloud-sync-form label{display:grid;gap:5px;font-size:12px;font-weight:650;color:#3a5044}
+.cloud-sync-form input{width:100%;min-height:40px;border:1px solid #cfd9d2;border-radius:8px;padding:8px 10px;font:inherit;color:#26382f;background:#fff}
+.cloud-sync-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cloud-sync-text-button{border:0;background:none;color:#52685b;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;padding:8px}
+.cloud-sync-boundary{border-left:3px solid #c8d8c8;padding:7px 10px;background:#f7f9f7}
+.cloud-sync-preview{border-top:1px solid #e2e9e4;margin-top:16px;padding-top:14px;display:grid;gap:12px}
+.cloud-sync-preview h3{font-size:15px;margin:0}
+.cloud-sync-counts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cloud-sync-counts span{display:flex;justify-content:space-between;gap:8px;background:#f5f7f5;border-radius:8px;padding:9px 10px;font-size:12px;color:#59685f}
+.cloud-sync-counts strong{color:#203c2d;font-size:15px}
+.cloud-sync-preview p,.cloud-sync-footnote{font-size:12px;line-height:1.5;color:#59685f;margin:0}
+.cloud-sync-conflicts{background:#fff6f3;border:1px solid #f0d2ca;padding:11px;border-radius:9px;font-size:12px;color:#6b3730}
+.cloud-sync-conflicts ul{padding-left:18px;max-height:150px;overflow:auto}
+.cloud-sync-conflicts li{margin:5px 0;line-height:1.4}
+.cloud-sync-footnote{margin-top:14px;border-top:1px solid #e2e9e4;padding-top:11px}
+@media(max-width:700px){.cloud-sync-panel{position:fixed;top:72px;right:12px;width:calc(100vw - 24px);max-height:calc(100dvh - 90px)}}

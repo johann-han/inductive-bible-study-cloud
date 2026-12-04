@@ -1,0 +1,97 @@
+name: Azure SQL schema validation
+
+on:
+  pull_request:
+    paths:
+      - "database/azure-sql/**"
+      - "tests/azure-sql-schema.test.sql"
+      - ".github/workflows/azure-sql-schema.yml"
+  push:
+    branches:
+      - "feat/ibs-azure-sql-backend"
+    paths:
+      - "database/azure-sql/**"
+      - "tests/azure-sql-schema.test.sql"
+      - ".github/workflows/azure-sql-schema.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  azure-sql-schema:
+    name: Apply and test schema on SQL Server 2022
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Disposable CI-only credential. It is not an Azure or Render secret.
+      MSSQL_SA_PASSWORD: "IbsCi_Only!NoProduction_2026"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Start disposable SQL Server 2022 container
+        run: |
+          docker run -d \
+            --name ibs-azure-sql-ci \
+            -e ACCEPT_EULA=Y \
+            -e MSSQL_PID=Developer \
+            -e MSSQL_SA_PASSWORD="$MSSQL_SA_PASSWORD" \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+      - name: Wait for SQL Server
+        shell: bash
+        run: |
+          for attempt in $(seq 1 60); do
+            if docker exec ibs-azure-sql-ci \
+              /opt/mssql-tools18/bin/sqlcmd \
+              -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b \
+              -Q "SELECT 1" >/dev/null 2>&1; then
+              echo "SQL Server is ready."
+              exit 0
+            fi
+            sleep 5
+          done
+
+          docker logs ibs-azure-sql-ci
+          echo "SQL Server did not become ready in the allotted time."
+          exit 1
+
+      - name: Create disposable test database
+        run: |
+          docker exec ibs-azure-sql-ci \
+            /opt/mssql-tools18/bin/sqlcmd \
+            -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b \
+            -Q "CREATE DATABASE [ibs_schema_test];"
+
+      - name: Apply initial schema
+        run: |
+          docker exec -i ibs-azure-sql-ci \
+            /opt/mssql-tools18/bin/sqlcmd \
+            -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b \
+            -d ibs_schema_test \
+            < database/azure-sql/001_initial_schema.sql
+
+      - name: Verify schema migration is idempotent
+        run: |
+          docker exec -i ibs-azure-sql-ci \
+            /opt/mssql-tools18/bin/sqlcmd \
+            -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b \
+            -d ibs_schema_test \
+            < database/azure-sql/001_initial_schema.sql
+
+      - name: Run synthetic schema and permission tests
+        run: |
+          docker exec -i ibs-azure-sql-ci \
+            /opt/mssql-tools18/bin/sqlcmd \
+            -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b \
+            -d ibs_schema_test \
+            < tests/azure-sql-schema.test.sql
+
+      - name: Show SQL Server logs if the job failed
+        if: failure()
+        run: docker logs ibs-azure-sql-ci
+
+      - name: Remove disposable SQL Server container
+        if: always()
+        run: docker rm -f ibs-azure-sql-ci || true

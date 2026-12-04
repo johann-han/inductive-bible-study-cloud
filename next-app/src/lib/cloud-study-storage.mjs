@@ -1,0 +1,303 @@
+import {
+  cloudRowToStudyRecord,
+  normalizeLocalStudyRecord,
+  studyRecordKey,
+  studyRecordToCloudRow
+} from './study-records.mjs';
+
+const STAGES = Object.freeze(['observe', 'interpret', 'doctrine', 'apply']);
+const CLOUD_METADATA_FIELDS = Object.freeze([
+  'scriptureMarkups', 'crossReferences', 'relatedPassages', 'verseMaps',
+  'passageOutline', 'versionHistory', 'evidenceLinks', 'studyClaims', 'stageReviews',
+  'cloudSectionExtras'
+]);
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function iso(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function time(value) {
+  const normalized = iso(value);
+  return normalized ? Date.parse(normalized) : null;
+}
+
+function parseLocalKey(key) {
+  const index = String(key).lastIndexOf('|');
+  if (index <= 0) return null;
+  const book = String(key).slice(0, index);
+  const chapter = Number(String(key).slice(index + 1));
+  if (!book.trim() || !Number.isInteger(chapter) || chapter < 1) return null;
+  return { book, chapter, key: book + '|' + chapter };
+}
+
+function metadataForDraft(draft) {
+  const metadata = isObject(draft && draft.cloudMetadata) ? { ...draft.cloudMetadata } : {};
+  if (Array.isArray(draft && draft.versionHistory)) metadata.versionHistory = draft.versionHistory;
+  return metadata;
+}
+
+function recordFromDraft(book, chapter, draft, deletedAt = null, fallbackUpdatedAt = null) {
+  const metadata = metadataForDraft(draft);
+  return normalizeLocalStudyRecord({
+    ...metadata,
+    book,
+    chapter,
+    sections: Object.fromEntries(STAGES.map(stage => [stage, typeof draft[stage] === 'string' ? draft[stage] : ''])),
+    activeSection: STAGES.includes(draft.activeStage) ? draft.activeStage : 'observe',
+    updatedAt: iso(draft.updatedAt) || iso(fallbackUpdatedAt),
+    deletedAt: iso(deletedAt),
+    cloudSectionExtras: isObject(metadata.cloudSectionExtras) ? metadata.cloudSectionExtras : {}
+  });
+}
+
+function draftFromRecord(record) {
+  const cloudMetadata = {};
+  CLOUD_METADATA_FIELDS.forEach(field => {
+    if (Object.prototype.hasOwnProperty.call(record, field)) cloudMetadata[field] = record[field];
+  });
+  const draft = {
+    observe: record.sections.observe,
+    interpret: record.sections.interpret,
+    doctrine: record.sections.doctrine,
+    apply: record.sections.apply,
+    activeStage: record.activeSection,
+    updatedAt: record.updatedAt
+  };
+  if (Array.isArray(record.versionHistory)) draft.versionHistory = record.versionHistory;
+  if (Object.keys(cloudMetadata).length) draft.cloudMetadata = cloudMetadata;
+  return draft;
+}
+
+function stableJson(value) {
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  if (isObject(value)) {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stableJson(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+function recordContent(record) {
+  return {
+    sections: record.sections,
+    activeSection: record.activeSection,
+    ...Object.fromEntries(CLOUD_METADATA_FIELDS.map(field => [field, record[field] ?? null]))
+  };
+}
+
+function sameContent(left, right) {
+  return stableJson(recordContent(left)) === stableJson(recordContent(right));
+}
+
+function chooseByTimestamp(local, remote, localTimestamp, remoteTimestamp, passage, conflictLabel) {
+  const localTime = time(localTimestamp);
+  const remoteTime = time(remoteTimestamp);
+  if (localTime === null || remoteTime === null || localTime === remoteTime) {
+    return {
+      conflict: {
+        passage,
+        reason: conflictLabel + ' have different content but no unambiguous newer timestamp. No data was changed.'
+      }
+    };
+  }
+  return { winner: localTime > remoteTime ? local : remote };
+}
+
+function makeDeletedEntry(book, chapter, record, deletedAt, existingId) {
+  const slug = book.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return {
+    id: existingId || 'cloud-deleted-' + slug + '-' + chapter + '-' + Date.parse(deletedAt),
+    book,
+    chapter,
+    deletedAt: iso(deletedAt),
+    record: draftFromRecord(record)
+  };
+}
+
+/**
+ * Build a non-mutating merge plan between browser drafts and owner-scoped cloud rows.
+ * Conflicts are reported rather than silently choosing a potentially destructive winner.
+ */
+export function buildStudySyncPlan(options = {}) {
+  const userId = String(options.userId || '').trim();
+  if (!userId) throw new TypeError('A signed-in preview user is required before planning cloud sync.');
+
+  const now = iso(options.now) || new Date().toISOString();
+  const localDrafts = isObject(options.localDrafts) ? options.localDrafts : {};
+  const localDeleted = Array.isArray(options.localDeletedStudies) ? options.localDeletedStudies : [];
+  const cloudRows = Array.isArray(options.cloudRows) ? options.cloudRows : [];
+  const localByKey = new Map();
+  const cloudByKey = new Map();
+  const conflicts = [];
+
+  Object.entries(localDrafts).forEach(([rawKey, draft]) => {
+    const identity = parseLocalKey(rawKey);
+    if (!identity || !isObject(draft)) return;
+    const record = recordFromDraft(identity.book, identity.chapter, draft, null, null);
+    localByKey.set(identity.key, { kind: 'active', book: identity.book, chapter: identity.chapter, record, draft });
+  });
+
+  localDeleted.forEach(entry => {
+    if (!isObject(entry) || !isObject(entry.record)) return;
+    const book = String(entry.book || entry.record.book || '').trim();
+    const chapter = Number(entry.chapter || entry.record.chapter);
+    if (!book || !Number.isInteger(chapter) || chapter < 1 || !iso(entry.deletedAt)) return;
+    const key = book + '|' + chapter;
+    const record = recordFromDraft(book, chapter, entry.record, entry.deletedAt, null);
+    localByKey.set(key, {
+      kind: 'deleted', book, chapter, record,
+      deletedAt: iso(entry.deletedAt), id: String(entry.id || '')
+    });
+  });
+
+  cloudRows.forEach(row => {
+    try {
+      const record = cloudRowToStudyRecord(row);
+      const key = record.book + '|' + record.chapter;
+      cloudByKey.set(key, {
+        kind: record.deletedAt ? 'deleted' : 'active',
+        book: record.book,
+        chapter: record.chapter,
+        record,
+        deletedAt: record.deletedAt
+      });
+    } catch (_) {
+      conflicts.push({ passage: 'Unknown study', reason: 'A cloud row has an invalid study identity or payload. No data was changed.' });
+    }
+  });
+
+  const mergedDrafts = Object.create(null);
+  const mergedDeleted = [];
+  const outputRows = [];
+  const allKeys = new Set([...localByKey.keys(), ...cloudByKey.keys()]);
+
+  allKeys.forEach(key => {
+    const local = localByKey.get(key);
+    const remote = cloudByKey.get(key);
+    let winner;
+
+    if (!local) {
+      winner = remote;
+    } else if (!remote) {
+      winner = local;
+    } else if (local.kind === 'active' && remote.kind === 'active') {
+      if (sameContent(local.record, remote.record)) {
+        winner = remote;
+      } else {
+        const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.record.updatedAt,
+          local.book + ' ' + local.chapter, 'Local and cloud copies');
+        winner = result.winner;
+        if (result.conflict) conflicts.push(result.conflict);
+      }
+    } else if (local.kind === 'deleted' && remote.kind === 'deleted') {
+      if (sameContent(local.record, remote.record)) {
+        winner = time(local.deletedAt) > time(remote.deletedAt) ? local : remote;
+        winner.deletedAt = winner.deletedAt || winner.record.deletedAt;
+      } else {
+        const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.record.updatedAt,
+          local.book + ' ' + local.chapter, 'Deleted local and cloud copies');
+        winner = result.winner;
+        if (result.conflict) conflicts.push(result.conflict);
+        if (winner) winner.deletedAt = time(local.deletedAt) > time(remote.deletedAt) ? local.deletedAt : remote.deletedAt;
+      }
+    } else if (local.kind === 'active' && remote.kind === 'deleted') {
+      const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.deletedAt,
+        local.book + ' ' + local.chapter, 'Local active copy and cloud deletion');
+      winner = result.winner;
+      if (result.conflict) conflicts.push(result.conflict);
+    } else {
+      const result = chooseByTimestamp(local, remote, local.deletedAt, remote.record.updatedAt,
+        local.book + ' ' + local.chapter, 'Local deletion and cloud active copy');
+      winner = result.winner;
+      if (result.conflict) conflicts.push(result.conflict);
+    }
+
+    if (!winner) return;
+    if (winner.kind === 'active') {
+      const draft = draftFromRecord(winner.record);
+      if (!draft.updatedAt) draft.updatedAt = now;
+      mergedDrafts[key] = draft;
+      winner.record = recordFromDraft(winner.book, winner.chapter, draft, null, now);
+    } else {
+      const deletedAt = iso(winner.deletedAt || winner.record.deletedAt) || now;
+      winner.record = recordFromDraft(winner.book, winner.chapter, draftFromRecord(winner.record), deletedAt, now);
+      mergedDeleted.push(makeDeletedEntry(winner.book, winner.chapter, winner.record, deletedAt, winner.id));
+    }
+    outputRows.push(studyRecordToCloudRow(winner.record, userId));
+  });
+
+  mergedDeleted.sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt));
+  outputRows.sort((a, b) => a.book.localeCompare(b.book) || a.chapter - b.chapter);
+
+  return {
+    drafts: mergedDrafts,
+    deletedStudies: mergedDeleted,
+    rows: outputRows,
+    conflicts,
+    summary: {
+      localActive: Object.keys(localDrafts).length,
+      localDeleted: localDeleted.length,
+      cloudActive: cloudRows.filter(row => !row.deleted_at).length,
+      cloudDeleted: cloudRows.filter(row => Boolean(row.deleted_at)).length,
+      mergedActive: Object.keys(mergedDrafts).length,
+      mergedDeleted: mergedDeleted.length,
+      rowsToSave: outputRows.length
+    }
+  };
+}
+
+export async function requestStudyRows(options = {}) {
+  const accessToken = String(options.accessToken || '').trim();
+  if (!accessToken) throw new TypeError('A valid signed-in preview session is required.');
+  const fetcher = options.fetcher || fetch;
+  const rows = options.rows;
+  const isWrite = Array.isArray(rows);
+  const response = await fetcher('/api/storage/studies', {
+    method: isWrite ? 'PUT' : 'GET',
+    headers: {
+      Authorization: 'Bearer ' + accessToken,
+      ...(isWrite ? { 'Content-Type': 'application/json' } : {})
+    },
+    ...(isWrite ? { body: JSON.stringify({ rows }) } : {}),
+    cache: 'no-store'
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || 'The Azure SQL study-storage request failed.');
+  }
+  if (isWrite) return { saved: Number(payload.saved) || 0 };
+  if (!Array.isArray(payload.rows)) throw new Error('Azure SQL returned an invalid study-record response.');
+  return { rows: payload.rows };
+}
+
+export async function saveStudyRowsInBatches(options = {}) {
+  const accessToken = String(options.accessToken || '').trim();
+  const rows = Array.isArray(options.rows) ? options.rows : [];
+  const batchSize = Math.max(1, Math.min(200, Number(options.batchSize) || 200));
+  const fetcher = options.fetcher || fetch;
+  let saved = 0;
+  for (let index = 0; index < rows.length; index += batchSize) {
+    const result = await requestStudyRows({
+      accessToken,
+      rows: rows.slice(index, index + batchSize),
+      fetcher
+    });
+    saved += result.saved;
+  }
+  return { saved };
+}
+
+export function draftFromCloudStudyRow(row) {
+  const record = cloudRowToStudyRecord(row);
+  return {
+    book: record.book,
+    chapter: record.chapter,
+    draft: draftFromRecord(record),
+    deletedAt: record.deletedAt
+  };
+}

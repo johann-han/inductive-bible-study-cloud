@@ -1,0 +1,287 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  createAzureSqlStore,
+  getAzureSqlConfig,
+  normalizeSermonRow,
+  normalizeStudyRow
+} = require('../lib/azure-sql-store');
+
+const OWNER_ID = 'c2c3f02d-0b3c-4e50-94b1-8e50ebc1e099';
+const OTHER_ID = 'f1c2f7a1-31ab-4d21-9718-b6c97a6a3f01';
+const VALID_ENV = {
+  AZURE_SQL_SERVER: 'ibs-eval-jh-2026.database.windows.net',
+  AZURE_SQL_DATABASE: 'ibs_sql_evaluation',
+  AZURE_SQL_USER: 'ibs_app_user',
+  AZURE_SQL_PASSWORD: 'test-only-password'
+};
+
+function createFakeSql(options = {}) {
+  const queries = [];
+  const state = { connected: 0, committed: 0, rolledBack: 0, closed: 0, failOnQuery: false };
+
+  class FakePool {
+    constructor(config) {
+      this.config = config;
+    }
+    async connect() {
+      state.connected += 1;
+      return this;
+    }
+    request() {
+      return new FakeRequest(this);
+    }
+    async close() {
+      state.closed += 1;
+    }
+  }
+
+  class FakeTransaction {
+    constructor(pool) {
+      this.pool = pool;
+    }
+    async begin(isolation) {
+      this.isolation = isolation;
+    }
+    async commit() {
+      state.committed += 1;
+    }
+    async rollback() {
+      state.rolledBack += 1;
+    }
+  }
+
+  class FakeRequest {
+    constructor(target) {
+      this.target = target;
+      this.parameters = {};
+    }
+    input(name, type, value) {
+      this.parameters[name] = { type, value };
+      return this;
+    }
+    async query(statement) {
+      queries.push({ statement, parameters: this.parameters, target: this.target });
+      if (options.failOnQuery || state.failOnQuery) throw new Error('synthetic database failure');
+      if (/FROM dbo\.study_records/i.test(statement)) {
+        return { recordset: options.studyRows || [] };
+      }
+      if (/FROM dbo\.kerygma_sermons/i.test(statement)) {
+        return { recordset: options.sermonRows || [] };
+      }
+      return { recordset: [] };
+    }
+  }
+
+  const sql = {
+    ConnectionPool: FakePool,
+    Transaction: FakeTransaction,
+    Request: FakeRequest,
+    UniqueIdentifier: 'uniqueidentifier',
+    NVarChar: length => ({ type: 'nvarchar', length }),
+    Int: 'int',
+    DateTime2: precision => ({ type: 'datetime2', precision }),
+    MAX: -1,
+    ISOLATION_LEVEL: { SERIALIZABLE: 'SERIALIZABLE' }
+  };
+
+  return { sql, queries, state };
+}
+
+test('Azure SQL config requires the four server-only credentials', () => {
+  assert.throws(
+    () => getAzureSqlConfig({}),
+    error => error.code === 'AZURE_SQL_CONFIG_MISSING' &&
+      /AZURE_SQL_SERVER/.test(error.message) &&
+      /AZURE_SQL_PASSWORD/.test(error.message)
+  );
+});
+
+test('Azure SQL config enforces TLS and validates host and port', () => {
+  const config = getAzureSqlConfig({ ...VALID_ENV, AZURE_SQL_PORT: '1433' });
+  assert.equal(config.server, VALID_ENV.AZURE_SQL_SERVER);
+  assert.equal(config.database, VALID_ENV.AZURE_SQL_DATABASE);
+  assert.equal(config.user, VALID_ENV.AZURE_SQL_USER);
+  assert.equal(config.port, 1433);
+  assert.equal(config.options.encrypt, true);
+  assert.equal(config.options.trustServerCertificate, false);
+  assert.equal(config.pool.max, 5);
+  assert.equal(config.password, VALID_ENV.AZURE_SQL_PASSWORD);
+  assert.throws(
+    () => getAzureSqlConfig({ ...VALID_ENV, AZURE_SQL_SERVER: 'https://example.com' }),
+    /hostname only/
+  );
+  assert.throws(
+    () => getAzureSqlConfig({ ...VALID_ENV, AZURE_SQL_PORT: '70000' }),
+    /valid TCP port/
+  );
+});
+
+test('study row validation retains all stage and extra JSON fields', () => {
+  const normalized = normalizeStudyRow({
+    user_id: OTHER_ID,
+    book: ' Genesis ',
+    chapter: 1,
+    sections: {
+      observe: 'Observation',
+      interpret: 'Interpretation',
+      doctrine: 'Doctrine',
+      apply: 'Application',
+      _futureMetadata: { preserve: true }
+    },
+    active_section: 'interpret',
+    updated_at: '2026-12-03T18:00:00.000Z',
+    deleted_at: null
+  });
+
+  assert.equal(normalized.book, 'Genesis');
+  assert.equal(normalized.chapter, 1);
+  assert.equal(normalized.activeSection, 'interpret');
+  assert.deepEqual(JSON.parse(normalized.sectionsJson)._futureMetadata, { preserve: true });
+  assert.equal(normalized.deletedAt, null);
+});
+
+test('study row validation rejects invalid keys, stages and non-object JSON', () => {
+  const base = {
+    book: 'Genesis',
+    chapter: 1,
+    sections: { observe: '', interpret: '', doctrine: '', apply: '' },
+    active_section: 'observe'
+  };
+  assert.throws(() => normalizeStudyRow({ ...base, chapter: 0 }), /positive integer/);
+  assert.throws(() => normalizeStudyRow({ ...base, active_section: 'doctrine' }), /active_section/);
+  assert.throws(() => normalizeStudyRow({ ...base, sections: [] }), /JSON object/);
+  assert.throws(() => normalizeStudyRow({ ...base, updated_at: 'not-a-date' }), /valid timestamp/);
+});
+
+test('sermon row validation preserves the complete nested sermon payload', () => {
+  const normalized = normalizeSermonRow({
+    user_id: OTHER_ID,
+    sermon_id: 'sermon-1',
+    sermon_data: {
+      id: 'sermon-1',
+      title: 'Test sermon',
+      inductiveStudySource: { sections: { doctrine: 'Source doctrine' } },
+      _futureMetadata: { preserve: true }
+    },
+    updated_at: '2026-12-03T18:00:00.000Z',
+    deleted_at: null
+  });
+  const data = JSON.parse(normalized.sermonDataJson);
+  assert.equal(data.inductiveStudySource.sections.doctrine, 'Source doctrine');
+  assert.deepEqual(data._futureMetadata, { preserve: true });
+  assert.equal(normalized.sermonId, 'sermon-1');
+});
+
+test('study listing is parameterised and restricted to the authenticated owner', async () => {
+  const fake = createFakeSql({
+    studyRows: [{
+      book: 'Genesis',
+      chapter: 1,
+      sections: '{"observe":"O","interpret":"I","doctrine":"D","apply":"A","_future":{"x":1}}',
+      active_section: 'interpret',
+      updated_at: new Date('2026-12-03T18:00:00.000Z'),
+      deleted_at: null
+    }]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  const rows = await store.listStudies(OWNER_ID);
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].sections.doctrine, 'D');
+  assert.deepEqual(rows[0].sections._future, { x: 1 });
+  assert.equal(fake.queries.length, 1);
+  assert.match(fake.queries[0].statement, /WHERE user_id = @userId/);
+  assert.equal(fake.queries[0].parameters.userId.value, OWNER_ID);
+  assert.equal(fake.queries[0].parameters.userId.type, 'uniqueidentifier');
+  await store.close();
+  assert.equal(fake.state.closed, 1);
+});
+
+test('sermon listing maps JSON and applies the owner filter', async () => {
+  const fake = createFakeSql({
+    sermonRows: [{
+      sermon_id: 'sermon-1',
+      sermon_data: '{"id":"sermon-1","inductiveStudySource":{"sections":{"observe":"O"}}}',
+      updated_at: new Date('2026-12-03T18:00:00.000Z'),
+      deleted_at: null
+    }]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  const rows = await store.listSermons(OWNER_ID);
+
+  assert.equal(rows[0].sermon_data.inductiveStudySource.sections.observe, 'O');
+  assert.match(fake.queries[0].statement, /WHERE user_id = @userId/);
+  assert.equal(fake.queries[0].parameters.userId.value, OWNER_ID);
+  await store.close();
+});
+
+test('study upserts use the verified owner parameter, parameterised data and one transaction', async () => {
+  const fake = createFakeSql();
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  const count = await store.upsertStudies(OWNER_ID, [{
+    user_id: OTHER_ID,
+    book: 'Genesis',
+    chapter: 1,
+    sections: { observe: 'O', interpret: 'I', doctrine: 'D', apply: 'A' },
+    active_section: 'interpret',
+    updated_at: '2026-12-03T18:00:00.000Z',
+    deleted_at: null
+  }]);
+
+  assert.equal(count, 1);
+  assert.equal(fake.queries.length, 1);
+  assert.match(fake.queries[0].statement, /MERGE dbo\.study_records WITH \(HOLDLOCK\)/);
+  assert.equal(fake.queries[0].parameters.userId.value, OWNER_ID);
+  assert.equal(fake.queries[0].parameters.book.value, 'Genesis');
+  assert.equal(fake.queries[0].parameters.chapter.value, 1);
+  assert.equal(fake.state.committed, 1);
+  assert.equal(fake.state.rolledBack, 0);
+  await store.close();
+});
+
+test('Kerygma upserts use the verified owner parameter and parameterised JSON payload', async () => {
+  const fake = createFakeSql();
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  const count = await store.upsertSermons(OWNER_ID, [{
+    user_id: OTHER_ID,
+    sermon_id: 'sermon-1',
+    sermon_data: { id: 'sermon-1', title: 'Sermon', nested: { keep: true } },
+    updated_at: '2026-12-03T18:00:00.000Z',
+    deleted_at: '2026-12-03T18:01:00.000Z'
+  }]);
+
+  assert.equal(count, 1);
+  assert.match(fake.queries[0].statement, /MERGE dbo\.kerygma_sermons WITH \(HOLDLOCK\)/);
+  assert.equal(fake.queries[0].parameters.userId.value, OWNER_ID);
+  assert.deepEqual(JSON.parse(fake.queries[0].parameters.sermonData.value).nested, { keep: true });
+  assert.equal(fake.state.committed, 1);
+  await store.close();
+});
+
+test('invalid owner IDs and invalid batches are rejected before connecting to SQL', async () => {
+  const fake = createFakeSql();
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  await assert.rejects(store.listStudies('not-a-uuid'), /verified Supabase user UUID/);
+  await assert.rejects(store.upsertStudies(OWNER_ID, [{ book: 'Genesis', chapter: 0 }]), /positive integer/);
+  await assert.rejects(store.upsertSermons(OWNER_ID, new Array(201).fill({})), /cannot contain more than 200/);
+  assert.equal(fake.state.connected, 0);
+});
+
+test('failed batch upsert rolls back its transaction', async () => {
+  const fake = createFakeSql({ failOnQuery: true });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  await assert.rejects(
+    store.upsertSermons(OWNER_ID, [{
+      sermon_id: 'sermon-1',
+      sermon_data: { id: 'sermon-1' },
+      updated_at: '2026-12-03T18:00:00.000Z'
+    }]),
+    /synthetic database failure/
+  );
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 1);
+  await store.close();
+});

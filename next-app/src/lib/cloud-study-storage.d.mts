@@ -5,6 +5,13 @@ import type { DeletedStudyEntry } from './study-recovery.mjs';
 export interface StudySyncConflict {
   passage: string;
   reason: string;
+  differences?: {
+    stageDifferences: string[];
+    activeStageDifferent: boolean;
+    metadataDifferences: string[];
+  };
+  localUpdatedAt?: string | null;
+  cloudUpdatedAt?: string | null;
 }
 export interface StudySyncSummary {
   localActive: number;

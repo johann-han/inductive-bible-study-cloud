@@ -372,6 +372,8 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <span>Different stage notes: {item.differences.stageDifferences.length ? item.differences.stageDifferences.join(', ') : 'none'}</span>
               <span>Active stage differs: {item.differences.activeStageDifferent ? 'yes' : 'no'}</span>
               <span>Different metadata: {item.differences.metadataDifferences.length ? item.differences.metadataDifferences.join(', ') : 'none'}</span>
+              {item.differences.versionHistory && <span>Version history: local {item.differences.versionHistory.localCount} · cloud {item.differences.versionHistory.cloudCount} · local-only {item.differences.versionHistory.localOnlyCount} · cloud-only {item.differences.versionHistory.cloudOnlyCount}</span>}
+              {item.differences.conflictingVersionHistoryIds && item.differences.conflictingVersionHistoryIds.length > 0 && <span>History IDs with different snapshots: {item.differences.conflictingVersionHistoryIds.join(', ')}</span>}
               <span>Local revision: {item.localUpdatedAt || 'missing'}</span>
               <span>Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
             </div>}

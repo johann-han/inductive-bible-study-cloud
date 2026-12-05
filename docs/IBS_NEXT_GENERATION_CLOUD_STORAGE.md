@@ -52,10 +52,10 @@ Use synthetic studies and the dedicated preview Auth user only.
 2. Run the read-only cloud preview and inspect local/cloud counts and any conflicts.
 3. Confirm the initial merge.
 4. Create or edit a synthetic study and verify all four stages and the Doctrine marker in \`dbo.study_records\`.
-5. Refresh the preview and verify the study content remains.
-6. Sign into the same preview account in a separate browser profile and confirm the cloud study can be restored.
+6. Refresh the preview and verify the study content remains.
+7. Sign into the same preview account in a separate browser profile and confirm the cloud study can be restored.
 7. Test soft-delete, Recently Deleted and restore; confirm that the Azure SQL row retains all four stage values while \`deleted_at\` changes.
-8. Sign in as a second synthetic preview user and confirm the first user's rows are not visible.
-9. Verify that the live production IBS and Kerygma services and production Supabase records remain unchanged.
+9. Sign in as a second synthetic preview user and confirm the first user's rows are not visible.
+10. Verify that the live production IBS and Kerygma services and production Supabase records remain unchanged.
 
 A passing CI run is not a substitute for the live preview, database and second-user acceptance checks.

@@ -121,11 +121,11 @@ test('server selects preview credentials for preview storage and does not use th
 
 test('preview connectivity diagnostic is authenticated and probes only the configured evaluation SQL host and port', () => {
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(source, /url\.pathname === '\/api\/storage\/diagnostics'/);
-  assert.match(source, /verifySupabaseRequestUser\(req, \{/);
-  assert.match(source, /const host = previewConfig\.sqlEnv\.AZURE_SQL_SERVER/);
-  assert.match(source, /const port = Number\(previewConfig\.sqlEnv\.AZURE_SQL_PORT \|\| 1433\)/);
-  assert.match(source, /dns\.lookup\(host, \{ all: true, verbatim: true \}\)/);
-  assert.match(source, /net\.createConnection\(\{ host: address\.address, port, family: address\.family \}\)/);
-  assert.match(source, /recordsChanged: false/);
+  assert.equal(source.includes("url.pathname === '/api/storage/diagnostics'"), true);
+  assert.equal(source.includes('verifySupabaseRequestUser(req, {'), true);
+  assert.equal(source.includes('const host = previewConfig.sqlEnv.AZURE_SQL_SERVER'), true);
+  assert.equal(source.includes('const port = Number(previewConfig.sqlEnv.AZURE_SQL_PORT || 1433)'), true);
+  assert.equal(source.includes('dns.lookup(host, { all: true, verbatim: true })'), true);
+  assert.equal(source.includes('net.createConnection({ host: address.address, port, family: address.family })'), true);
+  assert.equal(source.includes('recordsChanged: false'), true);
 });

@@ -134,3 +134,16 @@ test('preview connectivity diagnostic is authenticated and probes only the confi
   assert.equal(source.includes('deleted: Boolean(row.deleted_at)'), true);
   assert.equal(source.includes("console.error('Azure SQL diagnostic query failed:'"), true);
 });
+
+test('new IBS resumes automatic cloud sync only when the restored preview session matches the bound workspace', () => {
+  const source = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'next-app', 'src', 'CloudSyncPanel.tsx'),
+    'utf8'
+  );
+  assert.equal(source.includes('const workspaceOwnership = existing.data.session'), true);
+  assert.equal(source.includes('assertWorkspaceOwner(window.localStorage, existing.data.session.user.id)'), true);
+  assert.equal(source.includes('existing.data.session && workspaceOwnership && workspaceOwnership.ownerId'), true);
+  assert.equal(source.includes('setCloudConnected(true)'), true);
+  assert.equal(source.includes('const workspaceOwnership = assertWorkspaceOwner(window.localStorage, result.data.session.user.id)'), true);
+  assert.equal(source.includes('if (!cloudConnected || !client || !session || working) return;'), true);
+});

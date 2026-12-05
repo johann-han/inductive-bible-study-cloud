@@ -4,6 +4,7 @@ import {
   studyRecordKey,
   studyRecordToCloudRow
 } from './study-records.mjs';
+import { normalizeStudyNoteVersionHistory } from './study-note-history.mjs';
 
 const STAGES = Object.freeze(['observe', 'interpret', 'doctrine', 'apply']);
 const CLOUD_METADATA_FIELDS = Object.freeze([
@@ -94,15 +95,61 @@ function sameContent(left, right) {
   return stableJson(recordContent(left)) === stableJson(recordContent(right));
 }
 
+function sameContentExceptVersionHistory(left, right) {
+  const metadataFields = CLOUD_METADATA_FIELDS.filter(field => field !== 'versionHistory');
+  const contentForComparison = record => ({
+    sections: record.sections,
+    activeSection: record.activeSection,
+    ...Object.fromEntries(metadataFields.map(field => [field, record[field] ?? null]))
+  });
+  return stableJson(contentForComparison(left)) === stableJson(contentForComparison(right));
+}
+
+function mergeVersionHistory(localHistory, cloudHistory) {
+  const byId = new Map();
+  const collisions = [];
+  const entries = [
+    ...normalizeStudyNoteVersionHistory(cloudHistory),
+    ...normalizeStudyNoteVersionHistory(localHistory)
+  ];
+  for (const entry of entries) {
+    const existing = byId.get(entry.id);
+    if (existing && stableJson(existing) !== stableJson(entry)) {
+      collisions.push(entry.id);
+      continue;
+    }
+    if (!existing) byId.set(entry.id, entry);
+  }
+  if (collisions.length) {
+    return { history: null, conflictingIds: Array.from(new Set(collisions)).sort() };
+  }
+  return {
+    history: normalizeStudyNoteVersionHistory(Array.from(byId.values())),
+    conflictingIds: []
+  };
+}
+
 function describeRecordDifferences(local, remote) {
   const stageDifferences = STAGES.filter(stage => local.sections[stage] !== remote.sections[stage]);
   const metadataDifferences = CLOUD_METADATA_FIELDS.filter(field =>
     stableJson(local[field] ?? null) !== stableJson(remote[field] ?? null)
   );
+  const localHistory = normalizeStudyNoteVersionHistory(local.versionHistory);
+  const cloudHistory = normalizeStudyNoteVersionHistory(remote.versionHistory);
+  const localHistoryIds = new Set(localHistory.map(entry => entry.id));
+  const cloudHistoryIds = new Set(cloudHistory.map(entry => entry.id));
   return {
     stageDifferences,
     activeStageDifferent: local.activeSection !== remote.activeSection,
-    metadataDifferences
+    metadataDifferences,
+    versionHistory: {
+      localCount: localHistory.length,
+      cloudCount: cloudHistory.length,
+      localOnlyCount: localHistory.filter(entry => !cloudHistoryIds.has(entry.id)).length,
+      cloudOnlyCount: cloudHistory.filter(entry => !localHistoryIds.has(entry.id)).length,
+      newestLocalAt: localHistory[0]?.savedAt || null,
+      newestCloudAt: cloudHistory[0]?.savedAt || null
+    }
   };
 }
 
@@ -210,6 +257,34 @@ export function buildStudySyncPlan(options = {}) {
     } else if (local.kind === 'active' && remote.kind === 'active') {
       if (sameContent(local.record, remote.record)) {
         winner = remote;
+      } else if (sameContentExceptVersionHistory(local.record, remote.record)) {
+        const mergedHistory = mergeVersionHistory(local.record.versionHistory, remote.record.versionHistory);
+        if (mergedHistory.conflictingIds.length) {
+          conflicts.push({
+            passage: local.book + ' ' + local.chapter,
+            reason: 'The local and cloud note histories reuse an ID for different snapshots. No data was changed.',
+            differences: {
+              ...describeRecordDifferences(local.record, remote.record),
+              conflictingVersionHistoryIds: mergedHistory.conflictingIds
+            },
+            localUpdatedAt: local.record.updatedAt || null,
+            cloudUpdatedAt: remote.record.updatedAt || null
+          });
+        } else {
+          const localTime = time(local.record.updatedAt);
+          const remoteTime = time(remote.record.updatedAt);
+          const latestUpdatedAt = localTime !== null && (remoteTime === null || localTime > remoteTime)
+            ? local.record.updatedAt
+            : remote.record.updatedAt;
+          winner = {
+            ...remote,
+            record: {
+              ...remote.record,
+              versionHistory: mergedHistory.history,
+              updatedAt: latestUpdatedAt
+            }
+          };
+        }
       } else {
         const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.record.updatedAt,
           local.book + ' ' + local.chapter, 'Local and cloud copies');

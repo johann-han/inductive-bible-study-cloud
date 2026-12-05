@@ -9,6 +9,15 @@ export interface StudySyncConflict {
     stageDifferences: string[];
     activeStageDifferent: boolean;
     metadataDifferences: string[];
+    versionHistory?: {
+      localCount: number;
+      cloudCount: number;
+      localOnlyCount: number;
+      cloudOnlyCount: number;
+      newestLocalAt: string | null;
+      newestCloudAt: string | null;
+    };
+    conflictingVersionHistoryIds?: string[];
   };
   localUpdatedAt?: string | null;
   cloudUpdatedAt?: string | null;

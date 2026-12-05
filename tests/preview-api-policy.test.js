@@ -128,4 +128,7 @@ test('preview connectivity diagnostic is authenticated and probes only the confi
   assert.equal(source.includes('dns.lookup(host, { all: true, verbatim: true })'), true);
   assert.equal(source.includes('net.createConnection({ host: address.address, port, family: address.family })'), true);
   assert.equal(source.includes('recordsChanged: false'), true);
+  assert.equal(source.includes('store.listStudies(auth.user.id)'), true);
+  assert.equal(source.includes("query: 'study_records SELECT'"), true);
+  assert.equal(source.includes("console.error('Azure SQL diagnostic query failed:'"), true);
 });

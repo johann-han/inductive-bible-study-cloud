@@ -1,6 +1,8 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const dns = require('node:dns').promises;
+const net = require('node:net');
 const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
@@ -452,10 +454,93 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return send(res, 200, previewConfig.clientConfig);
     }
-    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons') {
+    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' && url.pathname !== '/api/storage/diagnostics') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
   }
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      return send(res, 405, { error: 'Use GET to run the read-only connectivity diagnostic.' });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error });
+
+    const host = previewConfig.sqlEnv.AZURE_SQL_SERVER;
+    const port = Number(previewConfig.sqlEnv.AZURE_SQL_PORT || 1433);
+    const startedAt = Date.now();
+    let addresses = [];
+    let dnsError = null;
+
+    try {
+      addresses = await dns.lookup(host, { all: true, verbatim: true });
+    } catch (error) {
+      dnsError = error && error.code ? String(error.code) : 'DNS_LOOKUP_FAILED';
+    }
+
+    if (dnsError) {
+      return send(res, 200, {
+        host,
+        port,
+        dns: { ok: false, errorCode: dnsError },
+        tcp: { ok: false, skipped: true },
+        elapsedMs: Date.now() - startedAt,
+        recordsChanged: false
+      });
+    }
+
+    const tcpResults = [];
+    for (const address of addresses.slice(0, 8)) {
+      const result = await new Promise(resolve => {
+        let finished = false;
+        let timer;
+        const socket = net.createConnection({ host: address.address, port, family: address.family });
+        const finish = value => {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          socket.destroy();
+          resolve(value);
+        };
+        timer = setTimeout(() => finish({
+          address: address.address,
+          family: address.family,
+          ok: false,
+          errorCode: 'ETIMEDOUT'
+        }), 7000);
+        socket.once('connect', () => finish({
+          address: address.address,
+          family: address.family,
+          ok: true
+        }));
+        socket.once('error', error => finish({
+          address: address.address,
+          family: address.family,
+          ok: false,
+          errorCode: error && error.code ? String(error.code) : 'TCP_CONNECT_FAILED'
+        }));
+      });
+      tcpResults.push(result);
+      if (result.ok) break;
+    }
+
+    return send(res, 200, {
+      host,
+      port,
+      dns: { ok: true, addresses },
+      tcp: {
+        ok: tcpResults.some(result => result.ok),
+        results: tcpResults
+      },
+      elapsedMs: Date.now() - startedAt,
+      recordsChanged: false
+    });
+  }
+
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
   if (storageMatch) {
     const azureStorageEnabled = IS_PULL_REQUEST_PREVIEW

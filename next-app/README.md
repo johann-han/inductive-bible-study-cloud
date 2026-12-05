@@ -16,7 +16,7 @@ Open `http://localhost:8787/next-preview/index.html`.
 
 ## Isolated Azure SQL preview
 
-When the Render pull-request preview has been explicitly configured with the dedicated `IBS_PREVIEW_*` authentication and Azure SQL evaluation settings, the new IBS top bar exposes **Cloud sync**.
+When the Render pull-request preview has been explicitly configured with the dedicated `IBS_PREVIEW_*` authentication and Azure SQL evaluation settings, the new IBS top bar exposes **Cloud sync**. The signed-in panel includes **Test SQL connection**, a read-only DNS and TCP reachability check for the fixed evaluation SQL hostname and port.
 
 The cloud workflow requires an invited account in the separate IBS Azure Preview Supabase Auth project. Signing in alone does not read or write study records. The user must first inspect the read-only cloud merge preview and separately confirm the initial merge. The new client sends the Supabase access token to the same-origin storage API; Azure SQL credentials remain server-side.
 

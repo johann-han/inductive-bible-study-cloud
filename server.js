@@ -528,14 +528,46 @@ const server = http.createServer(async (req, res) => {
       if (result.ok) break;
     }
 
+    const tcpOk = tcpResults.some(result => result.ok);
+    let sql = { ok: false, skipped: true };
+    if (tcpOk) {
+      try {
+        // Exercise the exact authenticated, owner-scoped SELECT used by Cloud sync.
+        // This is read-only and does not expose the returned study content.
+        const store = getAzureSqlStore(previewConfig.sqlEnv);
+        const rows = await store.listStudies(auth.user.id);
+        sql = { ok: true, query: 'study_records SELECT', returnedRows: rows.length };
+      } catch (error) {
+        const errorCode = error && error.code ? String(error.code).slice(0, 40) : 'AZURE_SQL_QUERY_FAILED';
+        const errorName = error && error.name ? String(error.name).slice(0, 40) : 'Error';
+        const rawNumber = error && Number.isInteger(error.number)
+          ? error.number
+          : error && error.originalError && error.originalError.info && Number.isInteger(error.originalError.info.number)
+            ? error.originalError.info.number
+            : null;
+        console.error('Azure SQL diagnostic query failed:', {
+          code: errorCode,
+          name: errorName,
+          number: rawNumber
+        });
+        sql = {
+          ok: false,
+          errorCode,
+          errorName,
+          ...(rawNumber === null ? {} : { errorNumber: rawNumber })
+        };
+      }
+    }
+
     return send(res, 200, {
       host,
       port,
       dns: { ok: true, addresses },
       tcp: {
-        ok: tcpResults.some(result => result.ok),
+        ok: tcpOk,
         results: tcpResults
       },
+      sql,
       elapsedMs: Date.now() - startedAt,
       recordsChanged: false
     });

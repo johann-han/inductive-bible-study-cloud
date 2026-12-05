@@ -78,4 +78,4 @@ Do not set IBS_AZURE_SQL_ENABLED or IBS_STORAGE_PROVIDER for this preview policy
 7. Confirm `/api/admin/status`, `/api/mentor` and AI routes remain unavailable in this preview.
 8. Confirm the live IBS and Kerygma production services and their production Supabase records remain unchanged.
 
-The connectivity diagnostic tests DNS, TCP reachability, SQL authentication and the owner-scoped study SELECT. It reports only the row count or sanitised SQL error metadata, never study content. Kerygma client acceptance is not part of this PR. Do not open or test the legacy Kerygma interface as part of this release path.
+The connectivity diagnostic tests DNS, TCP reachability, SQL authentication and the owner-scoped study SELECT. It reports the row count, limited passage identities and sanitised SQL error metadata, never study content. Kerygma client acceptance is not part of this PR. Do not open or test the legacy Kerygma interface as part of this release path.

@@ -7,6 +7,7 @@ Render pull-request previews remain API-locked by default. This policy permits o
 - GET /api/config
 - GET or PUT /api/storage/studies
 - GET or PUT /api/storage/sermons
+- GET /api/storage/diagnostics (authenticated, read-only DNS and TCP test against the fixed evaluation SQL endpoint)
 
 Every other /api route remains disabled in a pull-request preview. This includes admin status and invitations, access requests, AI Mentor, sermon AI and standard cross-reference fetching.
 
@@ -77,4 +78,4 @@ Do not set IBS_AZURE_SQL_ENABLED or IBS_STORAGE_PROVIDER for this preview policy
 7. Confirm `/api/admin/status`, `/api/mentor` and AI routes remain unavailable in this preview.
 8. Confirm the live IBS and Kerygma production services and their production Supabase records remain unchanged.
 
-Kerygma client acceptance is not part of this PR. Do not open or test the legacy Kerygma interface as part of this release path.
+The connectivity diagnostic tests DNS and TCP reachability only; a successful TCP connection does not prove SQL credentials or query permissions. Kerygma client acceptance is not part of this PR. Do not open or test the legacy Kerygma interface as part of this release path.

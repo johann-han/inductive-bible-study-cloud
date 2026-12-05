@@ -72,6 +72,25 @@ test('blocks different local and cloud content when local has no trustworthy tim
   assert.equal(plan.rows.length, 0);
 });
 
+test('reports which study fields differ when equal timestamps prevent a safe automatic merge', () => {
+  const local = localDraft({
+    observe: 'Local observation variant.',
+    activeStage: 'interpret',
+    updatedAt: '2026-12-04T10:00:00.000Z'
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [cloudRow()]
+  });
+  assert.equal(plan.conflicts.length, 1);
+  assert.deepEqual(plan.conflicts[0].differences.stageDifferences, ['observe']);
+  assert.equal(plan.conflicts[0].differences.activeStageDifferent, true);
+  assert.deepEqual(plan.conflicts[0].differences.metadataDifferences, []);
+  assert.equal(plan.conflicts[0].localUpdatedAt, plan.conflicts[0].cloudUpdatedAt);
+  assert.equal(plan.rows.length, 0);
+});
+
 test('selects the newer local revision when both copies have explicit timestamps', () => {
   const local = localDraft({
     observe: 'The latest local observation.',

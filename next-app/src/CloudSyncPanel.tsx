@@ -37,6 +37,7 @@ type ConnectivityDiagnostic = {
   port: number;
   dns: { ok: boolean; errorCode?: string; addresses?: Array<{ address: string; family: number }> };
   tcp: { ok: boolean; skipped?: boolean; results?: Array<{ address: string; family: number; ok: boolean; errorCode?: string }> };
+  sql: { ok: boolean; skipped?: boolean; query?: string; returnedRows?: number; errorCode?: string; errorName?: string; errorNumber?: number };
   elapsedMs: number;
   recordsChanged: false;
 };
@@ -148,8 +149,12 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       } else if (!result.tcp.ok) {
         const codes = (result.tcp.results || []).map(item => item.errorCode).filter(Boolean);
         setStatus('Connection test: DNS succeeded, but TCP port ' + result.port + ' is unreachable (' + (codes.join(', ') || 'connection failed') + '). No database records were accessed.');
+      } else if (result.sql.ok) {
+        setStatus('Connection test passed: DNS, TCP port ' + result.port + ' and the authenticated study_records SELECT all succeeded. ' + (result.sql.returnedRows || 0) + ' cloud study record(s) were found. No records were changed.');
+      } else if (result.sql.skipped) {
+        setStatus('Connection test: DNS and TCP port ' + result.port + ' are reachable, but the SQL query was skipped.');
       } else {
-        setStatus('Connection test: DNS and TCP port ' + result.port + ' are reachable. Database authentication and query still need verification.');
+        setStatus('Connection test: network is reachable, but the SQL study query failed (' + (result.sql.errorCode || 'unknown') + (result.sql.errorNumber ? ', number ' + result.sql.errorNumber : '') + '). No records were changed.');
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The connectivity diagnostic failed.');
@@ -317,7 +322,10 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         {diagnostic.dns.ok && <p><strong>Addresses:</strong> {(diagnostic.dns.addresses || []).map(item => item.address).join(', ') || 'None returned'}</p>}
         <p><strong>TCP {diagnostic.port}:</strong> {diagnostic.tcp.ok ? 'Reachable' : 'Not reachable'}</p>
         {(diagnostic.tcp.results || []).map(item => <p key={item.address}><strong>{item.address}:</strong> {item.ok ? 'Connected' : (item.errorCode || 'Failed')}</p>)}
-        <p className="cloud-sync-diagnostic-note">Completed in {diagnostic.elapsedMs} ms. No database records were read or changed.</p>
+        <p><strong>SQL study query:</strong> {diagnostic.sql.skipped ? 'Not run' : diagnostic.sql.ok ? 'Passed' : 'Failed'}</p>
+        {diagnostic.sql.ok && <p><strong>Cloud studies found:</strong> {diagnostic.sql.returnedRows ?? 0}</p>}
+        {!diagnostic.sql.ok && !diagnostic.sql.skipped && <p><strong>SQL error:</strong> {diagnostic.sql.errorCode || 'Unknown'}{diagnostic.sql.errorNumber ? ' · ' + diagnostic.sql.errorNumber : ''} ({diagnostic.sql.errorName || 'Error'})</p>}
+        <p className="cloud-sync-diagnostic-note">Completed in {diagnostic.elapsedMs} ms. This performed a read-only study query; no database records were changed.</p>
       </div>}
       {plan && <div className="cloud-sync-preview">
         <h3>Read-only merge preview</h3>

@@ -366,7 +366,16 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         {plan.summary.localDeleted > 0 && <p>{plan.summary.localDeleted} local deletion(s) will be retained as recoverable cloud tombstones.</p>}
         {plan.conflicts.length > 0 && <div className="cloud-sync-conflicts">
           <strong>{plan.conflicts.length} conflict(s) require review</strong>
-          <ul>{plan.conflicts.map((item, index) => <li key={item.passage + index}><strong>{item.passage}:</strong> {item.reason}</li>)}</ul>
+          <ul>{plan.conflicts.map((item, index) => <li key={item.passage + index}>
+            <strong>{item.passage}:</strong> {item.reason}
+            {item.differences && <div className="cloud-sync-conflict-details">
+              <span>Different stage notes: {item.differences.stageDifferences.length ? item.differences.stageDifferences.join(', ') : 'none'}</span>
+              <span>Active stage differs: {item.differences.activeStageDifferent ? 'yes' : 'no'}</span>
+              <span>Different metadata: {item.differences.metadataDifferences.length ? item.differences.metadataDifferences.join(', ') : 'none'}</span>
+              <span>Local revision: {item.localUpdatedAt || 'missing'}</span>
+              <span>Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
+            </div>}
+          </li>)}</ul>
           <p>No cloud rows have been changed. Export your local workspace before resolving these conflicts.</p>
         </div>}
         {plan.conflicts.length === 0 && <p>{plan.summary.rowsToSave} study record(s) will be saved. The preview has not written to Azure SQL.</p>}

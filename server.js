@@ -536,7 +536,19 @@ const server = http.createServer(async (req, res) => {
         // This is read-only and does not expose the returned study content.
         const store = getAzureSqlStore(previewConfig.sqlEnv);
         const rows = await store.listStudies(auth.user.id);
-        sql = { ok: true, query: 'study_records SELECT', returnedRows: rows.length };
+        sql = {
+          ok: true,
+          query: 'study_records SELECT',
+          returnedRows: rows.length,
+          // Return only minimal identifying metadata for the authenticated owner.
+          // Study-stage text and other private content are never returned here.
+          studies: rows.map(row => ({
+            book: String(row.book || ''),
+            chapter: Number(row.chapter),
+            updatedAt: row.updated_at || null,
+            deleted: Boolean(row.deleted_at)
+          }))
+        };
       } catch (error) {
         const errorCode = error && error.code ? String(error.code).slice(0, 40) : 'AZURE_SQL_QUERY_FAILED';
         const errorName = error && error.name ? String(error.name).slice(0, 40) : 'Error';

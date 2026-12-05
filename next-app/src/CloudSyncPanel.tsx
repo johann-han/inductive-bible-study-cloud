@@ -88,11 +88,24 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         });
         const existing = await created.auth.getSession();
         if (cancelled) return;
+        if (existing.error) throw new Error(existing.error.message || 'The preview sign-in session could not be restored.');
+        const workspaceOwnership = existing.data.session
+          ? assertWorkspaceOwner(window.localStorage, existing.data.session.user.id)
+          : null;
         setConfig(resolved);
         setClient(created);
-        if (existing.error) throw new Error(existing.error.message || 'The preview sign-in session could not be restored.');
         setSession(existing.data.session);
-        setStatus(existing.data.session ? 'Signed in · review cloud studies before syncing' : 'Cloud storage ready · sign in with your invited preview account');
+        if (existing.data.session && workspaceOwnership && workspaceOwnership.ownerId) {
+          // A previously confirmed workspace can resume synchronisation after a page reload.
+          // An unowned workspace still requires an explicit first-merge confirmation.
+          setCloudConnected(true);
+          setStatus('Cloud workspace recognised · checking for unsynchronised changes…');
+        } else {
+          setCloudConnected(false);
+          setStatus(existing.data.session
+            ? 'Signed in · review cloud studies before syncing'
+            : 'Cloud storage ready · sign in with your invited preview account');
+        }
       })
       .catch(reason => {
         if (!cancelled) setStatus(reason instanceof Error ? reason.message : 'Cloud storage is unavailable in this preview.');
@@ -119,9 +132,16 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     try {
       const result = await client.auth.signInWithPassword({ email: email.trim(), password });
       if (result.error || !result.data.session) throw new Error(result.error?.message || 'Preview sign-in did not return a session.');
+      const workspaceOwnership = assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
       setSession(result.data.session);
       setPassword('');
-      setStatus('Signed in · no study records have been read or changed yet');
+      if (workspaceOwnership.ownerId) {
+        setCloudConnected(true);
+        setStatus('Cloud workspace recognised · checking for unsynchronised changes…');
+      } else {
+        setCloudConnected(false);
+        setStatus('Signed in · no study records have been read or changed yet');
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Preview sign-in failed.');
     } finally {

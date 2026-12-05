@@ -37,7 +37,7 @@ type ConnectivityDiagnostic = {
   port: number;
   dns: { ok: boolean; errorCode?: string; addresses?: Array<{ address: string; family: number }> };
   tcp: { ok: boolean; skipped?: boolean; results?: Array<{ address: string; family: number; ok: boolean; errorCode?: string }> };
-  sql: { ok: boolean; skipped?: boolean; query?: string; returnedRows?: number; errorCode?: string; errorName?: string; errorNumber?: number };
+  sql: { ok: boolean; skipped?: boolean; query?: string; returnedRows?: number; studies?: Array<{ book: string; chapter: number; updatedAt: string | null; deleted: boolean }>; errorCode?: string; errorName?: string; errorNumber?: number };
   elapsedMs: number;
   recordsChanged: false;
 };
@@ -324,6 +324,14 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         {(diagnostic.tcp.results || []).map(item => <p key={item.address}><strong>{item.address}:</strong> {item.ok ? 'Connected' : (item.errorCode || 'Failed')}</p>)}
         <p><strong>SQL study query:</strong> {diagnostic.sql.skipped ? 'Not run' : diagnostic.sql.ok ? 'Passed' : 'Failed'}</p>
         {diagnostic.sql.ok && <p><strong>Cloud studies found:</strong> {diagnostic.sql.returnedRows ?? 0}</p>}
+        {diagnostic.sql.ok && diagnostic.sql.studies && diagnostic.sql.studies.length > 0 && <div className="cloud-sync-study-identities">
+          <strong>Cloud study identities</strong>
+          <ul>{diagnostic.sql.studies.map(study => <li key={study.book + '|' + study.chapter}>
+            <span>{study.book} {study.chapter}</span>
+            <span>{study.deleted ? 'Recently Deleted' : 'Active'}</span>
+          </li>)}</ul>
+          <p>Only passage references and deletion status are shown. Study notes are not included.</p>
+        </div>}
         {!diagnostic.sql.ok && !diagnostic.sql.skipped && <p><strong>SQL error:</strong> {diagnostic.sql.errorCode || 'Unknown'}{diagnostic.sql.errorNumber ? ' · ' + diagnostic.sql.errorNumber : ''} ({diagnostic.sql.errorName || 'Error'})</p>}
         <p className="cloud-sync-diagnostic-note">Completed in {diagnostic.elapsedMs} ms. This performed a read-only study query; no database records were changed.</p>
       </div>}

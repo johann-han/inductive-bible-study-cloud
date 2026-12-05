@@ -94,6 +94,28 @@ function sameContent(left, right) {
   return stableJson(recordContent(left)) === stableJson(recordContent(right));
 }
 
+function describeRecordDifferences(local, remote) {
+  const stageDifferences = STAGES.filter(stage => local.sections[stage] !== remote.sections[stage]);
+  const metadataDifferences = CLOUD_METADATA_FIELDS.filter(field =>
+    stableJson(local[field] ?? null) !== stableJson(remote[field] ?? null)
+  );
+  return {
+    stageDifferences,
+    activeStageDifferent: local.activeSection !== remote.activeSection,
+    metadataDifferences
+  };
+}
+
+function withConflictDetails(conflict, local, remote) {
+  if (!conflict) return conflict;
+  return {
+    ...conflict,
+    differences: describeRecordDifferences(local.record, remote.record),
+    localUpdatedAt: local.record.updatedAt || null,
+    cloudUpdatedAt: remote.record.updatedAt || null
+  };
+}
+
 function chooseByTimestamp(local, remote, localTimestamp, remoteTimestamp, passage, conflictLabel) {
   const localTime = time(localTimestamp);
   const remoteTime = time(remoteTimestamp);
@@ -192,7 +214,7 @@ export function buildStudySyncPlan(options = {}) {
         const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.record.updatedAt,
           local.book + ' ' + local.chapter, 'Local and cloud copies');
         winner = result.winner;
-        if (result.conflict) conflicts.push(result.conflict);
+        if (result.conflict) conflicts.push(withConflictDetails(result.conflict, local, remote));
       }
     } else if (local.kind === 'deleted' && remote.kind === 'deleted') {
       if (sameContent(local.record, remote.record)) {

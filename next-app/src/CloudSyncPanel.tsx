@@ -32,6 +32,14 @@ type Props = {
   onWorkspaceBound?: () => void;
 };
 type CloudPreview = { plan: Plan; cloudRows: number };
+type ConnectivityDiagnostic = {
+  host: string;
+  port: number;
+  dns: { ok: boolean; errorCode?: string; addresses?: Array<{ address: string; family: number }> };
+  tcp: { ok: boolean; skipped?: boolean; results?: Array<{ address: string; family: number; ok: boolean; errorCode?: string }> };
+  elapsedMs: number;
+  recordsChanged: false;
+};
 
 function signature(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(signature).join(',') + ']';
@@ -53,6 +61,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const [preview, setPreview] = useState<CloudPreview | null>(null);
+  const [diagnostic, setDiagnostic] = useState<ConnectivityDiagnostic | null>(null);
   const [cloudConnected, setCloudConnected] = useState(false);
   const syncedSignatureRef = useRef('');
   const syncInFlightRef = useRef(false);
@@ -114,6 +123,36 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       setStatus('Signed in · no study records have been read or changed yet');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Preview sign-in failed.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const runConnectivityDiagnostic = async () => {
+    setWorking(true);
+    setError('');
+    setDiagnostic(null);
+    try {
+      const activeSession = await currentSession();
+      const response = await fetch('/api/storage/diagnostics', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + activeSession.access_token },
+        cache: 'no-store'
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'The Azure SQL connectivity diagnostic failed.');
+      const result = payload as ConnectivityDiagnostic;
+      setDiagnostic(result);
+      if (!result.dns.ok) {
+        setStatus('Connection test: DNS lookup failed (' + (result.dns.errorCode || 'unknown') + '). No database records were accessed.');
+      } else if (!result.tcp.ok) {
+        const codes = (result.tcp.results || []).map(item => item.errorCode).filter(Boolean);
+        setStatus('Connection test: DNS succeeded, but TCP port ' + result.port + ' is unreachable (' + (codes.join(', ') || 'connection failed') + '). No database records were accessed.');
+      } else {
+        setStatus('Connection test: DNS and TCP port ' + result.port + ' are reachable. Database authentication and query still need verification.');
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The connectivity diagnostic failed.');
     } finally {
       setWorking(false);
     }
@@ -191,6 +230,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       setSession(null);
       setCloudConnected(false);
       setPreview(null);
+      setDiagnostic(null);
       syncedSignatureRef.current = '';
       setStatus('Signed out · local study data retained');
     } catch (reason) {
@@ -266,9 +306,18 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         <p>Signed in as <strong>{session.user.email || 'preview user'}</strong></p>
         <p className="cloud-sync-boundary">Only this preview account can access its Azure SQL study records. After the first confirmed sync, this browser workspace is bound to this account. Use a separate browser profile for another test user.</p>
         <div className="cloud-sync-actions">
+          <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>
           <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Preview cloud studies'}</button>
           <button className="cloud-sync-text-button" type="button" onClick={signOut} disabled={working}>Sign out</button>
         </div>
+      </div>}
+      {diagnostic && <div className="cloud-sync-diagnostic" role="status">
+        <h3>Network diagnostic</h3>
+        <p><strong>DNS:</strong> {diagnostic.dns.ok ? 'Resolved' : 'Failed · ' + (diagnostic.dns.errorCode || 'unknown')}</p>
+        {diagnostic.dns.ok && <p><strong>Addresses:</strong> {(diagnostic.dns.addresses || []).map(item => item.address).join(', ') || 'None returned'}</p>}
+        <p><strong>TCP {diagnostic.port}:</strong> {diagnostic.tcp.ok ? 'Reachable' : 'Not reachable'}</p>
+        {(diagnostic.tcp.results || []).map(item => <p key={item.address}><strong>{item.address}:</strong> {item.ok ? 'Connected' : (item.errorCode || 'Failed')}</p>)}
+        <p className="cloud-sync-diagnostic-note">Completed in {diagnostic.elapsedMs} ms. No database records were read or changed.</p>
       </div>}
       {plan && <div className="cloud-sync-preview">
         <h3>Read-only merge preview</h3>

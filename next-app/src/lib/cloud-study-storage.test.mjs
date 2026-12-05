@@ -91,6 +91,70 @@ test('reports which study fields differ when equal timestamps prevent a safe aut
   assert.equal(plan.rows.length, 0);
 });
 
+test('merges distinct local and cloud version-history snapshots when the four study stages match', () => {
+  const first = {
+    id: 'history-cloud-1',
+    savedAt: '2026-12-03T09:00:00.000Z',
+    activeStage: 'observe',
+    sections: { observe: 'Older observation.', interpret: 'Older interpretation.', doctrine: 'Older doctrine.', apply: 'Older application.' }
+  };
+  const second = {
+    id: 'history-local-2',
+    savedAt: '2026-12-04T09:00:00.000Z',
+    activeStage: 'observe',
+    sections: { observe: 'Another saved observation.', interpret: 'Older interpretation.', doctrine: 'Older doctrine.', apply: 'Older application.' }
+  };
+  const remote = cloudRow();
+  remote.sections._versionHistory = [first];
+  const local = localDraft({
+    cloudMetadata: { versionHistory: [second] }
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote]
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows.length, 1);
+  assert.deepEqual(
+    plan.rows[0].sections._versionHistory.map(item => item.id),
+    ['history-local-2', 'history-cloud-1']
+  );
+  assert.deepEqual(
+    plan.drafts['Obadiah|1'].versionHistory.map(item => item.id),
+    ['history-local-2', 'history-cloud-1']
+  );
+});
+
+test('blocks duplicate version-history IDs when the snapshots have different content', () => {
+  const remote = cloudRow();
+  remote.sections._versionHistory = [{
+    id: 'same-history-id',
+    savedAt: '2026-12-03T09:00:00.000Z',
+    activeStage: 'observe',
+    sections: { observe: 'Cloud snapshot.', interpret: '', doctrine: '', apply: '' }
+  }];
+  const local = localDraft({
+    cloudMetadata: {
+      versionHistory: [{
+        id: 'same-history-id',
+        savedAt: '2026-12-03T09:00:00.000Z',
+        activeStage: 'observe',
+        sections: { observe: 'Different local snapshot.', interpret: '', doctrine: '', apply: '' }
+      }]
+    }
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote]
+  });
+  assert.equal(plan.conflicts.length, 1);
+  assert.match(plan.conflicts[0].reason, /reuse an ID for different snapshots/);
+  assert.deepEqual(plan.conflicts[0].differences.conflictingVersionHistoryIds, ['same-history-id']);
+  assert.equal(plan.rows.length, 0);
+});
+
 test('selects the newer local revision when both copies have explicit timestamps', () => {
   const local = localDraft({
     observe: 'The latest local observation.',

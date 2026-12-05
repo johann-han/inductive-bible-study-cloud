@@ -100,6 +100,7 @@ test('preview API is restricted to config and the two storage endpoints', () => 
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
   assert.equal(isPreviewApiPathAllowed('/api/admin/status'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
@@ -116,4 +117,15 @@ test('server selects preview credentials for preview storage and does not use th
   assert.match(source, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
   assert.match(source, /getAzureSqlStore\(IS_PULL_REQUEST_PREVIEW \? previewConfig\.sqlEnv : process\.env\)/);
   assert.match(source, /IS_PULL_REQUEST_PREVIEW\s*\?\s*!!\(previewConfig && previewConfig\.enabled\)\s*:\s*process\.env\.IBS_AZURE_SQL_ENABLED === 'true'/);
+});
+
+test('preview connectivity diagnostic is authenticated and probes only the configured evaluation SQL host and port', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(source, /url\\.pathname === '\/api\/storage\/diagnostics'/);
+  assert.match(source, /verifySupabaseRequestUser\\(req, \\{/);
+  assert.match(source, /const host = previewConfig\\.sqlEnv\\.AZURE_SQL_SERVER/);
+  assert.match(source, /const port = Number\\(previewConfig\\.sqlEnv\\.AZURE_SQL_PORT \\|\\| 1433\\)/);
+  assert.match(source, /dns\\.lookup\\(host, \\{ all: true, verbatim: true \\}\\)/);
+  assert.match(source, /net\\.createConnection\\(\\{ host: address\\.address, port, family: address\\.family \\}\\)/);
+  assert.match(source, /recordsChanged: false/);
 });

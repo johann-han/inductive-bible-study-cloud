@@ -35,3 +35,6 @@
 .cloud-sync-study-identities li{display:flex;justify-content:space-between;gap:12px;padding:7px 9px;background:#f1f5f1;border-radius:7px;font-size:12px;color:#33483b}
 .cloud-sync-study-identities li span:last-child{color:#63766a;white-space:nowrap}
 .cloud-sync-study-identities p{font-size:11px;color:#6c7a71;line-height:1.4;margin:0}
+
+.cloud-sync-conflict-details{display:grid;gap:3px;margin:7px 0 4px;padding:8px 9px;border-left:2px solid #d8b8ae;background:#fffdfc;border-radius:5px}
+.cloud-sync-conflict-details span{font-size:11px;line-height:1.4;color:#76544d;overflow-wrap:anywhere}

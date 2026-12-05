@@ -130,5 +130,7 @@ test('preview connectivity diagnostic is authenticated and probes only the confi
   assert.equal(source.includes('recordsChanged: false'), true);
   assert.equal(source.includes('store.listStudies(auth.user.id)'), true);
   assert.equal(source.includes("query: 'study_records SELECT'"), true);
+  assert.equal(source.includes('studies: rows.map(row => ({'), true);
+  assert.equal(source.includes('deleted: Boolean(row.deleted_at)'), true);
   assert.equal(source.includes("console.error('Azure SQL diagnostic query failed:'"), true);
 });

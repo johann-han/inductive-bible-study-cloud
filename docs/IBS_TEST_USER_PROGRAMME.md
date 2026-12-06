@@ -30,7 +30,7 @@ Configure the following variables on the **separate published new IBS service**:
 | `SUPABASE_URL` | Production Supabase project URL |
 | `SUPABASE_ANON_KEY` | Production Supabase publishable/anon key; safe to return as public config |
 | `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`) | Server-only access to access requests, tester roster, quotas and feedback |
-| `IBS_ADMIN_EMAILS` | Comma-separated, verified administrator email addresses |
+| `IBS_ADMIN_EMAILS` | Initial administrator: `ibs-admin@woordvanlewe.co.za`. The address must belong to an email-confirmed Supabase Auth account. Additional verified administrators may be comma-separated. |
 | `IBS_INVITE_REDIRECT_URL` | Exact HTTPS URL of the **published new React IBS application**; required, with no fallback to the legacy site root |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 | `CLOUDFLARE_API_TOKEN` | Server-only Workers AI token with Workers AI permissions |
@@ -70,7 +70,7 @@ The production tester tables and grants are installed, but Supabase Auth deliver
 2. Enable email confirmations in **Authentication → Providers → Email**.
 3. Configure a verified custom SMTP sender in **Authentication → SMTP Settings** and use a sender on a trusted domain. The custom SMTP service must be able to deliver invitation and password-recovery messages.
 4. Add the exact deployed new IBS origin to **Authentication → URL Configuration → Redirect URLs** and set the Site URL appropriately. Set the Render variable `IBS_INVITE_REDIRECT_URL` to the same final new-IBS URL.
-5. Verify the administrator address in `IBS_ADMIN_EMAILS` matches an email-confirmed Supabase account.
+5. The initial administrator is `ibs-admin@woordvanlewe.co.za`. Create/invite this account in production Supabase Auth, ensure the user accepts the invitation and confirms the email, and verify the address matches `IBS_ADMIN_EMAILS`.
 
 The production Security Advisor currently reports **Leaked Password Protection Disabled**. Supabase documentation says checking new passwords against HaveIBeenPwned is available on the Pro plan and above. Enable it in the Auth password settings if the project plan supports it. Until then, keep the app's 10-character minimum and configure the strongest password requirements available in Auth settings. This is a hardening warning, not evidence of unauthorised access or a failure of the database RLS checks.
 

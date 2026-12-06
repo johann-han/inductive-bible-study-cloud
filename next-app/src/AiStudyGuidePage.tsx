@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react';
+import { getIbsSupabaseClient, type SupabaseSession } from './lib/ibs-auth';
+
+type Quota = {
+  requests_used: number;
+  requests_limit: number;
+  neurons_used: number;
+  neurons_limit: number;
+  requests_remaining: number;
+  neurons_remaining: number;
+};
+
+type Message = { role: 'user' | 'assistant'; content: string };
+
+type Props = {
+  book: string;
+  chapter: number;
+  translation: string;
+  stage: string;
+  passageText: string;
+  notes: string;
+};
+
+export default function AiStudyGuidePage({ book, chapter, translation, stage, passageText, notes }: Props) {
+  const [session, setSession] = useState<SupabaseSession | null>(null);
+  const [aiConfigured, setAiConfigured] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [quota, setQuota] = useState<Quota | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    fetch('/api/config', { cache: 'no-store' })
+      .then(async response => {
+        const config = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(config.error || 'AI configuration could not be loaded.');
+        setAiConfigured(Boolean(config.aiConfigured && config.aiProvider === 'cloudflare'));
+        if (!config.supabaseUrl || !config.supabaseAnonKey) return;
+        const client = getIbsSupabaseClient(config.supabaseUrl, config.supabaseAnonKey);
+        const result = await client.auth.getSession();
+        if (result.error) throw new Error(result.error.message);
+        if (cancelled) return;
+        setSession(result.data.session);
+        const listener = client.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+        unsubscribe = () => listener.data.subscription.unsubscribe();
+      })
+      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'AI guide setup failed.'); });
+    return () => { cancelled = true; unsubscribe?.(); };
+  }, []);
+
+  useEffect(() => {
+    if (!session?.access_token) return;
+    let cancelled = false;
+    fetch('/api/account/limits', { headers: { Authorization: 'Bearer ' + session.access_token }, cache: 'no-store' })
+      .then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'AI allowance is unavailable.');
+        if (!cancelled) setQuota(result.quota || null);
+      })
+      .catch(reason => { if (!cancelled) setNotice(reason instanceof Error ? reason.message : 'AI allowance could not be loaded.'); });
+    return () => { cancelled = true; };
+  }, [session?.access_token]);
+
+  const submitQuestion = async () => {
+    if (!session || !question.trim() || working || !aiConfigured) return;
+    const userMessage = question.trim().slice(0, 5000);
+    const prior = messages.slice(-6);
+    setQuestion('');
+    setError('');
+    setNotice('');
+    setMessages(current => [...current, { role: 'user', content: userMessage }]);
+    setWorking(true);
+    try {
+      const response = await fetch('/api/ibs/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + session.access_token
+        },
+        body: JSON.stringify({
+          question: userMessage,
+          context: {
+            book,
+            chapter,
+            translation,
+            activeStudyStage: stage,
+            passageText,
+            notes
+          },
+          history: prior
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (result.quota) setQuota(result.quota);
+      if (!response.ok) throw new Error(result.error || 'The AI request could not be completed.');
+      setMessages(current => [...current, { role: 'assistant', content: result.answer }]);
+      setQuota(result.quota || null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The AI request failed.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return <div className="release-page ai-guide-page">
+    <div className="release-page-heading">
+      <div className="eyebrow">INDUCTIVE STUDY SUPPORT</div>
+      <h1>AI Study Guide</h1>
+      <p>Ask a focused question about the passage. The guide uses the current Bible reference, study stage and available notes as context. It should help you examine the text rather than replace your own observation and interpretation.</p>
+    </div>
+    {!aiConfigured && <p className="release-alert release-alert-info">Cloudflare Workers AI is not enabled in this environment. The isolated Azure SQL preview does not use production AI credentials.</p>}
+    {!session && <section className="release-card"><h2>Sign in to use the AI Study Guide</h2><p>AI access is available only to approved test users. Open Account &amp; Registration to sign in or request access.</p></section>}
+    {session && <section className="release-card ai-chat-card">
+      <div className="ai-context-strip"><strong>{book} {chapter}</strong><span>{translation} · {stage.charAt(0).toUpperCase()+stage.slice(1)}</span><span>{notes.trim() ? 'Study notes included' : 'No study notes entered yet'}</span></div>
+      {quota && <div className="ai-quota-line"><span>{quota.requests_remaining} of {quota.requests_limit} AI requests remaining today</span><span>{quota.neurons_remaining.toLocaleString()} shared neurons remaining</span></div>}
+      {notice && <p className="release-alert release-alert-info" role="status">{notice}</p>}
+      <div className="ai-chat-messages" aria-live="polite">
+        {!messages.length && <div className="ai-chat-welcome"><strong>Begin with the text.</strong><p>Ask one question about the wording, structure, repeated ideas, linking words or meaning of {book} {chapter}.</p></div>}
+        {messages.map((message,index) => <article className={'ai-chat-message '+message.role} key={index}><strong>{message.role === 'user' ? 'You' : 'IBS Study Guide'}</strong><p>{message.content}</p></article>)}
+        {working && <div className="ai-chat-message assistant"><strong>IBS Study Guide</strong><p>Examining your question…</p></div>}
+      </div>
+      {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}
+      <label className="ai-question-label">Your question<textarea rows={4} value={question} onChange={event => setQuestion(event.target.value)} maxLength={5000} placeholder="What does the repeated contrast in this passage contribute to the author's argument?"/></label>
+      <div className="release-form-footer"><span>Each submitted question uses one daily AI request.</span><button className="primary-button" type="button" onClick={submitQuestion} disabled={!aiConfigured || !question.trim() || working || !quota?.requests_remaining}>{working ? 'Working…' : 'Ask the Study Guide'}</button></div>
+    </section>}
+  </div>;
+}

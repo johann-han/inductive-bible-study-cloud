@@ -32,6 +32,7 @@ function loadEnv() {
 }
 loadEnv();
 const IS_PULL_REQUEST_PREVIEW = process.env.IS_PULL_REQUEST === 'true';
+const IS_NEXT_APP_PRODUCTION = process.env.IBS_NEXT_APP_PRODUCTION === 'true';
 const PORT = Number(process.env.PORT || 8787);
 const MODEL = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
@@ -399,7 +400,8 @@ async function sendIbsInvitation(email, serviceKey) {
   if (!process.env.SUPABASE_URL) {
     return { ok: false, status: 503, error: 'The sign-in service is not configured.' };
   }
-  const redirectTo = String(process.env.IBS_INVITE_REDIRECT_URL || '').trim();
+  const configuredRedirect = String(process.env.IBS_INVITE_REDIRECT_URL || '').trim();
+  const redirectTo = configuredRedirect || (IS_NEXT_APP_PRODUCTION ? '' : 'https://study.woordvanlewe.co.za/');
   if (!redirectTo) {
     return { ok: false, status: 503, error: 'The invitation redirect URL must be configured to the published new IBS application before test-user invitations can be sent.' };
   }
@@ -743,7 +745,9 @@ const server = http.createServer(async (req, res) => {
   if (storageMatch) {
     const storageProvider = IS_PULL_REQUEST_PREVIEW
       ? 'azure_sql'
-      : String(process.env.IBS_STORAGE_PROVIDER || (process.env.IBS_AZURE_SQL_ENABLED === 'true' ? 'azure_sql' : 'supabase')).trim().toLowerCase();
+      : IS_NEXT_APP_PRODUCTION
+        ? String(process.env.IBS_STORAGE_PROVIDER || 'supabase').trim().toLowerCase()
+        : process.env.IBS_AZURE_SQL_ENABLED === 'true' ? 'azure_sql' : 'disabled';
     if (!['azure_sql', 'supabase'].includes(storageProvider)) {
       return send(res, 503, { error: 'The configured IBS storage provider is not supported.' });
     }
@@ -946,6 +950,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/account/activate') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
@@ -960,6 +965,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/account/limits') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
@@ -972,6 +978,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/tester/feedback') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
@@ -1010,6 +1017,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/admin/tester-dashboard') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to view the tester programme.' });
@@ -1022,6 +1030,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/admin/tester-settings') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to change tester limits.' });
@@ -1056,6 +1065,7 @@ const server = http.createServer(async (req, res) => {
     ? url.pathname.match(/^\/api\/admin\/tester-accounts\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)
     : null;
   if (testerAccountAction) {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to change tester accounts.' });
@@ -1089,6 +1099,7 @@ const server = http.createServer(async (req, res) => {
     ? url.pathname.match(/^\/api\/admin\/tester-feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/status$/i)
     : null;
   if (feedbackStatusAction) {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to update tester feedback.' });
@@ -1112,6 +1123,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/admin/tester-feedback') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to view tester feedback.' });
@@ -1177,26 +1189,31 @@ const server = http.createServer(async (req, res) => {
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return send(res, 400, { error: 'Enter a valid email address.' });
       }
-      const reservation = await reserveTesterSeat(email);
-      if (!reservation?.allowed) {
-        const message = reservation?.reason === 'cohort_full'
-          ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
-          : reservation?.reason === 'already_reserved'
-            ? 'This email address already has a reserved tester place.'
-            : 'A tester place could not be reserved.';
-        return send(res, reservation?.reason === 'cohort_full' ? 409 : 409, { error: message });
+      if (IS_NEXT_APP_PRODUCTION) {
+        const reservation = await reserveTesterSeat(email);
+        if (!reservation?.allowed) {
+          const message = reservation?.reason === 'cohort_full'
+            ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
+            : reservation?.reason === 'already_reserved'
+              ? 'This email address already has a reserved tester place.'
+              : 'A tester place could not be reserved.';
+          return send(res, 409, { error: message });
+        }
+        const invitation = await sendIbsInvitation(email, serviceKey);
+        if (!invitation.ok) {
+          await revokeTesterReservation(email);
+          return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+        }
+        return send(res, 200, {
+          ok: true,
+          message: 'Invitation email sent to ' + email + '.',
+          seatsUsed: reservation.seats_used,
+          maxTesters: reservation.max_testers
+        });
       }
       const invitation = await sendIbsInvitation(email, serviceKey);
-      if (!invitation.ok) {
-        await revokeTesterReservation(email);
-        return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
-      }
-      return send(res, 200, {
-        ok: true,
-        message: 'Invitation email sent to ' + email + '.',
-        seatsUsed: reservation.seats_used,
-        maxTesters: reservation.max_testers
-      });
+      if (!invitation.ok) return send(res, invitation.status || 502, { error: invitation.error });
+      return send(res, 200, { ok: true, message: 'Invitation email sent to ' + email + '.' });
     } catch (error) {
       return send(res, error.statusCode || 502, {
         error: error.statusCode === 400 || error.statusCode === 413
@@ -1235,17 +1252,22 @@ const server = http.createServer(async (req, res) => {
       if (request.status !== 'pending') return send(res, 409, { error: 'This access request has already been reviewed.' });
 
       if (action === 'invite') {
-        const reservation = await reserveTesterSeat(String(request.email || '').toLowerCase());
-        if (!reservation?.allowed) {
-          const reason = reservation?.reason === 'cohort_full'
-            ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
-            : 'This request cannot reserve a tester place because the email already has a reserved or active account.';
-          return send(res, 409, { error: reason });
-        }
-        const invitation = await sendIbsInvitation(String(request.email || '').toLowerCase(), serviceKey);
-        if (!invitation.ok) {
-          await revokeTesterReservation(String(request.email || '').toLowerCase());
-          return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+        if (IS_NEXT_APP_PRODUCTION) {
+          const reservation = await reserveTesterSeat(String(request.email || '').toLowerCase());
+          if (!reservation?.allowed) {
+            const reason = reservation?.reason === 'cohort_full'
+              ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
+              : 'This request cannot reserve a tester place because the email already has a reserved or active account.';
+            return send(res, 409, { error: reason });
+          }
+          const invitation = await sendIbsInvitation(String(request.email || '').toLowerCase(), serviceKey);
+          if (!invitation.ok) {
+            await revokeTesterReservation(String(request.email || '').toLowerCase());
+            return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+          }
+        } else {
+          const invitation = await sendIbsInvitation(String(request.email || '').toLowerCase(), serviceKey);
+          if (!invitation.ok) return send(res, invitation.status || 502, { error: invitation.error });
         }
       }
 
@@ -1292,7 +1314,7 @@ const server = http.createServer(async (req, res) => {
       openrouterConfigured: !!process.env.OPENROUTER_API_KEY,
       cloudflareConfigured,
       cloudflareModel: cloudflareConfigured ? cloudflareModel : '',
-      testerProgrammeConfigured: Boolean(process.env.SUPABASE_URL && getSupabaseServiceKey()),
+      testerProgrammeConfigured: Boolean(IS_NEXT_APP_PRODUCTION && process.env.SUPABASE_URL && getSupabaseServiceKey()),
       aiConfigured: Boolean(aiProvider),
       aiProvider
     });
@@ -1434,6 +1456,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (req.method === 'POST' && url.pathname === '/api/ibs/ai') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) {

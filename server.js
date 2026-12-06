@@ -9,6 +9,7 @@ const { getStaticContentType } = require('./lib/static-content-type');
 const { createAzureSqlStore } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
+const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response');
 
 let azureSqlStore = null;
 
@@ -543,29 +544,6 @@ async function ensureActiveTester(user) {
   account = Array.isArray(updated) ? updated[0] || null : null;
   if (!account) throw Object.assign(new Error('This account has not been approved for the IBS test programme.'), { statusCode: 403 });
   return account;
-}
-
-function extractCloudflareAssistantText(payload) {
-  const candidates = [
-    payload?.choices?.[0]?.message?.content,
-    payload?.result?.choices?.[0]?.message?.content,
-    payload?.result?.response,
-    payload?.result?.output_text,
-    payload?.output_text
-  ];
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
-    if (Array.isArray(candidate)) {
-      const text = candidate
-        .filter(part => part && typeof part === 'object' && typeof part.text === 'string' &&
-          (part.type === 'text' || part.type == null))
-        .map(part => part.text)
-        .join('\\n')
-        .trim();
-      if (text) return text;
-    }
-  }
-  return '';
 }
 
 async function getTesterQuota(userId) {

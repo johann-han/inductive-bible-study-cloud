@@ -545,6 +545,29 @@ async function ensureActiveTester(user) {
   return account;
 }
 
+function extractCloudflareAssistantText(payload) {
+  const candidates = [
+    payload?.choices?.[0]?.message?.content,
+    payload?.result?.choices?.[0]?.message?.content,
+    payload?.result?.response,
+    payload?.result?.output_text,
+    payload?.output_text
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+    if (Array.isArray(candidate)) {
+      const text = candidate
+        .filter(part => part && typeof part === 'object' && typeof part.text === 'string' &&
+          (part.type === 'text' || part.type == null))
+        .map(part => part.text)
+        .join('\\n')
+        .trim();
+      if (text) return text;
+    }
+  }
+  return '';
+}
+
 async function getTesterQuota(userId) {
   const rows = await supabaseServiceRequest('/rest/v1/rpc/get_ibs_ai_quota', {
     method: 'POST',
@@ -1517,15 +1540,24 @@ const server = http.createServer(async (req, res) => {
         quotaReservation = null;
         return send(res, 503, { error: 'The configured Cloudflare AI model identifier is invalid.' });
       }
+      // Use Cloudflare's OpenAI-compatible chat-completions endpoint. Gemma 4
+      // has a built-in reasoning mode; disable it for this short study-guide
+      // workflow so the response contains user-facing answer text.
       const endpoint = 'https://api.cloudflare.com/client/v4/accounts/' +
-        encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + '/ai/run/' + model;
+        encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + '/ai/v1/chat/completions';
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           Authorization: 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ messages, temperature: 0.3, max_tokens: maxOutputTokens }),
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.3,
+          max_completion_tokens: maxOutputTokens,
+          chat_template_kwargs: { enable_thinking: false }
+        }),
         signal: AbortSignal.timeout(60000)
       });
       const data = await response.json().catch(() => ({}));
@@ -1540,13 +1572,8 @@ const server = http.createServer(async (req, res) => {
             : 'The AI study guide could not complete this request. Your request allowance has been returned.'
         });
       }
-      const result = data.result || {};
-      const answer = typeof result.response === 'string'
-        ? result.response
-        : typeof result.output_text === 'string'
-          ? result.output_text
-          : Array.isArray(result.choices) && result.choices[0]?.message?.content;
-      if (typeof answer !== 'string' || !answer.trim()) {
+      const answer = extractCloudflareAssistantText(data);
+      if (!answer) {
         await releaseTesterAiQuota(auth.user.id, reservedNeurons);
         quotaReservation = null;
         return send(res, 502, { error: 'Cloudflare AI returned an empty response. Your request allowance has been returned.' });

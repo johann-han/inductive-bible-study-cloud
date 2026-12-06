@@ -398,7 +398,10 @@ async function sendIbsInvitation(email, serviceKey) {
   if (!process.env.SUPABASE_URL) {
     return { ok: false, status: 503, error: 'The sign-in service is not configured.' };
   }
-  const redirectTo = process.env.IBS_INVITE_REDIRECT_URL || 'https://study.woordvanlewe.co.za/';
+  const redirectTo = String(process.env.IBS_INVITE_REDIRECT_URL || '').trim();
+  if (!redirectTo) {
+    return { ok: false, status: 503, error: 'The invitation redirect URL must be configured to the published new IBS application before test-user invitations can be sent.' };
+  }
   let redirectUrl;
   try {
     redirectUrl = new URL(redirectTo);

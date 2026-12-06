@@ -1047,9 +1047,26 @@ const server = http.createServer(async (req, res) => {
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return send(res, 400, { error: 'Enter a valid email address.' });
       }
+      const reservation = await reserveTesterSeat(email);
+      if (!reservation?.allowed) {
+        const message = reservation?.reason === 'cohort_full'
+          ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
+          : reservation?.reason === 'already_reserved'
+            ? 'This email address already has a reserved tester place.'
+            : 'A tester place could not be reserved.';
+        return send(res, reservation?.reason === 'cohort_full' ? 409 : 409, { error: message });
+      }
       const invitation = await sendIbsInvitation(email, serviceKey);
-      if (!invitation.ok) return send(res, invitation.status || 502, { error: invitation.error });
-      return send(res, 200, { ok: true, message: 'Invitation email sent to ' + email + '.' });
+      if (!invitation.ok) {
+        await revokeTesterReservation(email);
+        return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+      }
+      return send(res, 200, {
+        ok: true,
+        message: 'Invitation email sent to ' + email + '.',
+        seatsUsed: reservation.seats_used,
+        maxTesters: reservation.max_testers
+      });
     } catch (error) {
       return send(res, error.statusCode || 502, {
         error: error.statusCode === 400 || error.statusCode === 413
@@ -1088,8 +1105,18 @@ const server = http.createServer(async (req, res) => {
       if (request.status !== 'pending') return send(res, 409, { error: 'This access request has already been reviewed.' });
 
       if (action === 'invite') {
+        const reservation = await reserveTesterSeat(String(request.email || '').toLowerCase());
+        if (!reservation?.allowed) {
+          const reason = reservation?.reason === 'cohort_full'
+            ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
+            : 'This request cannot reserve a tester place because the email already has a reserved or active account.';
+          return send(res, 409, { error: reason });
+        }
         const invitation = await sendIbsInvitation(String(request.email || '').toLowerCase(), serviceKey);
-        if (!invitation.ok) return send(res, invitation.status || 502, { error: invitation.error });
+        if (!invitation.ok) {
+          await revokeTesterReservation(String(request.email || '').toLowerCase());
+          return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+        }
       }
 
       const reviewedAt = new Date().toISOString();

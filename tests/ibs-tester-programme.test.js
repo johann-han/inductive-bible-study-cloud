@@ -44,7 +44,7 @@ test('daily AI quota is locked and enforced per user and across the shared cohor
   assert.match(server, /reserveTesterAiQuota\(auth\.user\.id, reservedNeurons\)/);
   assert.match(server, /CLOUDFLARE_ACCOUNT_ID/);
   assert.match(server, /CLOUDFLARE_API_TOKEN/);
-  assert.match(server, /@cf\\/google\\/gemma-4-26b-a4b-it/);
+  assert.ok(server.includes('@cf/google/gemma-4-26b-a4b-it'));
 });
 
 test('account access and feedback are available in the new IBS navigation, not Cloud sync', () => {
@@ -53,7 +53,7 @@ test('account access and feedback are available in the new IBS navigation, not C
   assert.match(app, /Test-user feedback/);
   assert.match(app, /Account &amp; registration/);
   assert.doesNotMatch(cloudSync, /type="password"/);
-  assert.doesNotMatch(cloudSync, /Sign out<\\/button>/);
+  assert.equal(cloudSync.includes('Sign out</button>'), false);
   assert.match(cloudSync, /Open Account &amp; registration/);
 });
 

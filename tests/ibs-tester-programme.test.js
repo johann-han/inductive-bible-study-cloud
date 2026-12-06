@@ -65,3 +65,31 @@ test('feedback is tied to the authenticated tester account and stored with relea
   assert.match(account, /Submit access request/);
   assert.match(feedback, /Submit feedback/);
 });
+
+
+test('production service has its own root build and does not replace the legacy Render service', () => {
+  const productionVite = fs.readFileSync(path.join(root, 'next-app/vite.production.config.ts'), 'utf8');
+  const render = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.ok(productionVite.includes("base: '/'"));
+  assert.ok(productionVite.includes("next-app-dist"));
+  assert.equal(packageJson.scripts['build:next:production'], 'vite build --config next-app/vite.production.config.ts');
+  assert.match(render, /name: inductive-bible-study-workspace[\s\S]*?buildCommand: npm install[\s\S]*?startCommand: npm start/);
+  assert.match(render, /name: inductive-bible-study-next[\s\S]*?build:next:production[\s\S]*?IBS_NEXT_APP_PRODUCTION/);
+  assert.match(render, /IBS_STORAGE_PROVIDER[\s\S]*?value: supabase/);
+});
+
+test('production IBS study API uses the authenticated Supabase RLS store while PR previews remain Azure-only', () => {
+  assert.match(server, /createSupabaseStudyStore/);
+  assert.match(server, /storageProvider === 'supabase'/);
+  assert.match(server, /IS_PULL_REQUEST_PREVIEW[\s\S]*?'azure_sql'/);
+  assert.match(server, /Bearer\\\\s\+/);
+  assert.match(server, /'user_id', 'eq\.' \+ owner/);
+  assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
+});
+
+test('production app serves the compiled new IBS from its isolated static root', () => {
+  assert.match(server, /IBS_NEXT_APP_PRODUCTION === 'true'/);
+  assert.match(server, /path\.join\(__dirname, 'next-app-dist'\)/);
+  assert.match(server, /const staticRoot = isNextProduction \? nextStaticRoot/);
+});

@@ -1510,3 +1510,20 @@
 .cloud-sync-form .primary-button{margin-top:8px}
 @media(max-width:900px){.account-content-grid{grid-template-columns:minmax(0,1fr)}.account-profile-card,.admin-tester-card,.admin-requests-card,.admin-feedback-card{grid-column:1;grid-row:auto}.tester-settings-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.release-page{padding:22px 14px 40px}.release-card{padding:16px}.release-tabs{display:grid;grid-template-columns:1fr 1fr}.release-tabs button{text-align:left}.tester-settings-grid{grid-template-columns:1fr}.admin-tester-item{grid-template-columns:minmax(0,1fr) 100px}.admin-tester-item label:last-child{grid-column:1 / -1}.admin-request-item,.admin-feedback-item{display:grid}.admin-feedback-item label{width:100%}.admin-request-actions{grid-column:1}}
+
+.ai-chat-card{display:grid;gap:16px}
+.ai-context-strip{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 12px;border-radius:9px;background:#f2f6f2;color:#587060;font-size:11px}
+.ai-context-strip strong{color:#2a4d37;font-size:13px}
+.ai-quota-line{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#597060}
+.ai-chat-messages{display:grid;gap:12px;min-height:190px;max-height:56vh;overflow:auto;padding:4px 2px}
+.ai-chat-welcome{align-self:center;max-width:560px;margin:auto;text-align:center;color:#718077;padding:28px 14px}
+.ai-chat-welcome strong{color:#31543e}
+.ai-chat-welcome p{font-size:13px;line-height:1.6}
+.ai-chat-message{max-width:min(780px,92%);padding:13px 15px;border:1px solid #e0e9e2;border-radius:12px;background:#f8faf8}
+.ai-chat-message.user{justify-self:end;background:#edf4ee;border-color:#d6e4d8}
+.ai-chat-message.assistant{justify-self:start}
+.ai-chat-message strong{font-size:11px;color:#31543e}
+.ai-chat-message p{white-space:pre-wrap;overflow-wrap:anywhere;color:#33483a;font-size:13px;line-height:1.65;margin:7px 0 0}
+.ai-question-label{display:grid;gap:7px;font-size:12px;font-weight:700;color:#385443}
+.ai-question-label textarea{box-sizing:border-box;width:100%;border:1px solid #d4dfd6;border-radius:9px;background:white;padding:12px;color:#233d2d;font:inherit;font-size:14px;line-height:1.55;resize:vertical}
+.ai-question-label textarea:focus{outline:2px solid #9bbca3;outline-offset:1px}

@@ -85,6 +85,7 @@ export default function AccountPage({ onFeedback }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
     fetch('/api/config', { cache: 'no-store' })
       .then(async response => {
         const data = await response.json().catch(() => ({}));
@@ -102,7 +103,7 @@ export default function AccountPage({ onFeedback }: Props) {
         if (cancelled) return;
         setSession(result.data.session);
         if (window.location.hash.includes('type=recovery')) setMode('recovery');
-        const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+        const listener = supabase.auth.onAuthStateChange((event, nextSession) => {
           setSession(nextSession);
           if (event === 'PASSWORD_RECOVERY') setMode('recovery');
           if (!nextSession) {
@@ -113,25 +114,24 @@ export default function AccountPage({ onFeedback }: Props) {
             setFeedback([]);
           }
         });
-        return () => data.subscription.unsubscribe();
+        unsubscribe = () => listener.data.subscription.unsubscribe();
       })
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Account services are unavailable.'); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; unsubscribe?.(); };
   }, []);
 
   useEffect(() => {
-    if (!client || !session?.access_token) return;
+    if (!client || !session?.access_token || !config?.testerProgrammeConfigured) return;
     let cancelled = false;
     const loadAccount = async () => {
       try {
         const admin = await apiRequest<{ isAdmin: boolean }>('/api/admin/status', session.access_token);
         if (cancelled) return;
         setIsAdmin(admin.isAdmin);
-        try {
+        if (!admin.isAdmin) {
+          await apiRequest('/api/account/activate', session.access_token, { method: 'POST', body: '{}' });
           const limits = await apiRequest<{ quota: AiQuota }>('/api/account/limits', session.access_token);
           if (!cancelled) setQuota(limits.quota);
-        } catch {
-          if (!cancelled) setQuota(null);
         }
         if (admin.isAdmin) {
           setAdminLoading(true);
@@ -154,7 +154,7 @@ export default function AccountPage({ onFeedback }: Props) {
     };
     void loadAccount();
     return () => { cancelled = true; };
-  }, [client, session?.access_token]);
+  }, [client, session?.access_token, config?.testerProgrammeConfigured]);
 
   const submitLogin = async () => {
     if (!client) return;

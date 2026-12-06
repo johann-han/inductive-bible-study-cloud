@@ -181,9 +181,9 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         cloudRows: result.rows
       });
       setPreview({ plan, cloudRows: result.rows.length });
-      setStatus('Read-only cloud preview complete · no records have been written');
+      setStatus('Cloud review complete · no records have been written');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The cloud study preview failed.');
+      setError(reason instanceof Error ? reason.message : 'The cloud study review failed.');
     } finally {
       setWorking(false);
     }
@@ -267,7 +267,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
         }
         syncedSignatureRef.current = mergedSignature;
-        setStatus('Cloud sync current · changes saved to Azure SQL');
+        setStatus('Cloud sync current · changes saved to cloud storage');
       } catch (reason) {
         setCloudConnected(false);
         setError(reason instanceof Error ? reason.message : 'Automatic cloud sync stopped.');
@@ -299,7 +299,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Account access and sign-out are managed from Account &amp; registration.</p>
         <div className="cloud-sync-actions">
           {config?.storageProvider === 'azure_sql' && <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>}
-          <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Preview cloud studies'}</button>
+          <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Review cloud studies'}</button>
         </div>
         {config?.storageProvider === 'supabase' && <p className="cloud-sync-boundary">Study records are stored in the production Supabase database and protected by account-level Row Level Security.</p>}
       </div>}

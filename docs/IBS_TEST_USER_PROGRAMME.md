@@ -62,6 +62,24 @@ The new IBS AI endpoint calls Workers AI server-side. The default model is Gemma
 
 Cloudflare's published Workers AI documentation lists a 10,000-neuron daily free allocation, reset at 00:00 UTC, and per-model Gemma 4 pricing of $0.10 per million input tokens and $0.30 per million output tokens. Review current Cloudflare usage and pricing before increasing the tester cohort or daily limits.
 
+## Supabase Auth settings still required before invitations open
+
+The production tester tables and grants are installed, but Supabase Auth delivery and redirect settings are not managed by this repository migration. Before sending invitations:
+
+1. Keep public self-registration disabled. The app's public Account page submits an access request only; administrator approval sends the Supabase Auth invitation.
+2. Enable email confirmations in **Authentication → Providers → Email**.
+3. Configure a verified custom SMTP sender in **Authentication → SMTP Settings** and use a sender on a trusted domain. The custom SMTP service must be able to deliver invitation and password-recovery messages.
+4. Add the exact deployed new IBS origin to **Authentication → URL Configuration → Redirect URLs** and set the Site URL appropriately. Set the Render variable `IBS_INVITE_REDIRECT_URL` to the same final new-IBS URL.
+5. Verify the administrator address in `IBS_ADMIN_EMAILS` matches an email-confirmed Supabase account.
+
+The production Security Advisor currently reports **Leaked Password Protection Disabled**. Supabase documentation says checking new passwords against HaveIBeenPwned is available on the Pro plan and above. Enable it in the Auth password settings if the project plan supports it. Until then, keep the app's 10-character minimum and configure the strongest password requirements available in Auth settings. This is a hardening warning, not evidence of unauthorised access or a failure of the database RLS checks.
+
+Official configuration references:
+- [Supabase production checklist](https://supabase.com/docs/guides/deployment/going-into-prod)
+- [Supabase password security and leaked-password protection](https://supabase.com/docs/guides/auth/password-security)
+- [Supabase custom SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp)
+- [Supabase Auth redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
 ## Preview and production separation
 
 - PR previews continue to use the dedicated IBS Azure Preview Auth project and Azure SQL evaluation database.

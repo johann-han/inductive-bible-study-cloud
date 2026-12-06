@@ -14,6 +14,7 @@ const account = fs.readFileSync(path.join(root, 'next-app/src/AccountPage.tsx'),
 const feedback = fs.readFileSync(path.join(root, 'next-app/src/FeedbackPage.tsx'), 'utf8');
 const supabaseStore = fs.readFileSync(path.join(root, 'lib/supabase-study-store.js'), 'utf8');
 const productionSchema = fs.readFileSync(path.join(root, 'supabase_schema.sql'), 'utf8');
+const { extractCloudflareAssistantText } = require('../lib/cloudflare-ai-response');
 
 test('tester programme starts with a controlled ten-seat cohort and bounded AI defaults', () => {
   assert.match(migration, /values \(1, 10, 5, 10000\)/);
@@ -97,11 +98,28 @@ test('production app serves the compiled new IBS from its isolated static root',
 });
 
 
-test('Gemma 4 AI uses Cloudflare chat completions with reasoning disabled and reads final answer content', () => {
+test('Gemma 4 AI uses Cloudflare chat completions with reasoning disabled', () => {
   assert.match(server, /\/ai\/v1\/chat\/completions/);
   assert.match(server, /max_completion_tokens:\s*maxOutputTokens/);
   assert.match(server, /chat_template_kwargs:\s*\{\s*enable_thinking:\s*false\s*\}/);
-  assert.match(server, /function extractCloudflareAssistantText\(payload\)/);
-  assert.match(server, /payload\?\.choices\?\.\[0\]\?\.message\?\.content/);
-  assert.match(server, /Array\.isArray\(candidate\)/);
+  assert.match(server, /extractCloudflareAssistantText\(data\)/);
+});
+
+test('Cloudflare AI response extraction reads final answer text but never leaks reasoning-only output', () => {
+  assert.equal(
+    extractCloudflareAssistantText({ choices: [{ message: { content: '  A clear answer.  ' } }] }),
+    'A clear answer.'
+  );
+  assert.equal(
+    extractCloudflareAssistantText({ result: { response: 'Legacy response shape.' } }),
+    'Legacy response shape.'
+  );
+  assert.equal(
+    extractCloudflareAssistantText({ choices: [{ message: { content: [{ type: 'text', text: 'First part' }, { type: 'text', text: 'Second part' }] } }] }),
+    'First part Second part'
+  );
+  assert.equal(
+    extractCloudflareAssistantText({ choices: [{ message: { reasoning: 'private reasoning', content: '' } }] }),
+    ''
+  );
 });

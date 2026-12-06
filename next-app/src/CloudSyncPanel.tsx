@@ -235,7 +235,10 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       }
       onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
       syncedSignatureRef.current = signature([plan.drafts, plan.deletedStudies]);
-      setPreview({ plan, cloudRows: result.rows.length });
+      // Clear the stale read-only plan and prior diagnostics after a successful write.
+      // Keeping the old confirmation button visible makes a completed merge look pending.
+      setPreview(null);
+      setDiagnostic(null);
       setCloudConnected(true);
       setStatus('Cloud sync connected · ' + saved.saved + ' study records saved to Azure SQL');
     } catch (reason) {

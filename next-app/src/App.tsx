@@ -261,6 +261,7 @@ const initialPassage = readSavedPassage() || { book: 'Genesis', chapter: 1, tran
 
 export default function App() {
   const [stage, setStage] = useState<Stage>('observe');
+  const [storageProvider, setStorageProvider] = useState<'supabase' | 'azure_sql' | ''>('');
   const [draftsByPassage, setDraftsByPassageState] = useState<PreviewDrafts>(() => readPreviewDrafts());
   const setDraftsByPassage = (update: PreviewDrafts | ((previous: PreviewDrafts) => PreviewDrafts)) => {
     setDraftsByPassageState(previous => {
@@ -279,6 +280,19 @@ export default function App() {
   const [cloudWorkspaceBound, setCloudWorkspaceBound] = useState(() => {
     try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(window.localStorage); } catch { return false; }
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/config', { cache: 'no-store' })
+      .then(response => response.json())
+      .then(config => {
+        if (!cancelled && (config.storageProvider === 'supabase' || config.storageProvider === 'azure_sql')) {
+          setStorageProvider(config.storageProvider);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(window.localStorage); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
   const [librarySection, setLibrarySection] = useState<'active' | 'deleted'>('active');
   const [libraryAudit, setLibraryAudit] = useState<ReturnType<typeof auditStudyRecoveryState> | null>(null);
@@ -1337,7 +1351,7 @@ export default function App() {
       <div className="workspace-label">SUPPORT &amp; ACCOUNT</div>
       <button className={view === 'feedback' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('feedback')}><Icon name="message-square"/>Test-user feedback</button>
       <button className={view === 'account' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('account')}><Icon name="user-round"/>Account &amp; registration</button>
-      <div className="sidebar-bottom"><div className="avatar">J</div><div><strong>Study workspace</strong><span>Preview environment</span></div><button className="icon-button" aria-label="Settings" type="button" disabled><Icon name="settings"/></button></div>
+      <div className="sidebar-bottom"><div className="avatar">J</div><div><strong>Study workspace</strong><span>{storageProvider === 'supabase' ? 'Approved test programme' : 'Isolated preview environment'}</span></div><button className="icon-button" aria-label="Settings" type="button" disabled><Icon name="settings"/></button></div>
     </aside>
     <main className="main-area">
       <header className="topbar">
@@ -1498,7 +1512,7 @@ export default function App() {
             <div className="preview-study-actions"><button className="primary-button" type="button" onClick={() => restorePreviewDraft(entry.id)}>Restore study</button><button className="outline-button danger-button" type="button" disabled={cloudWorkspaceBound} title={cloudWorkspaceBound ? 'Permanent deletion is not yet supported for cloud-linked studies.' : 'Permanently delete this browser-only study'} onClick={() => permanentlyDeletePreviewDraft(entry.id,entry.book,entry.chapter)}>Permanently delete</button></div>
           </article>) : <div className="library-empty"><div className="library-empty-mark"><Icon name="library"/></div><h2>Nothing in Recently Deleted</h2><p>When you remove a study from the library, it will appear here so that it can be restored.</p></div>}
         </section>}
-        <p className="library-recovery-footnote">{cloudWorkspaceBound ? 'Cloud-connected preview: active and recently deleted study records sync to the isolated Azure SQL evaluation database. Restore is available; permanent deletion of cloud records is not yet supported. The full workspace backup still includes Recently Deleted items.' : 'Storage: active and recently deleted studies are stored in this browser preview only. The full workspace backup includes Recently Deleted items; this does not change or delete production-library records.'}</p>
+        <p className="library-recovery-footnote">{cloudWorkspaceBound ? 'Cloud-connected workspace: active and recently deleted study records sync to ' + (storageProvider === 'supabase' ? 'the production Supabase database' : 'the isolated Azure SQL evaluation database') + '. Restore is available; permanent deletion of cloud records is not yet supported. The full workspace backup still includes Recently Deleted items.' : 'Storage: active and recently deleted studies are stored in this browser until cloud synchronisation is connected. The full workspace backup includes Recently Deleted items.'}</p>
       </section> : view === 'account' ? <AccountPage onFeedback={() => setView('feedback')}/> : view === 'feedback' ? <FeedbackPage/> : view === 'ai' ? <AiStudyGuidePage book={book} chapter={chapter} translation={translation} stage={stage} passageText={(bible?.verses || []).map(verse => verse.number + '. ' + verse.text).join('\\n')} notes={note}/> : view === 'word-studies' ? <section className="word-studies-view">
         <div className="library-header"><div><div className="eyebrow">RESEARCH · ORIGINAL-LANGUAGE WORD STUDIES</div><h1>Word studies</h1><p>Save source-backed Strong’s entries and their occurrence-level morphology so you can search, revisit and annotate them alongside passage research. A lexical gloss is not, by itself, an interpretation of how a word functions in context.</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Open Bible reader</button></div>
         {wordStudyNotice && <p className="library-recovery-notice" role="status">{wordStudyNotice}</p>}
@@ -2383,8 +2397,8 @@ export default function App() {
               <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
             </section>}
             <div className="editor-heading"><label htmlFor="study-notes">STUDY NOTES</label><div className="editor-tools"><button className="tool-button" type="button" onClick={()=>setNotesFontSize(v=>Math.max(15,v-1))} aria-label="Decrease notes text size">A−</button><button className="tool-button" type="button" onClick={()=>setNotesFontSize(v=>Math.min(24,v+1))} aria-label="Increase notes text size">A+</button><button className="tool-button" type="button" onClick={()=>{setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button><button className="tool-button notes-expand-button" type="button" onClick={()=>setNotesExpanded(value=>!value)} aria-expanded={notesExpanded}>{notesExpanded?'Collapse editor':'Expand editor'}</button><span>{wordCount} words</span></div></div>
-            <textarea id="study-notes" className={notesExpanded?'notes-textarea-expanded':''} style={{fontSize: notesFontSize}} value={note} onChange={e=>updateStudyNote(e.target.value)} placeholder={'Begin your '+current.label.toLowerCase()+' notes here…\n\nUse Cloud sync to connect this preview to the isolated Azure SQL study store.'}/>
-            <div className="editor-footer"><span>{draftSaveStatus === 'saving' ? 'Saving preview draft…' : draftSaveStatus === 'saved' ? 'Auto-saved in this browser · cloud status shown above' : 'Browser storage unavailable · draft not saved'}</span><span>Text size {notesFontSize}px</span></div>
+            <textarea id="study-notes" className={notesExpanded?'notes-textarea-expanded':''} style={{fontSize: notesFontSize}} value={note} onChange={e=>updateStudyNote(e.target.value)} placeholder={'Begin your '+current.label.toLowerCase()+' notes here…\n\nUse Cloud sync to connect this study workspace to your secure cloud storage.'}/>
+            <div className="editor-footer"><span>{draftSaveStatus === 'saving' ? 'Saving study notes…' : draftSaveStatus === 'saved' ? 'Auto-saved in this browser · cloud status shown above' : 'Browser storage unavailable · draft not saved'}</span><span>Text size {notesFontSize}px</span></div>
             <div className="stage-footer"><button className="outline-button" type="button" onClick={()=>move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={()=>move(1)} disabled={stage==='apply'}>Continue to next stage <Icon name="chevron"/></button></div>
           </section>
         </div>

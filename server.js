@@ -1,9 +1,25 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const dns = require('node:dns').promises;
+const net = require('node:net');
 const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
+const { createAzureSqlStore } = require('./lib/azure-sql-store');
+const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
+
+let azureSqlStore = null;
+
+function getAzureSqlStore(env = process.env) {
+  if (!azureSqlStore) {
+    // Load the native server driver only when the Azure SQL feature flag is enabled
+    // and a storage request is received. Preview requests pass only the dedicated
+    // IBS_PREVIEW_AZURE_SQL_* settings; normal requests use the live service settings.
+    azureSqlStore = createAzureSqlStore({ sql: require('mssql'), env });
+  }
+  return azureSqlStore;
+}
 
 function loadEnv() {
   const envPath = path.join(__dirname, '.env');
@@ -290,17 +306,19 @@ function prepareOpenRouterResponseFormat(input) {
 
 const adminInviteBuckets = new Map();
 
-async function verifySupabaseRequestUser(req) {
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+async function verifySupabaseRequestUser(req, authConfig = {}) {
+  const supabaseUrl = String(authConfig.supabaseUrl || process.env.SUPABASE_URL || '').trim();
+  const supabaseAnonKey = String(authConfig.supabaseAnonKey || process.env.SUPABASE_ANON_KEY || '').trim();
+  if (!supabaseUrl || !supabaseAnonKey) {
     return { error: 'The sign-in service is not configured.', status: 503 };
   }
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   if (!match) return { error: 'Sign in before using administrator tools.', status: 401 };
   try {
-    const baseUrl = process.env.SUPABASE_URL.replace(/\/+$/, '');
+    const baseUrl = supabaseUrl.replace(/\/+$/, '');
     const response = await fetch(baseUrl + '/auth/v1/user', {
       headers: {
-        apikey: process.env.SUPABASE_ANON_KEY,
+        apikey: supabaseAnonKey,
         Authorization: 'Bearer ' + match[1]
       },
       signal: AbortSignal.timeout(10000)
@@ -425,12 +443,197 @@ function accessRequestPublicMessage() {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  // Render PR previews may inherit production environment variables. Disable every
-  // existing API route in that environment so preview pages cannot expose live
-  // Supabase configuration, authenticate against production, run cloud sync,
-  // invoke server-managed AI, or reach admin/service-role endpoints.
+  // Render PR previews may inherit production environment variables. The only
+  // permitted exception is an explicitly configured isolated preview Auth project
+  // plus the named Azure evaluation database. Every other API route remains closed.
+  const previewConfig = IS_PULL_REQUEST_PREVIEW ? getPreviewApiConfiguration() : null;
   if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
-    return send(res, 503, { error: 'Application APIs are disabled in pull request previews. Use an isolated staging backend before enabling cloud features.' });
+    if (!previewConfig || !previewConfig.enabled || !isPreviewApiPathAllowed(url.pathname)) {
+      return send(res, 503, { error: 'Application APIs are disabled in pull request previews unless isolated preview credentials and the approved Azure evaluation database are configured.' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/config') {
+      return send(res, 200, previewConfig.clientConfig);
+    }
+    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' && url.pathname !== '/api/storage/diagnostics') {
+      return send(res, 503, { error: 'This API route is not available in pull request previews.' });
+    }
+  }
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      return send(res, 405, { error: 'Use GET to run the read-only connectivity diagnostic.' });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error });
+
+    const host = previewConfig.sqlEnv.AZURE_SQL_SERVER;
+    const port = Number(previewConfig.sqlEnv.AZURE_SQL_PORT || 1433);
+    const startedAt = Date.now();
+    let addresses = [];
+    let dnsError = null;
+
+    try {
+      addresses = await dns.lookup(host, { all: true, verbatim: true });
+    } catch (error) {
+      dnsError = error && error.code ? String(error.code) : 'DNS_LOOKUP_FAILED';
+    }
+
+    if (dnsError) {
+      return send(res, 200, {
+        host,
+        port,
+        dns: { ok: false, errorCode: dnsError },
+        tcp: { ok: false, skipped: true },
+        elapsedMs: Date.now() - startedAt,
+        recordsChanged: false
+      });
+    }
+
+    const tcpResults = [];
+    for (const address of addresses.slice(0, 8)) {
+      const result = await new Promise(resolve => {
+        let finished = false;
+        let timer;
+        const socket = net.createConnection({ host: address.address, port, family: address.family });
+        const finish = value => {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          socket.destroy();
+          resolve(value);
+        };
+        timer = setTimeout(() => finish({
+          address: address.address,
+          family: address.family,
+          ok: false,
+          errorCode: 'ETIMEDOUT'
+        }), 7000);
+        socket.once('connect', () => finish({
+          address: address.address,
+          family: address.family,
+          ok: true
+        }));
+        socket.once('error', error => finish({
+          address: address.address,
+          family: address.family,
+          ok: false,
+          errorCode: error && error.code ? String(error.code) : 'TCP_CONNECT_FAILED'
+        }));
+      });
+      tcpResults.push(result);
+      if (result.ok) break;
+    }
+
+    const tcpOk = tcpResults.some(result => result.ok);
+    let sql = { ok: false, skipped: true };
+    if (tcpOk) {
+      try {
+        // Exercise the exact authenticated, owner-scoped SELECT used by Cloud sync.
+        // This is read-only and does not expose the returned study content.
+        const store = getAzureSqlStore(previewConfig.sqlEnv);
+        const rows = await store.listStudies(auth.user.id);
+        sql = {
+          ok: true,
+          query: 'study_records SELECT',
+          returnedRows: rows.length,
+          // Return only minimal identifying metadata for the authenticated owner.
+          // Study-stage text and other private content are never returned here.
+          studies: rows.map(row => ({
+            book: String(row.book || ''),
+            chapter: Number(row.chapter),
+            updatedAt: row.updated_at || null,
+            deleted: Boolean(row.deleted_at)
+          }))
+        };
+      } catch (error) {
+        const errorCode = error && error.code ? String(error.code).slice(0, 40) : 'AZURE_SQL_QUERY_FAILED';
+        const errorName = error && error.name ? String(error.name).slice(0, 40) : 'Error';
+        const rawNumber = error && Number.isInteger(error.number)
+          ? error.number
+          : error && error.originalError && error.originalError.info && Number.isInteger(error.originalError.info.number)
+            ? error.originalError.info.number
+            : null;
+        console.error('Azure SQL diagnostic query failed:', {
+          code: errorCode,
+          name: errorName,
+          number: rawNumber
+        });
+        sql = {
+          ok: false,
+          errorCode,
+          errorName,
+          ...(rawNumber === null ? {} : { errorNumber: rawNumber })
+        };
+      }
+    }
+
+    return send(res, 200, {
+      host,
+      port,
+      dns: { ok: true, addresses },
+      tcp: {
+        ok: tcpOk,
+        results: tcpResults
+      },
+      sql,
+      elapsedMs: Date.now() - startedAt,
+      recordsChanged: false
+    });
+  }
+
+  const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
+  if (storageMatch) {
+    const azureStorageEnabled = IS_PULL_REQUEST_PREVIEW
+      ? !!(previewConfig && previewConfig.enabled)
+      : process.env.IBS_AZURE_SQL_ENABLED === 'true';
+    if (!azureStorageEnabled) {
+      return send(res, 503, { error: 'Azure SQL storage is not enabled on this service.' });
+    }
+    if (req.method !== 'GET' && req.method !== 'PUT') {
+      res.setHeader('Allow', 'GET, PUT');
+      return send(res, 405, { error: 'Use GET to read records or PUT to save a batch.' });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {});
+    if (auth.error) return send(res, auth.status, { error: auth.error });
+
+    try {
+      const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
+      const ownerId = auth.user.id;
+
+      if (req.method === 'GET') {
+        const rows = storageMatch[1] === 'studies'
+          ? await store.listStudies(ownerId)
+          : await store.listSermons(ownerId);
+        return send(res, 200, { rows });
+      }
+
+      const body = await readJson(req, 8 * 1024 * 1024);
+      if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
+        return send(res, 400, { error: 'The request body must contain a rows array.' });
+      }
+      const saved = storageMatch[1] === 'studies'
+        ? await store.upsertStudies(ownerId, body.rows)
+        : await store.upsertSermons(ownerId, body.rows);
+      return send(res, 200, { ok: true, saved });
+    } catch (error) {
+      if (error && (error.statusCode === 400 || error.statusCode === 413)) {
+        return send(res, error.statusCode, { error: error.message });
+      }
+      // Do not return or log connection strings, SQL parameters, passwords or raw driver errors.
+      console.error('Azure SQL storage request failed:', {
+        code: error && error.code ? String(error.code) : 'AZURE_SQL_REQUEST_FAILED',
+        name: error && error.name ? String(error.name) : 'Error'
+      });
+      return send(res, 503, { error: 'Azure SQL storage is temporarily unavailable. Your local copy remains available.' });
+    }
   }
   if (req.method === 'GET' && url.pathname === '/api/standard-cross-references') {
     try {
@@ -695,6 +898,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       supabaseUrl: process.env.SUPABASE_URL || '',
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
+      storageProvider: process.env.IBS_AZURE_SQL_ENABLED === 'true' && process.env.IBS_STORAGE_PROVIDER === 'azure_sql' ? 'azure_sql' : 'supabase',
       geminiConfigured: !!process.env.GEMINI_API_KEY,
       openrouterConfigured: !!process.env.OPENROUTER_API_KEY,
       aiConfigured: Boolean(aiProvider),

@@ -144,6 +144,13 @@ function normalizePreviewDrafts(input) {
     notes.activeStage = PREVIEW_STUDY_STAGES.includes(savedActiveStage) ? savedActiveStage : 'observe';
     const versionHistory = normalizeStudyNoteVersionHistory(source.versionHistory);
     if (versionHistory.length) notes.versionHistory = versionHistory;
+    const updatedAt = typeof source.updatedAt === 'string' && Number.isFinite(Date.parse(source.updatedAt))
+      ? new Date(source.updatedAt).toISOString()
+      : null;
+    if (updatedAt) notes.updatedAt = updatedAt;
+    if (source.cloudMetadata && typeof source.cloudMetadata === 'object' && !Array.isArray(source.cloudMetadata)) {
+      try { notes.cloudMetadata = JSON.parse(JSON.stringify(source.cloudMetadata)); } catch (_) { /* Ignore unserialisable metadata. */ }
+    }
     result[book.name + '|' + chapter] = notes;
   });
   return result;

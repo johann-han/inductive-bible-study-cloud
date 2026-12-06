@@ -365,10 +365,10 @@ export async function requestStudyRows(options = {}) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload.error || 'The Azure SQL study-storage request failed.');
+    throw new Error(payload.error || 'The cloud study-storage request failed.');
   }
   if (isWrite) return { saved: Number(payload.saved) || 0 };
-  if (!Array.isArray(payload.rows)) throw new Error('Azure SQL returned an invalid study-record response.');
+  if (!Array.isArray(payload.rows)) throw new Error('Cloud storage returned an invalid study-record response.');
   return { rows: payload.rows };
 }
 

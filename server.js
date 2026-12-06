@@ -1465,8 +1465,13 @@ const server = http.createServer(async (req, res) => {
       }
 
       const model = process.env.CLOUDFLARE_AI_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+      if (!/^@cf\\/[a-z0-9._-]+\\/[a-z0-9._-]+$/i.test(model)) {
+        await releaseTesterAiQuota(auth.user.id, reservedNeurons);
+        quotaReservation = null;
+        return send(res, 503, { error: 'The configured Cloudflare AI model identifier is invalid.' });
+      }
       const endpoint = 'https://api.cloudflare.com/client/v4/accounts/' +
-        encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + '/ai/run/' + encodeURIComponent(model);
+        encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + '/ai/run/' + model;
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {

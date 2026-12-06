@@ -31,7 +31,7 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: IBS_ADMIN_EMAILS
-        sync: false
+        value: "ibs-admin@woordvanlewe.co.za"
       - key: IBS_INVITE_REDIRECT_URL
         sync: false
       - key: CLOUDFLARE_ACCOUNT_ID

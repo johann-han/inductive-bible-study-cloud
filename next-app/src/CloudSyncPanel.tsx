@@ -3,6 +3,7 @@ import type { PreviewDrafts } from './lib/bible.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { DELETED_STUDIES_STORAGE_KEY } from './lib/study-recovery.mjs';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
+import { getIbsSupabaseClient, type SupabaseBrowserClient, type SupabaseSession } from './lib/ibs-auth';
 import { assertWorkspaceOwner, bindWorkspaceOwner } from './lib/workspace-owner.mjs';
 import './cloud-sync.css';
 
@@ -11,25 +12,14 @@ type PreviewConfig = {
   supabaseAnonKey: string;
   storageProvider: string;
 };
-type Session = { access_token: string; user: { id: string; email?: string } };
-type SupabaseClient = {
-  auth: {
-    getSession(): Promise<{ data: { session: Session | null }; error: { message: string } | null }>;
-    signInWithPassword(credentials: { email: string; password: string }): Promise<{ data: { session: Session | null }; error: { message: string } | null }>;
-    signOut(): Promise<{ error: { message: string } | null }>;
-  };
-};
-declare global {
-  interface Window {
-    supabase?: { createClient(url: string, key: string, options?: unknown): SupabaseClient };
-  }
-}
+type Session = SupabaseSession;
 type Plan = ReturnType<typeof buildStudySyncPlan>;
 type Props = {
   drafts: PreviewDrafts;
   deletedStudies: DeletedStudyEntry[];
   onApply: (drafts: PreviewDrafts, deletedStudies: DeletedStudyEntry[]) => void;
   onWorkspaceBound?: () => void;
+  onOpenAccount?: () => void;
 };
 type CloudPreview = { plan: Plan; cloudRows: number };
 type ConnectivityDiagnostic = {
@@ -51,13 +41,11 @@ function signature(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWorkspaceBound }: Props) {
+export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWorkspaceBound, onOpenAccount }: Props) {
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<PreviewConfig | null>(null);
-  const [client, setClient] = useState<SupabaseClient | null>(null);
+  const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [status, setStatus] = useState('Checking preview storage configuration…');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
@@ -69,6 +57,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
 
   useEffect(() => {
     let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
     fetch('/api/config', { cache: 'no-store' })
       .then(async response => {
         const payload = await response.json().catch(() => ({}));
@@ -80,12 +69,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       })
       .then(async resolved => {
         if (cancelled) return;
-        if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-          throw new Error('The Supabase browser client did not load. Refresh the preview and try again.');
-        }
-        const created = window.supabase.createClient(resolved.supabaseUrl, resolved.supabaseAnonKey, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-        });
+        const created = getIbsSupabaseClient(resolved.supabaseUrl, resolved.supabaseAnonKey);
         const existing = await created.auth.getSession();
         if (cancelled) return;
         if (existing.error) throw new Error(existing.error.message || 'The preview sign-in session could not be restored.');
@@ -106,11 +90,37 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
             ? 'Signed in · review cloud studies before syncing'
             : 'Cloud storage ready · sign in with your invited preview account');
         }
+        const listener = created.auth.onAuthStateChange((_event, nextSession) => {
+          if (cancelled) return;
+          setSession(nextSession);
+          setPreview(null);
+          setDiagnostic(null);
+          if (!nextSession) {
+            setCloudConnected(false);
+            setStatus('Signed out · sign in from Account to use cloud storage');
+            syncedSignatureRef.current = '';
+            return;
+          }
+          try {
+            const ownership = assertWorkspaceOwner(window.localStorage, nextSession.user.id);
+            if (ownership.ownerId) {
+              setCloudConnected(true);
+              setStatus('Cloud workspace recognised · checking for unsynchronised changes…');
+            } else {
+              setCloudConnected(false);
+              setStatus('Signed in · review the cloud workspace before its first sync');
+            }
+          } catch (reason) {
+            setCloudConnected(false);
+            setError(reason instanceof Error ? reason.message : 'This browser workspace belongs to another account.');
+          }
+        });
+        unsubscribe = () => listener.data.subscription.unsubscribe();
       })
       .catch(reason => {
         if (!cancelled) setStatus(reason instanceof Error ? reason.message : 'Cloud storage is unavailable in this preview.');
       });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; unsubscribe?.(); };
   }, []);
 
   const currentSession = async () => {
@@ -122,31 +132,6 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
     setSession(result.data.session);
     return result.data.session;
-  };
-
-  const signIn = async () => {
-    if (!client) return;
-    setWorking(true);
-    setError('');
-    setPreview(null);
-    try {
-      const result = await client.auth.signInWithPassword({ email: email.trim(), password });
-      if (result.error || !result.data.session) throw new Error(result.error?.message || 'Preview sign-in did not return a session.');
-      const workspaceOwnership = assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
-      setSession(result.data.session);
-      setPassword('');
-      if (workspaceOwnership.ownerId) {
-        setCloudConnected(true);
-        setStatus('Cloud workspace recognised · checking for unsynchronised changes…');
-      } else {
-        setCloudConnected(false);
-        setStatus('Signed in · no study records have been read or changed yet');
-      }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Preview sign-in failed.');
-    } finally {
-      setWorking(false);
-    }
   };
 
   const runConnectivityDiagnostic = async () => {
@@ -249,25 +234,6 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     }
   };
 
-  const signOut = async () => {
-    if (!client) return;
-    setWorking(true);
-    try {
-      const result = await client.auth.signOut();
-      if (result.error) throw new Error(result.error.message);
-      setSession(null);
-      setCloudConnected(false);
-      setPreview(null);
-      setDiagnostic(null);
-      syncedSignatureRef.current = '';
-      setStatus('Signed out · local study data retained');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Sign-out failed.');
-    } finally {
-      setWorking(false);
-    }
-  };
-
   useEffect(() => {
     if (!cloudConnected || !client || !session || working) return;
     const currentSignature = signature([drafts, deletedStudies]);
@@ -326,17 +292,14 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       <p className="cloud-sync-status" role="status">{status}</p>
       {error && <p className="cloud-sync-error" role="alert">{error}</p>}
       {!session ? <div className="cloud-sync-form">
-        <p>Sign in with the invited account in the separate IBS Azure Preview authentication project. This does not create an account.</p>
-        <label>Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" disabled={!client || working}/></label>
-        <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" disabled={!client || working}/></label>
-        <button className="primary-button" type="button" onClick={signIn} disabled={!client || !email.trim() || !password || working}>{working ? 'Signing in…' : 'Sign in'}</button>
+        <p>Sign in or request an approved test account from the Account page. Authentication and logout are managed separately from cloud synchronisation.</p>
+        <button className="primary-button" type="button" onClick={onOpenAccount}>Open Account &amp; registration</button>
       </div> : <div className="cloud-sync-account">
-        <p>Signed in as <strong>{session.user.email || 'preview user'}</strong></p>
-        <p className="cloud-sync-boundary">Only this preview account can access its Azure SQL study records. After the first confirmed sync, this browser workspace is bound to this account. Use a separate browser profile for another test user.</p>
+        <p>Signed in as <strong>{session.user.email || 'IBS user'}</strong></p>
+        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Account access and sign-out are managed from Account &amp; registration.</p>
         <div className="cloud-sync-actions">
           <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>
           <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Preview cloud studies'}</button>
-          <button className="cloud-sync-text-button" type="button" onClick={signOut} disabled={working}>Sign out</button>
         </div>
       </div>}
       {diagnostic && <div className="cloud-sync-diagnostic" role="status">

@@ -62,8 +62,8 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       .then(async response => {
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || 'Isolated preview storage is not enabled on this Render preview.');
-        if (payload.storageProvider !== 'azure_sql' || !payload.supabaseUrl || !payload.supabaseAnonKey) {
-          throw new Error('This preview is not configured for the isolated Azure SQL evaluation database.');
+        if (!['azure_sql', 'supabase'].includes(payload.storageProvider) || !payload.supabaseUrl || !payload.supabaseAnonKey) {
+          throw new Error('Cloud storage is not configured for this IBS environment.');
         }
         return payload as PreviewConfig;
       })
@@ -88,7 +88,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           setCloudConnected(false);
           setStatus(existing.data.session
             ? 'Signed in · review cloud studies before syncing'
-            : 'Cloud storage ready · sign in with your invited preview account');
+            : 'Cloud storage ready · sign in with your approved IBS account');
         }
         const listener = created.auth.onAuthStateChange((_event, nextSession) => {
           if (cancelled) return;
@@ -146,7 +146,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         cache: 'no-store'
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'The Azure SQL connectivity diagnostic failed.');
+      if (!response.ok) throw new Error(payload.error || 'The storage connectivity diagnostic failed.');
       const result = payload as ConnectivityDiagnostic;
       setDiagnostic(result);
       if (!result.dns.ok) {
@@ -225,7 +225,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       setPreview(null);
       setDiagnostic(null);
       setCloudConnected(true);
-      setStatus('Cloud sync connected · ' + saved.saved + ' study records saved to Azure SQL');
+      setStatus('Cloud sync connected · ' + saved.saved + ' study records saved to cloud storage');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The study sync failed.');
       setStatus('Sync stopped · your browser copy remains available');
@@ -298,9 +298,10 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         <p>Signed in as <strong>{session.user.email || 'IBS user'}</strong></p>
         <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Account access and sign-out are managed from Account &amp; registration.</p>
         <div className="cloud-sync-actions">
-          <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>
+          {config?.storageProvider === 'azure_sql' && <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>}
           <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Preview cloud studies'}</button>
         </div>
+        {config?.storageProvider === 'supabase' && <p className="cloud-sync-boundary">Study records are stored in the production Supabase database and protected by account-level Row Level Security.</p>}
       </div>}
       {diagnostic && <div className="cloud-sync-diagnostic" role="status">
         <h3>Network diagnostic</h3>

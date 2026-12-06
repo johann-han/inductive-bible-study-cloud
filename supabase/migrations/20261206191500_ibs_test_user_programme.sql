@@ -85,6 +85,7 @@ as $$
 declare
   v_email text := lower(btrim(coalesce(p_email, '')));
   v_max integer;
+  v_default_ai_requests integer;
   v_used integer;
   v_status text;
 begin
@@ -93,7 +94,8 @@ begin
     return;
   end if;
 
-  select s.max_testers into v_max
+  select s.max_testers, s.default_ai_requests_per_day
+    into v_max, v_default_ai_requests
   from public.ibs_tester_settings s
   where s.id = 1
   for update;
@@ -123,11 +125,12 @@ begin
     return;
   end if;
 
-  insert into public.ibs_tester_accounts (email, status)
-  values (v_email, 'invited')
+  insert into public.ibs_tester_accounts (email, status, ai_requests_per_day)
+  values (v_email, 'invited', v_default_ai_requests)
   on conflict (email) do update
-    set user_id = null, status = 'invited', invited_at = now(),
-        activated_at = null, updated_at = now();
+    set user_id = null, status = 'invited',
+        ai_requests_per_day = v_default_ai_requests,
+        invited_at = now(), activated_at = null, updated_at = now();
 
   return query select true, 'reserved'::text, v_used + 1, v_max;
 end;

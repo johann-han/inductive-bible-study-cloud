@@ -56,7 +56,7 @@ export default function FeedbackPage() {
           category,
           subject: subject.trim(),
           description: description.trim(),
-          appVersion: 'new-ibs-test-preview',
+          appVersion: 'new-ibs-test',
           pageContext
         })
       });

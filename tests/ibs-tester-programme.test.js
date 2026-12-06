@@ -1,0 +1,67 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261206191500_ibs_test_user_programme.sql'), 'utf8');
+const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'next-app/src/App.tsx'), 'utf8');
+const cloudSync = fs.readFileSync(path.join(root, 'next-app/src/CloudSyncPanel.tsx'), 'utf8');
+const account = fs.readFileSync(path.join(root, 'next-app/src/AccountPage.tsx'), 'utf8');
+const feedback = fs.readFileSync(path.join(root, 'next-app/src/FeedbackPage.tsx'), 'utf8');
+
+test('tester programme starts with a controlled ten-seat cohort and bounded AI defaults', () => {
+  assert.match(migration, /values \(1, 10, 5, 10000\)/);
+  assert.match(migration, /max_testers between 1 and 500/);
+  assert.match(migration, /default_ai_requests_per_day between 0 and 100/);
+  assert.match(migration, /daily_neuron_budget between 0 and 100000000/);
+});
+
+test('tester roster, feedback and quota ledger are server-only with RLS enabled', () => {
+  for (const table of ['ibs_tester_settings', 'ibs_tester_accounts', 'ibs_tester_feedback', 'ibs_ai_usage_daily']) {
+    assert.match(migration, new RegExp('alter table public\\.' + table + ' enable row level security'));
+    assert.match(migration, new RegExp('revoke all on public\\.' + table + ' from public, anon, authenticated'));
+    assert.match(migration, new RegExp('grant select, insert, update, delete on public\\.' + table + ' to service_role'));
+  }
+});
+
+test('tester invitations reserve a database-controlled seat before an invitation can be sent', () => {
+  assert.match(migration, /reserve_ibs_tester_invite/);
+  assert.match(migration, /for update/);
+  assert.match(migration, /status in \('invited', 'active', 'suspended'\)/);
+  assert.match(server, /const reservation = await reserveTesterSeat\(String\(request\.email/);
+  assert.match(server, /const reservation = await reserveTesterSeat\(email\)/);
+  assert.match(server, /The approved tester cohort is full/);
+});
+
+test('daily AI quota is locked and enforced per user and across the shared cohort', () => {
+  assert.match(migration, /consume_ibs_ai_quota/);
+  assert.match(migration, /primary key \(user_id, usage_date\)/);
+  assert.match(migration, /for update/);
+  assert.match(server, /reserveTesterAiQuota\(auth\.user\.id, reservedNeurons\)/);
+  assert.match(server, /CLOUDFLARE_ACCOUNT_ID/);
+  assert.match(server, /CLOUDFLARE_API_TOKEN/);
+  assert.match(server, /@cf\\/google\\/gemma-4-26b-a4b-it/);
+});
+
+test('account access and feedback are available in the new IBS navigation, not Cloud sync', () => {
+  assert.match(app, /AccountPage/);
+  assert.match(app, /FeedbackPage/);
+  assert.match(app, /Test-user feedback/);
+  assert.match(app, /Account &amp; registration/);
+  assert.doesNotMatch(cloudSync, /type="password"/);
+  assert.doesNotMatch(cloudSync, /Sign out<\\/button>/);
+  assert.match(cloudSync, /Open Account &amp; registration/);
+});
+
+test('feedback is tied to the authenticated tester account and stored with release metadata', () => {
+  assert.match(server, /ensureActiveTester\(auth\.user\)/);
+  assert.match(server, /ibs_tester_feedback/);
+  assert.match(server, /app_version/);
+  assert.match(server, /page_context/);
+  assert.match(account, /Submit access request/);
+  assert.match(feedback, /Submit feedback/);
+});

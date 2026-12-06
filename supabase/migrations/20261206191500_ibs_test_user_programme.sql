@@ -166,8 +166,11 @@ begin
     return;
   end if;
 
+  -- Serialize reservations through the singleton settings row so simultaneous
+  -- requests from different users cannot overshoot the shared daily neuron budget.
   select s.daily_neuron_budget into v_daily_limit
-  from public.ibs_tester_settings s where s.id = 1;
+  from public.ibs_tester_settings s where s.id = 1
+  for update;
 
   insert into public.ibs_ai_usage_daily (user_id, usage_date)
   values (p_user_id, timezone('utc', now())::date)

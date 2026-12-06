@@ -565,7 +565,7 @@ async function releaseTesterAiQuota(userId, neurons) {
 async function getTesterDashboard() {
   const [settings, accounts] = await Promise.all([
     supabaseServiceRequest('/rest/v1/ibs_tester_settings?select=max_testers,default_ai_requests_per_day,daily_neuron_budget&id=eq.1'),
-    supabaseServiceRequest('/rest/v1/ibs_tester_accounts?select=status')
+    supabaseServiceRequest('/rest/v1/ibs_tester_accounts?select=id,email,user_id,status,ai_requests_per_day,invited_at,activated_at')
   ]);
   const config = Array.isArray(settings) ? settings[0] : null;
   const rows = Array.isArray(accounts) ? accounts : [];
@@ -575,7 +575,15 @@ async function getTesterDashboard() {
     activeTesters: rows.filter(row => row.status === 'active').length,
     invitedTesters: rows.filter(row => row.status === 'invited').length,
     defaultAiRequestsPerDay: Number(config?.default_ai_requests_per_day || 5),
-    dailyNeuronBudget: Number(config?.daily_neuron_budget || 10000)
+    dailyNeuronBudget: Number(config?.daily_neuron_budget || 10000),
+    testers: rows.map(row => ({
+      id: row.id,
+      email: row.email,
+      status: row.status,
+      aiRequestsPerDay: Number(row.ai_requests_per_day || 0),
+      invitedAt: row.invited_at,
+      activatedAt: row.activated_at
+    }))
   };
 }
 
@@ -986,13 +994,108 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/admin/tester-settings') {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to change tester limits.' });
+    try {
+      const body = await readJson(req, 4096);
+      const maxTesters = Number(body.maxTesters);
+      const defaultAiRequestsPerDay = Number(body.defaultAiRequestsPerDay);
+      const dailyNeuronBudget = Number(body.dailyNeuronBudget);
+      if (!Number.isInteger(maxTesters) || maxTesters < 1 || maxTesters > 500 ||
+          !Number.isInteger(defaultAiRequestsPerDay) || defaultAiRequestsPerDay < 0 || defaultAiRequestsPerDay > 100 ||
+          !Number.isInteger(dailyNeuronBudget) || dailyNeuronBudget < 0 || dailyNeuronBudget > 100000000) {
+        return send(res, 400, { error: 'Enter valid tester capacity, daily request and shared AI budget limits.' });
+      }
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_settings?id=eq.1', {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: JSON.stringify({
+          max_testers: maxTesters,
+          default_ai_requests_per_day: defaultAiRequestsPerDay,
+          daily_neuron_budget: dailyNeuronBudget,
+          updated_at: new Date().toISOString()
+        })
+      });
+      if (!Array.isArray(rows) || !rows.length) return send(res, 503, { error: 'Tester settings could not be updated.' });
+      return send(res, 200, { ok: true, dashboard: await getTesterDashboard() });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Tester settings could not be updated.' });
+    }
+  }
+
+  const testerAccountAction = req.method === 'POST'
+    ? url.pathname.match(/^\\/api\\/admin\\/tester-accounts\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)
+    : null;
+  if (testerAccountAction) {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to change tester accounts.' });
+    try {
+      const body = await readJson(req, 4096);
+      const patch = {};
+      if (body.status !== undefined) {
+        if (!['active', 'suspended', 'revoked'].includes(body.status)) return send(res, 400, { error: 'Invalid tester status.' });
+        patch.status = body.status;
+      }
+      if (body.aiRequestsPerDay !== undefined) {
+        const allowance = Number(body.aiRequestsPerDay);
+        if (!Number.isInteger(allowance) || allowance < 0 || allowance > 100) return send(res, 400, { error: 'Daily AI allowance must be between 0 and 100 requests.' });
+        patch.ai_requests_per_day = allowance;
+      }
+      if (!Object.keys(patch).length) return send(res, 400, { error: 'No tester account changes were supplied.' });
+      patch.updated_at = new Date().toISOString();
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_accounts?id=eq.' + testerAccountAction[1], {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: JSON.stringify(patch)
+      });
+      if (!Array.isArray(rows) || !rows.length) return send(res, 404, { error: 'Tester account not found.' });
+      return send(res, 200, { ok: true, dashboard: await getTesterDashboard() });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Tester account could not be updated.' });
+    }
+  }
+
+  const feedbackStatusAction = req.method === 'POST'
+    ? url.pathname.match(/^\\/api\\/admin\\/tester-feedback\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\/status$/i)
+    : null;
+  if (feedbackStatusAction) {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to update tester feedback.' });
+    try {
+      const body = await readJson(req, 2048);
+      if (!['new', 'reviewing', 'resolved', 'closed'].includes(body.status)) return send(res, 400, { error: 'Invalid feedback status.' });
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_feedback?id=eq.' + feedbackStatusAction[1], {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: JSON.stringify({
+          status: body.status,
+          reviewed_at: new Date().toISOString(),
+          reviewed_by: auth.user.id
+        })
+      });
+      if (!Array.isArray(rows) || !rows.length) return send(res, 404, { error: 'Feedback item not found.' });
+      return send(res, 200, { ok: true });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: 'Feedback status could not be updated.' });
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/admin/tester-feedback') {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to view tester feedback.' });
     try {
-      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_feedback?select=id,user_id,category,subject,description,app_version,page_context,status,created_at&order=created_at.desc&limit=100');
-      return send(res, 200, { feedback: Array.isArray(rows) ? rows : [] });
+      const [rows, testers] = await Promise.all([
+        supabaseServiceRequest('/rest/v1/ibs_tester_feedback?select=id,user_id,category,subject,description,app_version,page_context,status,created_at&order=created_at.desc&limit=100'),
+        supabaseServiceRequest('/rest/v1/ibs_tester_accounts?select=user_id,email')
+      ]);
+      const emailsByUser = new Map((Array.isArray(testers) ? testers : []).filter(item => item.user_id).map(item => [item.user_id, item.email]));
+      const feedback = (Array.isArray(rows) ? rows : []).map(item => ({ ...item, user_email: emailsByUser.get(item.user_id) || 'Test user' }));
+      return send(res, 200, { feedback });
     } catch (error) {
       return send(res, 503, { error: 'Tester feedback could not be loaded.' });
     }

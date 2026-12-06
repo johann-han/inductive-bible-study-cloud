@@ -50,7 +50,9 @@ Before enabling production invitations, review and apply:
 
 The published new IBS uses the existing production Supabase `study_records` table for cloud study data. The new Node storage adapter sends the verified user's access token to PostgREST, forces the owner ID from the verified session and relies on the existing owner-scoped RLS policies. This keeps the Azure SQL evaluation database out of production.
 
-Apply the new tester programme migration to the **production Supabase project used by the published new IBS**, not the Azure SQL evaluation database. Confirm that the existing `ibs_access_requests` table and the `study_records` RLS policies are already present; do not rerun a full schema import over existing production data. The new migration creates separate tables for tester settings, tester accounts, feedback and daily AI usage. Browser roles receive no table privileges; server routes use the server-only service role.
+**Applied on 6 December 2026** to the production Supabase project `oepxacbujcyecslsodak` (the project named “johann-han's Inductive Study App”). The migration is recorded as `ibs_test_user_programme`. Post-migration checks confirmed all four new tables exist with RLS enabled, and that neither `anon` nor `authenticated` can select or insert into them or execute their quota/seat RPCs. Only `service_role` has those permissions. The default settings row was verified as 10 places, five AI requests per user per day and a 10,000-neuron shared daily budget.
+
+The migration was applied to the **production Supabase project used by the published new IBS**, not the Azure SQL evaluation database. The pre-existing `ibs_access_requests` table and owner-scoped `study_records` RLS policies were also verified before application. No full schema import was run over existing production data.
 
 The tester settings row starts with a 10-place cohort, five AI requests per user per UTC day and a 10,000-neuron daily shared reservation cap. The reservation RPC locks the singleton settings row before counting seats or reserving shared AI budget, preventing concurrent approvals or requests from overshooting the configured values.
 

@@ -18,10 +18,15 @@ The quota is enforced server-side through Postgres RPCs and a service-role-only 
 
 The new Account and Feedback pages are part of `next-app/`. They are not enabled by changing the legacy root page.
 
+The Render Blueprint adds a separate `inductive-bible-study-next` service. It builds the new React application at the service root; the existing legacy service remains separate.
+
 Configure the following variables on the **separate published new IBS service**:
 
 | Variable | Purpose |
 |---|---|
+| `IBS_NEXT_APP_PRODUCTION` | Must be `true`; enables only the new IBS production account, feedback and quota APIs |
+| `IBS_STORAGE_PROVIDER` | Set to `supabase` for the published service |
+| `IBS_AZURE_SQL_ENABLED` | Set to `false` on the production service; the Azure SQL database is for PR evaluation |
 | `SUPABASE_URL` | Production Supabase project URL |
 | `SUPABASE_ANON_KEY` | Production Supabase publishable/anon key; safe to return as public config |
 | `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`) | Server-only access to access requests, tester roster, quotas and feedback |
@@ -43,7 +48,9 @@ Before enabling production invitations, review and apply:
 1. Existing access-request migration: `supabase/migrations/20261105190000_ibs_access_requests.sql`.
 2. New tester programme migration: `supabase/migrations/20261206191500_ibs_test_user_programme.sql`.
 
-Apply these migrations to the **production Supabase project used by the published new IBS**, not the Azure SQL evaluation database. The migrations create separate tables for tester settings, tester accounts, feedback and daily AI usage. Browser roles receive no table privileges; server routes use the server-only service role.
+The published new IBS uses the existing production Supabase `study_records` table for cloud study data. The new Node storage adapter sends the verified user's access token to PostgREST, forces the owner ID from the verified session and relies on the existing owner-scoped RLS policies. This keeps the Azure SQL evaluation database out of production.
+
+Apply the new tester programme migration to the **production Supabase project used by the published new IBS**, not the Azure SQL evaluation database. Confirm that the existing `ibs_access_requests` table and the `study_records` RLS policies are already present; do not rerun a full schema import over existing production data. The new migration creates separate tables for tester settings, tester accounts, feedback and daily AI usage. Browser roles receive no table privileges; server routes use the server-only service role.
 
 The tester settings row starts with a 10-place cohort, five AI requests per user per UTC day and a 10,000-neuron daily shared reservation cap. The reservation RPC locks the singleton settings row before counting seats or reserving shared AI budget, preventing concurrent approvals or requests from overshooting the configured values.
 
@@ -60,6 +67,8 @@ Cloudflare's published Workers AI documentation lists a 10,000-neuron daily free
 - The production tester migration is not applied by this PR.
 - No tester invitation should be sent until `IBS_INVITE_REDIRECT_URL` points to the deployed new React IBS URL.
 - The old root IBS and old Kerygma interfaces remain legacy/reference builds and are not modified by this feature.
+- The new service uses a separate compiled static root (`next-app-dist/`) and the `IBS_NEXT_APP_PRODUCTION=true` flag. The old Render service is not switched to the new root page.
+- Existing legacy invitation routes preserve their prior behavior when called by the legacy service; tester-seat reservation and new tester APIs are activated only on the new IBS service.
 
 ## Pre-publication verification
 

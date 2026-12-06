@@ -46,7 +46,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
   const [config, setConfig] = useState<PreviewConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [status, setStatus] = useState('Checking preview storage configuration…');
+  const [status, setStatus] = useState('Checking cloud storage configuration…');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const [preview, setPreview] = useState<CloudPreview | null>(null);
@@ -61,7 +61,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     fetch('/api/config', { cache: 'no-store' })
       .then(async response => {
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || 'Isolated preview storage is not enabled on this Render preview.');
+        if (!response.ok) throw new Error(payload.error || 'Cloud storage is not configured for this IBS service.');
         if (!['azure_sql', 'supabase'].includes(payload.storageProvider) || !payload.supabaseUrl || !payload.supabaseAnonKey) {
           throw new Error('Cloud storage is not configured for this IBS environment.');
         }
@@ -72,7 +72,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         const created = getIbsSupabaseClient(resolved.supabaseUrl, resolved.supabaseAnonKey);
         const existing = await created.auth.getSession();
         if (cancelled) return;
-        if (existing.error) throw new Error(existing.error.message || 'The preview sign-in session could not be restored.');
+        if (existing.error) throw new Error(existing.error.message || 'The account sign-in session could not be restored.');
         const workspaceOwnership = existing.data.session
           ? assertWorkspaceOwner(window.localStorage, existing.data.session.user.id)
           : null;
@@ -118,16 +118,16 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         unsubscribe = () => listener.data.subscription.unsubscribe();
       })
       .catch(reason => {
-        if (!cancelled) setStatus(reason instanceof Error ? reason.message : 'Cloud storage is unavailable in this preview.');
+        if (!cancelled) setStatus(reason instanceof Error ? reason.message : 'Cloud storage is unavailable.');
       });
     return () => { cancelled = true; unsubscribe?.(); };
   }, []);
 
   const currentSession = async () => {
-    if (!client) throw new Error('The preview sign-in client is not ready.');
+    if (!client) throw new Error('The account sign-in service is not ready.');
     const result = await client.auth.getSession();
     if (result.error || !result.data.session?.access_token) {
-      throw new Error(result.error?.message || 'Sign in to the isolated preview account before accessing study records.');
+      throw new Error(result.error?.message || 'Sign in to your IBS account before accessing study records.');
     }
     assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
     setSession(result.data.session);
@@ -284,9 +284,9 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     <button className="soft-button" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="ibs-cloud-sync-panel">
       {cloudConnected ? 'Cloud synced' : 'Cloud sync'}
     </button>
-    {open && <section className="cloud-sync-panel" id="ibs-cloud-sync-panel" aria-label="Azure SQL cloud sync">
+    {open && <section className="cloud-sync-panel" id="ibs-cloud-sync-panel" aria-label="Cloud sync">
       <div className="cloud-sync-heading">
-        <div><span className="eyebrow">ISOLATED TEST STORAGE</span><h2>Cloud sync</h2></div>
+        <div><span className="eyebrow">{config?.storageProvider === 'azure_sql' ? 'ISOLATED TEST STORAGE' : 'SUPABASE CLOUD STORAGE'}</span><h2>Cloud sync</h2></div>
         <button className="cloud-sync-close" type="button" onClick={() => setOpen(false)} aria-label="Close cloud sync panel">×</button>
       </div>
       <p className="cloud-sync-status" role="status">{status}</p>
@@ -347,7 +347,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           </li>)}</ul>
           <p>No cloud rows have been changed. Export your local workspace before resolving these conflicts.</p>
         </div>}
-        {plan.conflicts.length === 0 && <p>{plan.summary.rowsToSave} study record(s) will be saved. The preview has not written to Azure SQL.</p>}
+        {plan.conflicts.length === 0 && <p>{plan.summary.rowsToSave} study record(s) will be saved. The preview has not written to {config?.storageProvider === 'azure_sql' ? 'Azure SQL' : 'Supabase'}.</p>}
         <button className="primary-button" type="button" onClick={confirmSync} disabled={working || plan.conflicts.length > 0}>
           {working ? 'Saving…' : 'Confirm merge and sync'}
         </button>

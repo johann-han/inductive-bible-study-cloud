@@ -260,12 +260,16 @@ begin
   select s.daily_neuron_budget into v_neurons_limit
   from public.ibs_tester_settings s where s.id = 1;
 
-  select coalesce(u.request_count, 0), coalesce(u.reserved_neurons, 0)
-    into v_requests, v_neurons
-  from (select 1) seed
-  left join public.ibs_ai_usage_daily u
-    on u.user_id = p_user_id
-   and u.usage_date = timezone('utc', now())::date;
+  select coalesce(u.request_count, 0)
+    into v_requests
+  from public.ibs_ai_usage_daily u
+  where u.user_id = p_user_id
+    and u.usage_date = timezone('utc', now())::date;
+
+  select coalesce(sum(u.reserved_neurons), 0)::integer
+    into v_neurons
+  from public.ibs_ai_usage_daily u
+  where u.usage_date = timezone('utc', now())::date;
 
   return query select coalesce(v_requests, 0), coalesce(v_requests_limit, 0),
     coalesce(v_neurons, 0), coalesce(v_neurons_limit, 0),

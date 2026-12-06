@@ -437,6 +437,148 @@ async function sendIbsInvitation(email, serviceKey) {
   }
 }
 
+const testerFeedbackBuckets = new Map();
+
+function consumeTesterFeedbackLimit(userId) {
+  const now = Date.now();
+  const windowMs = 60 * 60 * 1000;
+  const limit = 10;
+  const bucket = testerFeedbackBuckets.get(userId) || { windowStart: now, count: 0 };
+  if (now - bucket.windowStart >= windowMs) {
+    bucket.windowStart = now;
+    bucket.count = 0;
+  }
+  if (bucket.count >= limit) return false;
+  bucket.count += 1;
+  testerFeedbackBuckets.set(userId, bucket);
+  return true;
+}
+
+async function supabaseServiceRequest(pathname, options = {}) {
+  const serviceKey = getSupabaseServiceKey();
+  if (!serviceKey || !process.env.SUPABASE_URL) {
+    throw Object.assign(new Error('The production account service is not configured.'), { statusCode: 503 });
+  }
+  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + pathname);
+  const response = await fetch(url.toString(), {
+    ...options,
+    headers: {
+      ...getSupabaseRestHeaders(serviceKey, options.prefer || ''),
+      ...(options.headers || {})
+    },
+    signal: options.signal || AbortSignal.timeout(10000)
+  });
+  const raw = await response.text();
+  let payload = null;
+  try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
+  if (!response.ok) {
+    console.error('IBS service database request failed:', pathname, response.status, String(raw).slice(0, 300));
+    throw Object.assign(new Error('The tester account service could not complete the request.'), { statusCode: response.status === 429 ? 429 : 502 });
+  }
+  return payload;
+}
+
+async function reserveTesterSeat(email) {
+  const rows = await supabaseServiceRequest('/rest/v1/rpc/reserve_ibs_tester_invite', {
+    method: 'POST',
+    body: JSON.stringify({ p_email: email })
+  });
+  return Array.isArray(rows) ? rows[0] : rows;
+}
+
+async function revokeTesterReservation(email) {
+  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('email', 'eq.' + email);
+  url.searchParams.set('status', 'eq.invited');
+  try {
+    await supabaseServiceRequest(url.pathname + url.search, {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: JSON.stringify({ status: 'revoked', updated_at: new Date().toISOString() })
+    });
+  } catch (error) {
+    console.error('IBS tester reservation rollback failed:', error.message || error);
+  }
+}
+
+async function testerAccountForUser(userId) {
+  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('select', 'id,email,user_id,status,ai_requests_per_day');
+  url.searchParams.set('user_id', 'eq.' + userId);
+  url.searchParams.set('limit', '1');
+  const rows = await supabaseServiceRequest(url.pathname + url.search);
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+async function ensureActiveTester(user) {
+  const serviceKey = getSupabaseServiceKey();
+  if (!serviceKey) throw Object.assign(new Error('The production tester service is not configured.'), { statusCode: 503 });
+  const email = String(user.email || '').trim().toLowerCase();
+  const confirmed = !!(user.email_confirmed_at || user.confirmed_at);
+  if (!confirmed) throw Object.assign(new Error('Confirm your email address before accessing the test programme.'), { statusCode: 403 });
+
+  let account = await testerAccountForUser(user.id);
+  if (account && account.status === 'active') return account;
+  if (!email) throw Object.assign(new Error('The signed-in account has no verified email address.'), { statusCode: 403 });
+
+  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('email', 'eq.' + email);
+  url.searchParams.set('status', 'eq.invited');
+  const updated = await supabaseServiceRequest(url.pathname + url.search, {
+    method: 'PATCH',
+    prefer: 'return=representation',
+    body: JSON.stringify({
+      user_id: user.id,
+      status: 'active',
+      activated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    })
+  });
+  account = Array.isArray(updated) ? updated[0] || null : null;
+  if (!account) throw Object.assign(new Error('This account has not been approved for the IBS test programme.'), { statusCode: 403 });
+  return account;
+}
+
+async function getTesterQuota(userId) {
+  const rows = await supabaseServiceRequest('/rest/v1/rpc/get_ibs_ai_quota', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId })
+  });
+  return Array.isArray(rows) ? rows[0] || null : rows;
+}
+
+async function reserveTesterAiQuota(userId, neurons) {
+  const rows = await supabaseServiceRequest('/rest/v1/rpc/consume_ibs_ai_quota', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId, p_reserved_neurons: neurons })
+  });
+  return Array.isArray(rows) ? rows[0] || null : rows;
+}
+
+async function releaseTesterAiQuota(userId, neurons) {
+  await supabaseServiceRequest('/rest/v1/rpc/release_ibs_ai_quota', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId, p_reserved_neurons: neurons })
+  });
+}
+
+async function getTesterDashboard() {
+  const [settings, accounts] = await Promise.all([
+    supabaseServiceRequest('/rest/v1/ibs_tester_settings?select=max_testers,default_ai_requests_per_day,daily_neuron_budget&id=eq.1'),
+    supabaseServiceRequest('/rest/v1/ibs_tester_accounts?select=status')
+  ]);
+  const config = Array.isArray(settings) ? settings[0] : null;
+  const rows = Array.isArray(accounts) ? accounts : [];
+  return {
+    maxTesters: Number(config?.max_testers || 10),
+    seatsUsed: rows.filter(row => ['invited', 'active', 'suspended'].includes(row.status)).length,
+    activeTesters: rows.filter(row => row.status === 'active').length,
+    invitedTesters: rows.filter(row => row.status === 'invited').length,
+    defaultAiRequestsPerDay: Number(config?.default_ai_requests_per_day || 5),
+    dailyNeuronBudget: Number(config?.daily_neuron_budget || 10000)
+  };
+}
+
 function accessRequestPublicMessage() {
   return 'Your request has been received. The IBS administrator will review it. Submitting this form does not create an account.';
 }

@@ -164,3 +164,27 @@ test('successful cloud merge clears the stale read-only preview and diagnostic s
   assert.ok(connected > clearDiagnostic);
   assert.ok(successStatus > connected);
 });
+
+
+test('production account, feedback and Cloudflare AI routes remain unavailable in PR previews', () => {
+  for (const pathname of [
+    '/api/access-requests',
+    '/api/account/activate',
+    '/api/account/limits',
+    '/api/tester/feedback',
+    '/api/admin/status',
+    '/api/admin/tester-dashboard',
+    '/api/admin/tester-settings',
+    '/api/admin/tester-feedback',
+    '/api/ibs/ai'
+  ]) {
+    assert.equal(isPreviewApiPathAllowed(pathname), false, pathname + ' must not be exposed by the isolated PR preview');
+  }
+});
+
+test('the isolated PR preview only exposes its explicit Azure study storage routes', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/config'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
+});

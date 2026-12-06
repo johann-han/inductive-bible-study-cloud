@@ -116,7 +116,8 @@ test('server selects preview credentials for preview storage and does not use th
   assert.match(source, /supabaseUrl: previewConfig\.supabaseUrl/);
   assert.match(source, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
   assert.match(source, /getAzureSqlStore\(IS_PULL_REQUEST_PREVIEW \? previewConfig\.sqlEnv : process\.env\)/);
-  assert.match(source, /IS_PULL_REQUEST_PREVIEW\s*\?\s*!!\(previewConfig && previewConfig\.enabled\)\s*:\s*process\.env\.IBS_AZURE_SQL_ENABLED === 'true'/);
+  assert.match(source, /const storageProvider = IS_PULL_REQUEST_PREVIEW\s*\?\s*'azure_sql'\s*:\s*IS_NEXT_APP_PRODUCTION/);
+  assert.match(source, /process\.env\.IBS_AZURE_SQL_ENABLED === 'true' \? 'azure_sql' : 'disabled'/);
 });
 
 test('preview connectivity diagnostic is authenticated and probes only the configured evaluation SQL host and port', () => {

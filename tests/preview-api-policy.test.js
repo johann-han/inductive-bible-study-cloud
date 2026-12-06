@@ -158,7 +158,7 @@ test('successful cloud merge clears the stale read-only preview and diagnostic s
   const clearPreview = source.indexOf("setPreview(null);", saveComplete);
   const clearDiagnostic = source.indexOf("setDiagnostic(null);", saveComplete);
   const connected = source.indexOf("setCloudConnected(true);", saveComplete);
-  const successStatus = source.indexOf("study records saved to Azure SQL", saveComplete);
+  const successStatus = source.indexOf("study records saved to cloud storage", saveComplete);
   assert.ok(saveComplete >= 0);
   assert.ok(clearPreview > saveComplete);
   assert.ok(clearDiagnostic > clearPreview);

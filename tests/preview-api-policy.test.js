@@ -147,3 +147,20 @@ test('new IBS resumes automatic cloud sync only when the restored preview sessio
   assert.equal(source.includes('const workspaceOwnership = assertWorkspaceOwner(window.localStorage, result.data.session.user.id)'), true);
   assert.equal(source.includes('if (!cloudConnected || !client || !session || working) return;'), true);
 });
+
+test('successful cloud merge clears the stale read-only preview and diagnostic state', () => {
+  const source = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'next-app', 'src', 'CloudSyncPanel.tsx'),
+    'utf8'
+  );
+  const saveComplete = source.indexOf("const saved = await saveStudyRowsInBatches");
+  const clearPreview = source.indexOf("setPreview(null);", saveComplete);
+  const clearDiagnostic = source.indexOf("setDiagnostic(null);", saveComplete);
+  const connected = source.indexOf("setCloudConnected(true);", saveComplete);
+  const successStatus = source.indexOf("study records saved to Azure SQL", saveComplete);
+  assert.ok(saveComplete >= 0);
+  assert.ok(clearPreview > saveComplete);
+  assert.ok(clearDiagnostic > clearPreview);
+  assert.ok(connected > clearDiagnostic);
+  assert.ok(successStatus > connected);
+});

@@ -13,6 +13,7 @@ const categories = [
 
 export default function FeedbackPage() {
   const [session, setSession] = useState<SupabaseSession | null>(null);
+  const [programmeAvailable, setProgrammeAvailable] = useState(false);
   const [category, setCategory] = useState('bug');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -28,6 +29,7 @@ export default function FeedbackPage() {
       .then(response => response.json())
       .then(config => {
         if (!config.supabaseUrl || !config.supabaseAnonKey) throw new Error('The account service is not configured.');
+        setProgrammeAvailable(Boolean(config.testerProgrammeConfigured));
         const client = getIbsSupabaseClient(config.supabaseUrl, config.supabaseAnonKey);
         return client.auth.getSession().then(result => {
           if (result.error) throw new Error(result.error.message);
@@ -76,7 +78,8 @@ export default function FeedbackPage() {
     </div>
     {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}
     {status && <p className="release-alert release-alert-success" role="status">{status}</p>}
-    {!session ? <section className="release-card"><h2>Sign in to submit feedback</h2><p>Feedback submissions are available to approved, signed-in test users. Open Account to sign in.</p></section> :
+    {!programmeAvailable ? <section className="release-card"><h2>Feedback is not enabled in this preview</h2><p>The preview uses isolated test authentication and does not write to the production test-user feedback system. The feedback form becomes available on the published IBS test programme.</p></section> :
+      !session ? <section className="release-card"><h2>Sign in to submit feedback</h2><p>Feedback submissions are available to approved, signed-in test users. Open Account to sign in.</p></section> :
       <section className="release-card release-form feedback-form">
         <label>Feedback category
           <select value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select>

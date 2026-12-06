@@ -459,7 +459,7 @@ async function supabaseServiceRequest(pathname, options = {}) {
   if (!serviceKey || !process.env.SUPABASE_URL) {
     throw Object.assign(new Error('The production account service is not configured.'), { statusCode: 503 });
   }
-  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + pathname);
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + pathname);
   const response = await fetch(url.toString(), {
     ...options,
     headers: {
@@ -487,7 +487,7 @@ async function reserveTesterSeat(email) {
 }
 
 async function revokeTesterReservation(email) {
-  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
   url.searchParams.set('email', 'eq.' + email);
   url.searchParams.set('status', 'eq.invited');
   try {
@@ -502,7 +502,7 @@ async function revokeTesterReservation(email) {
 }
 
 async function testerAccountForUser(userId) {
-  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
   url.searchParams.set('select', 'id,email,user_id,status,ai_requests_per_day');
   url.searchParams.set('user_id', 'eq.' + userId);
   url.searchParams.set('limit', '1');
@@ -521,7 +521,7 @@ async function ensureActiveTester(user) {
   if (account && account.status === 'active') return account;
   if (!email) throw Object.assign(new Error('The signed-in account has no verified email address.'), { statusCode: 403 });
 
-  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
   url.searchParams.set('email', 'eq.' + email);
   url.searchParams.set('status', 'eq.invited');
   const updated = await supabaseServiceRequest(url.pathname + url.search, {
@@ -1026,7 +1026,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   const testerAccountAction = req.method === 'POST'
-    ? url.pathname.match(/^\\/api\\/admin\\/tester-accounts\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)
+    ? url.pathname.match(/^\/api\/admin\/tester-accounts\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)
     : null;
   if (testerAccountAction) {
     const auth = await verifySupabaseRequestUser(req);
@@ -1059,7 +1059,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   const feedbackStatusAction = req.method === 'POST'
-    ? url.pathname.match(/^\\/api\\/admin\\/tester-feedback\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\/status$/i)
+    ? url.pathname.match(/^\/api\/admin\/tester-feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/status$/i)
     : null;
   if (feedbackStatusAction) {
     const auth = await verifySupabaseRequestUser(req);

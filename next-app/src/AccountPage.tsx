@@ -23,6 +23,7 @@ type FeedbackRecord = {
   subject: string;
   description: string;
   app_version: string;
+  page_context?: string | null;
   status: string;
   created_at: string;
   user_email?: string;

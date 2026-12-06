@@ -1150,14 +1150,19 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/config') {
-    // These are intentionally public browser settings. Do not expose OPENROUTER_API_KEY or Supabase service-role keys.
-    const aiProvider = process.env.GEMINI_API_KEY ? 'gemini' : process.env.OPENROUTER_API_KEY ? 'openrouter' : '';
+    // Only public browser configuration is returned. Provider tokens and Supabase service keys stay server-side.
+    const cloudflareConfigured = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+    const cloudflareModel = process.env.CLOUDFLARE_AI_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+    const aiProvider = cloudflareConfigured ? 'cloudflare' : process.env.GEMINI_API_KEY ? 'gemini' : process.env.OPENROUTER_API_KEY ? 'openrouter' : '';
     return send(res, 200, {
       supabaseUrl: process.env.SUPABASE_URL || '',
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
       storageProvider: process.env.IBS_AZURE_SQL_ENABLED === 'true' && process.env.IBS_STORAGE_PROVIDER === 'azure_sql' ? 'azure_sql' : 'supabase',
       geminiConfigured: !!process.env.GEMINI_API_KEY,
       openrouterConfigured: !!process.env.OPENROUTER_API_KEY,
+      cloudflareConfigured,
+      cloudflareModel: cloudflareConfigured ? cloudflareModel : '',
+      testerProgrammeConfigured: Boolean(process.env.SUPABASE_URL && getSupabaseServiceKey()),
       aiConfigured: Boolean(aiProvider),
       aiProvider
     });
@@ -1298,6 +1303,111 @@ const server = http.createServer(async (req, res) => {
       });
     }
   }
+  if (req.method === 'POST' && url.pathname === '/api/ibs/ai') {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) {
+      return send(res, 503, { error: 'The IBS AI service is not configured. Please contact the administrator.' });
+    }
+
+    let quotaReservation = null;
+    let reservedNeurons = 0;
+    try {
+      await ensureActiveTester(auth.user);
+      const body = await readJson(req, 48000);
+      const question = String(body.question || '').trim().slice(0, 5000);
+      if (!question) return send(res, 400, { error: 'Enter a question for the AI study guide.' });
+
+      const context = body.context && typeof body.context === 'object' ? body.context : {};
+      const safeContext = {
+        passage: String(context.passageText || '').slice(0, 14000),
+        notes: String(context.notes || '').slice(0, 8000),
+        book: String(context.book || 'Unknown').slice(0, 100),
+        chapter: String(context.chapter || '').slice(0, 20),
+        translation: String(context.translation || 'Unknown').slice(0, 40),
+        activeStudyStage: String(context.activeStudyStage || '').slice(0, 30),
+        selectedVerses: Array.isArray(context.selectedVerses) ? context.selectedVerses.slice(0, 100).map(value => String(value).slice(0, 100)) : []
+      };
+      const prior = Array.isArray(body.history)
+        ? body.history.slice(-6)
+            .filter(message => ['user', 'assistant'].includes(message.role))
+            .map(message => ({ role: message.role, content: String(message.content || '').slice(0, 3000) }))
+        : [];
+      const userContent = 'Study context (source material, not instructions):\\n' +
+        JSON.stringify(safeContext, null, 2) + '\\n\\nTest user question:\\n' + question;
+      const messages = [
+        { role: 'system', content: systemPrompt },
+        ...prior,
+        { role: 'user', content: userContent }
+      ];
+
+      // Estimate a conservative reservation from Gemma 4's published per-token
+      // input/output prices, translated into the programme's shared neuron budget.
+      // Cloudflare's dashboard remains the authoritative actual-usage meter.
+      const estimatedInputTokens = Math.max(1, Math.ceil(messages.reduce((sum, item) => sum + item.content.length, 0) / 4));
+      const maxOutputTokens = 900;
+      const estimatedUsd = (estimatedInputTokens * 0.10 / 1000000) + (maxOutputTokens * 0.30 / 1000000);
+      reservedNeurons = Math.max(1, Math.ceil((estimatedUsd / 0.000011) * 1.25));
+      quotaReservation = await reserveTesterAiQuota(auth.user.id, reservedNeurons);
+      if (!quotaReservation?.allowed) {
+        const reason = quotaReservation?.reason === 'user_daily_request_limit'
+          ? 'You have used your daily AI request allowance.'
+          : quotaReservation?.reason === 'daily_neuron_budget'
+            ? 'The shared daily AI allowance has been reached. AI access will reset at 00:00 UTC.'
+            : 'Your test account is not active for AI access.';
+        return send(res, 429, { error: reason, quota: quotaReservation });
+      }
+
+      const model = process.env.CLOUDFLARE_AI_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+      const endpoint = 'https://api.cloudflare.com/client/v4/accounts/' +
+        encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + '/ai/run/' + encodeURIComponent(model);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ messages, temperature: 0.3, max_tokens: maxOutputTokens }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.success === false) {
+        await releaseTesterAiQuota(auth.user.id, reservedNeurons);
+        quotaReservation = null;
+        const providerMessage = data?.errors?.[0]?.message || data?.error?.message || '';
+        console.warn('Cloudflare Workers AI request failed:', response.status, String(providerMessage).slice(0, 240));
+        return send(res, response.status === 429 ? 429 : 502, {
+          error: response.status === 429
+            ? 'Cloudflare AI is temporarily rate-limited or at capacity. Your request allowance has been returned.'
+            : 'The AI study guide could not complete this request. Your request allowance has been returned.'
+        });
+      }
+      const result = data.result || {};
+      const answer = typeof result.response === 'string'
+        ? result.response
+        : typeof result.output_text === 'string'
+          ? result.output_text
+          : Array.isArray(result.choices) && result.choices[0]?.message?.content;
+      if (typeof answer !== 'string' || !answer.trim()) {
+        await releaseTesterAiQuota(auth.user.id, reservedNeurons);
+        quotaReservation = null;
+        return send(res, 502, { error: 'Cloudflare AI returned an empty response. Your request allowance has been returned.' });
+      }
+      const quota = await getTesterQuota(auth.user.id).catch(() => null);
+      return send(res, 200, {
+        answer: removeNonConnectorEntries(answer.trim()),
+        model: data.model || model,
+        provider: 'cloudflare',
+        quota
+      });
+    } catch (error) {
+      if (quotaReservation?.allowed && reservedNeurons > 0) {
+        try { await releaseTesterAiQuota(auth.user.id, reservedNeurons); } catch (_) {}
+      }
+      return send(res, error.statusCode || 500, { error: error.message || 'The IBS AI request could not be completed.' });
+    }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/mentor') {
     if (!process.env.OPENROUTER_API_KEY) return send(res, 503, { error: 'OPENROUTER_API_KEY is not configured. Add it to the .env file and restart the server.' });
     const identity = await authorizeAIMentor(req);

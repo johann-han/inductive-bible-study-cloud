@@ -7,6 +7,7 @@ const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
 const { createAzureSqlStore } = require('./lib/azure-sql-store');
+const { createSupabaseStudyStore } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 
 let azureSqlStore = null;
@@ -740,10 +741,13 @@ const server = http.createServer(async (req, res) => {
 
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
   if (storageMatch) {
-    const azureStorageEnabled = IS_PULL_REQUEST_PREVIEW
-      ? !!(previewConfig && previewConfig.enabled)
-      : process.env.IBS_AZURE_SQL_ENABLED === 'true';
-    if (!azureStorageEnabled) {
+    const storageProvider = IS_PULL_REQUEST_PREVIEW
+      ? 'azure_sql'
+      : String(process.env.IBS_STORAGE_PROVIDER || (process.env.IBS_AZURE_SQL_ENABLED === 'true' ? 'azure_sql' : 'supabase')).trim().toLowerCase();
+    if (!['azure_sql', 'supabase'].includes(storageProvider)) {
+      return send(res, 503, { error: 'The configured IBS storage provider is not supported.' });
+    }
+    if (storageProvider === 'azure_sql' && !IS_PULL_REQUEST_PREVIEW && process.env.IBS_AZURE_SQL_ENABLED !== 'true') {
       return send(res, 503, { error: 'Azure SQL storage is not enabled on this service.' });
     }
     if (req.method !== 'GET' && req.method !== 'PUT') {
@@ -758,34 +762,54 @@ const server = http.createServer(async (req, res) => {
     if (auth.error) return send(res, auth.status, { error: auth.error });
 
     try {
-      const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
       const ownerId = auth.user.id;
-
-      if (req.method === 'GET') {
-        const rows = storageMatch[1] === 'studies'
-          ? await store.listStudies(ownerId)
-          : await store.listSermons(ownerId);
-        return send(res, 200, { rows });
+      if (storageMatch[1] === 'sermons' && storageProvider === 'supabase') {
+        return send(res, 503, { error: 'Production sermon storage is not available through this IBS service.' });
       }
 
+      if (storageProvider === 'azure_sql') {
+        const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
+        if (req.method === 'GET') {
+          const rows = storageMatch[1] === 'studies'
+            ? await store.listStudies(ownerId)
+            : await store.listSermons(ownerId);
+          return send(res, 200, { rows });
+        }
+        const body = await readJson(req, 8 * 1024 * 1024);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
+          return send(res, 400, { error: 'The request body must contain a rows array.' });
+        }
+        const saved = storageMatch[1] === 'studies'
+          ? await store.upsertStudies(ownerId, body.rows)
+          : await store.upsertSermons(ownerId, body.rows);
+        return send(res, 200, { ok: true, saved });
+      }
+
+      const store = createSupabaseStudyStore({
+        supabaseUrl: process.env.SUPABASE_URL,
+        anonKey: process.env.SUPABASE_ANON_KEY
+      });
+      if (req.method === 'GET') {
+        const rows = await store.listStudies(ownerId, req.headers.authorization.replace(/^Bearer\\s+/i, ''));
+        return send(res, 200, { rows });
+      }
       const body = await readJson(req, 8 * 1024 * 1024);
       if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
         return send(res, 400, { error: 'The request body must contain a rows array.' });
       }
-      const saved = storageMatch[1] === 'studies'
-        ? await store.upsertStudies(ownerId, body.rows)
-        : await store.upsertSermons(ownerId, body.rows);
+      const saved = await store.upsertStudies(ownerId, req.headers.authorization.replace(/^Bearer\\s+/i, ''), body.rows);
       return send(res, 200, { ok: true, saved });
     } catch (error) {
       if (error && (error.statusCode === 400 || error.statusCode === 413)) {
         return send(res, error.statusCode, { error: error.message });
       }
-      // Do not return or log connection strings, SQL parameters, passwords or raw driver errors.
-      console.error('Azure SQL storage request failed:', {
-        code: error && error.code ? String(error.code) : 'AZURE_SQL_REQUEST_FAILED',
+      console.error('IBS cloud storage request failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_STORAGE_REQUEST_FAILED',
         name: error && error.name ? String(error.name) : 'Error'
       });
-      return send(res, 503, { error: 'Azure SQL storage is temporarily unavailable. Your local copy remains available.' });
+      return send(res, error.statusCode || 503, {
+        error: error.message || 'IBS cloud storage is temporarily unavailable. Your local copy remains available.'
+      });
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/standard-cross-references') {
@@ -1263,7 +1287,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       supabaseUrl: process.env.SUPABASE_URL || '',
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
-      storageProvider: process.env.IBS_AZURE_SQL_ENABLED === 'true' && process.env.IBS_STORAGE_PROVIDER === 'azure_sql' ? 'azure_sql' : 'supabase',
+      storageProvider: String(process.env.IBS_STORAGE_PROVIDER || (process.env.IBS_AZURE_SQL_ENABLED === 'true' ? 'azure_sql' : 'supabase')).trim().toLowerCase(),
       geminiConfigured: !!process.env.GEMINI_API_KEY,
       openrouterConfigured: !!process.env.OPENROUTER_API_KEY,
       cloudflareConfigured,

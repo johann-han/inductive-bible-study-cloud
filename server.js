@@ -910,6 +910,94 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/account/activate') {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    try {
+      const account = await ensureActiveTester(auth.user);
+      return send(res, 200, {
+        ok: true,
+        account: { email: account.email, status: account.status, aiRequestsPerDay: account.ai_requests_per_day }
+      });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Your test account could not be activated.' });
+    }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/account/limits') {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    try {
+      await ensureActiveTester(auth.user);
+      const quota = await getTesterQuota(auth.user.id);
+      return send(res, 200, { quota });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Your AI allowance could not be loaded.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/tester/feedback') {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    try {
+      await ensureActiveTester(auth.user);
+      if (!consumeTesterFeedbackLimit(auth.user.id)) {
+        return send(res, 429, { error: 'The feedback submission limit has been reached. Please try again later.' });
+      }
+      const body = await readJson(req, 12000);
+      const allowedCategories = new Set(['bug', 'suggestion', 'study_workflow', 'ai_response', 'performance', 'usability', 'other']);
+      const category = String(body.category || '');
+      const subject = String(body.subject || '').trim();
+      const description = String(body.description || '').trim();
+      const appVersion = String(body.appVersion || 'new-ibs').trim().slice(0, 80);
+      const pageContext = String(body.pageContext || '').trim().slice(0, 120);
+      if (!allowedCategories.has(category)) return send(res, 400, { error: 'Select a valid feedback category.' });
+      if (subject.length < 3 || subject.length > 160) return send(res, 400, { error: 'Enter a subject between 3 and 160 characters.' });
+      if (description.length < 10 || description.length > 8000) return send(res, 400, { error: 'Describe your feedback in 10 to 8,000 characters.' });
+
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_feedback', {
+        method: 'POST',
+        prefer: 'return=representation',
+        body: JSON.stringify({
+          user_id: auth.user.id,
+          category,
+          subject,
+          description,
+          app_version: appVersion,
+          page_context: pageContext || null
+        })
+      });
+      const saved = Array.isArray(rows) ? rows[0] : rows;
+      return send(res, 201, { ok: true, id: saved?.id || null, message: 'Your feedback has been saved.' });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Your feedback could not be saved.' });
+    }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/admin/tester-dashboard') {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to view the tester programme.' });
+    try {
+      const dashboard = await getTesterDashboard();
+      return send(res, 200, { dashboard });
+    } catch (error) {
+      return send(res, 503, { error: 'The tester programme could not be loaded.' });
+    }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/admin/tester-feedback') {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to view tester feedback.' });
+    try {
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_feedback?select=id,user_id,category,subject,description,app_version,page_context,status,created_at&order=created_at.desc&limit=100');
+      return send(res, 200, { feedback: Array.isArray(rows) ? rows : [] });
+    } catch (error) {
+      return send(res, 503, { error: 'Tester feedback could not be loaded.' });
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/admin/status') {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });

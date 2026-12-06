@@ -69,6 +69,7 @@ export default function AccountPage({ onFeedback }: Props) {
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<SupabaseSession | null>(null);
   const [mode, setMode] = useState<'login' | 'request' | 'reset' | 'recovery'>('login');
+  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -107,10 +108,17 @@ export default function AccountPage({ onFeedback }: Props) {
         if (result.error) throw new Error(result.error.message);
         if (cancelled) return;
         setSession(result.data.session);
-        if (window.location.hash.includes('type=recovery')) setMode('recovery');
+        const authType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
+        if (authType === 'invite' || authType === 'recovery') {
+          setMode('recovery');
+          setRecoveryPurpose(authType === 'invite' ? 'invite' : 'reset');
+        }
         const listener = supabase.auth.onAuthStateChange((event, nextSession) => {
           setSession(nextSession);
-          if (event === 'PASSWORD_RECOVERY') setMode('recovery');
+          if (event === 'PASSWORD_RECOVERY') {
+            setMode('recovery');
+            setRecoveryPurpose('reset');
+          }
           if (!nextSession) {
             setIsAdmin(false);
             setQuota(null);
@@ -324,7 +332,14 @@ export default function AccountPage({ onFeedback }: Props) {
     </div>
     {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}
     {notice && <p className="release-alert release-alert-success" role="status">{notice}</p>}
-    {!session ? <section className="release-card account-auth-card">
+    {mode === 'recovery' ? <section className="release-card account-auth-card">
+      <div className="release-form">
+        <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
+        <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>
+        <label>New password<input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password"/></label>
+        <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose === 'invite' ? 'Create account password' : 'Update password'}</button>
+      </div>
+    </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">
         <button className={mode === 'login' ? 'selected' : ''} type="button" onClick={() => {setMode('login');setError('');}}>Sign in</button>
         <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request test access</button>
@@ -344,10 +359,6 @@ export default function AccountPage({ onFeedback }: Props) {
         <p>Enter your account email address. If an account exists, Supabase will send a password-reset link.</p>
         <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email"/></label>
         <button className="primary-button" type="button" onClick={sendReset} disabled={working || !email.trim()}>{working ? 'Sending…' : 'Send reset link'}</button>
-      </div> : mode === 'recovery' ? <div className="release-form">
-        <h2>Choose a new password</h2>
-        <label>New password<input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password"/></label>
-        <button className="primary-button" type="button" onClick={saveNewPassword} disabled={working || newPassword.length < 10}>{working ? 'Saving…' : 'Update password'}</button>
       </div> : <div className="release-form">
         <h2>Sign in</h2>
         <p>Use the email address that received your approved test invitation.</p>

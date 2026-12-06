@@ -2,6 +2,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
 import './evidence-manager.css';
 import CloudSyncPanel from './CloudSyncPanel';
+import AccountPage from './AccountPage';
+import FeedbackPage from './FeedbackPage';
 import {
   BIBLE_BOOKS,
   BIBLE_TRANSLATIONS,
@@ -374,7 +376,7 @@ export default function App() {
   const [evidenceFilter, setEvidenceFilter] = useState<'all' | 'needs_review' | EvidenceRelationship>('all');
   const [evidenceSourceUrl, setEvidenceSourceUrl] = useState('');
   const [evidenceSourceId, setEvidenceSourceId] = useState('');
-  const [view, setView] = useState<'overview' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier'>('overview');
+  const [view, setView] = useState<'overview' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback'>('overview');
   const [libraryQuery, setLibraryQuery] = useState('');
   const [fontSize, setFontSize] = useState(19);
   const [previewCrossReferences, setPreviewCrossReferences] = useState<PreviewCrossReference[]>(() => readPreviewCrossReferences());
@@ -1330,15 +1332,19 @@ export default function App() {
       <button className={view === 'archive' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('archive')}><Icon name="file-text"/>Backup &amp; restore</button>
       <button className={view === 'dossiers' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('dossiers')}><Icon name="file-text"/>Research dossiers<span className="nav-count">{savedDossierVersions.length}</span></button>
       <button className="nav-item nav-disabled" type="button" disabled title="AI guidance will be reconnected after the contextual data adapter is complete"><Icon name="spark"/>AI study guide</button>
+      <div className="sidebar-divider"/>
+      <div className="workspace-label">SUPPORT &amp; ACCOUNT</div>
+      <button className={view === 'feedback' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('feedback')}><Icon name="message-square"/>Test-user feedback</button>
+      <button className={view === 'account' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('account')}><Icon name="user-round"/>Account &amp; registration</button>
       <div className="sidebar-bottom"><div className="avatar">J</div><div><strong>Study workspace</strong><span>Preview environment</span></div><button className="icon-button" aria-label="Settings" type="button" disabled><Icon name="settings"/></button></div>
     </aside>
     <main className="main-area">
       <header className="topbar">
         {view !== 'overview' && <button className="back-home-button" type="button" onClick={() => setView('overview')} aria-label="Back to start screen" title="Back to start screen"><Icon name="back"/><span>Home</span></button>}
-        <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
-        <div className="top-actions"><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onApply={(nextDrafts, nextDeletedStudies) => { setDraftsByPassageState(nextDrafts); setDeletedStudies(nextDeletedStudies); setLibraryAudit(null); setLibraryNotice('Cloud study records were merged successfully.'); }}/>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" disabled title="AI guidance is not connected in this phase"><Icon name="spark"/> AI Guide</button><button className="profile" type="button" disabled>J</button></div>
+        <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'account' ? 'Account & registration' : view === 'feedback' ? 'Test-user feedback' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
+        <div className="top-actions"><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onApply={(nextDrafts, nextDeletedStudies) => { setDraftsByPassageState(nextDrafts); setDeletedStudies(nextDeletedStudies); setLibraryAudit(null); setLibraryNotice('Cloud study records were merged successfully.'); }}/>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" disabled title="AI guidance is not connected in this phase"><Icon name="spark"/> AI Guide</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
       </header>
-      {view === 'archive' ? <section className="archive-workspace">
+      {view === 'account' ? <AccountPage onFeedback={() => setView('feedback')}/> : view === 'feedback' ? <FeedbackPage/> : view === 'archive' ? <section className="archive-workspace">
         <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export this preview workspace or inspect a saved archive. No data changes until you explicitly restore.</p></div>
         <section className="archive-card">
           <div><h2>Full workspace backup</h2><p>Studies and notes, Scripture and word markups, saved word studies, user cross-references, evidence, claim synthesis, doctrine reviews, theological tensions and dossier history.</p></div>

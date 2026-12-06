@@ -95,3 +95,13 @@ test('production app serves the compiled new IBS from its isolated static root',
   assert.match(server, /path\.join\(__dirname, 'next-app-dist'\)/);
   assert.match(server, /const staticRoot = isNextProduction \? path\.join\(__dirname, 'next-app-dist'\) : __dirname/);
 });
+
+
+test('Gemma 4 AI uses Cloudflare chat completions with reasoning disabled and reads final answer content', () => {
+  assert.match(server, /\/ai\/v1\/chat\/completions/);
+  assert.match(server, /max_completion_tokens:\s*maxOutputTokens/);
+  assert.match(server, /chat_template_kwargs:\s*\{\s*enable_thinking:\s*false\s*\}/);
+  assert.match(server, /function extractCloudflareAssistantText\(payload\)/);
+  assert.match(server, /payload\?\.choices\?\.\[0\]\?\.message\?\.content/);
+  assert.match(server, /Array\.isArray\(candidate\)/);
+});

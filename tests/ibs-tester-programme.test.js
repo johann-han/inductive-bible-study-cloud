@@ -12,6 +12,8 @@ const app = fs.readFileSync(path.join(root, 'next-app/src/App.tsx'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(root, 'next-app/src/CloudSyncPanel.tsx'), 'utf8');
 const account = fs.readFileSync(path.join(root, 'next-app/src/AccountPage.tsx'), 'utf8');
 const feedback = fs.readFileSync(path.join(root, 'next-app/src/FeedbackPage.tsx'), 'utf8');
+const supabaseStore = fs.readFileSync(path.join(root, 'lib/supabase-study-store.js'), 'utf8');
+const productionSchema = fs.readFileSync(path.join(root, 'supabase_schema.sql'), 'utf8');
 
 test('tester programme starts with a controlled ten-seat cohort and bounded AI defaults', () => {
   assert.match(migration, /values \(1, 10, 5, 10000\)/);
@@ -83,13 +85,13 @@ test('production IBS study API uses the authenticated Supabase RLS store while P
   assert.match(server, /createSupabaseStudyStore/);
   assert.match(server, /storageProvider === 'supabase'/);
   assert.match(server, /IS_PULL_REQUEST_PREVIEW[\s\S]*?'azure_sql'/);
-  assert.match(server, /Bearer\\\\s\+/);
-  assert.match(server, /'user_id', 'eq\.' \+ owner/);
-  assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
+  assert.match(server, /Bearer\\s\+/);
+  assert.match(supabaseStore, /url\.searchParams\.set\('user_id', 'eq\.' \+ owner\)/);
+  assert.match(productionSchema, /using \(\(select auth\.uid\(\)\) = user_id\)/);
 });
 
 test('production app serves the compiled new IBS from its isolated static root', () => {
   assert.match(server, /IBS_NEXT_APP_PRODUCTION === 'true'/);
   assert.match(server, /path\.join\(__dirname, 'next-app-dist'\)/);
-  assert.match(server, /const staticRoot = isNextProduction \? nextStaticRoot/);
+  assert.match(server, /const staticRoot = isNextProduction \? path\.join\(__dirname, 'next-app-dist'\) : __dirname/);
 });

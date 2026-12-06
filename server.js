@@ -1586,12 +1586,14 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed.' });
+  const isNextProduction = process.env.IBS_NEXT_APP_PRODUCTION === 'true';
+  const staticRoot = isNextProduction ? path.join(__dirname, 'next-app-dist') : __dirname;
   let pathname = decodeURIComponent(url.pathname);
   if (pathname === '/') pathname = '/index.html';
-  if (pathname === '/admin' || pathname === '/admin/') pathname = '/index.html';
-  if (pathname === '/sermon' || pathname === '/sermon/') pathname = '/sermon/index.html';
-  const filePath = path.resolve(__dirname, '.' + pathname);
-  if (!filePath.startsWith(path.resolve(__dirname) + path.sep)) return send(res, 403, { error: 'Forbidden.' });
+  if (!isNextProduction && (pathname === '/admin' || pathname === '/admin/')) pathname = '/index.html';
+  if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
+  const filePath = path.resolve(staticRoot, '.' + pathname);
+  if (!filePath.startsWith(staticRoot + path.sep)) return send(res, 403, { error: 'Forbidden.' });
   fs.readFile(filePath, (err, data) => {
     if (err) return send(res, 404, { error: 'Not found.' });
     const type = getStaticContentType(filePath);

@@ -35,6 +35,7 @@ type TesterDashboard = {
   invitedTesters: number;
   defaultAiRequestsPerDay: number;
   dailyNeuronBudget: number;
+  testers: Array<{ id: string; email: string; status: string; aiRequestsPerDay: number; invitedAt: string; activatedAt?: string | null }>;
 };
 
 type AiQuota = {
@@ -82,6 +83,9 @@ export default function AccountPage({ onFeedback }: Props) {
   const [requests, setRequests] = useState<RequestRecord[]>([]);
   const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
+  const [maxTestersValue, setMaxTestersValue] = useState(10);
+  const [defaultAiLimitValue, setDefaultAiLimitValue] = useState(5);
+  const [neuronBudgetValue, setNeuronBudgetValue] = useState(10000);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,6 +146,9 @@ export default function AccountPage({ onFeedback }: Props) {
           ]);
           if (!cancelled) {
             setDashboard(overview.dashboard);
+            setMaxTestersValue(overview.dashboard.maxTesters);
+            setDefaultAiLimitValue(overview.dashboard.defaultAiRequestsPerDay);
+            setNeuronBudgetValue(overview.dashboard.dailyNeuronBudget);
             setRequests(pending.requests);
             setFeedback(submissions.feedback);
           }
@@ -248,6 +255,55 @@ export default function AccountPage({ onFeedback }: Props) {
     } finally { setWorking(false); }
   };
 
+  const saveTesterSettings = async () => {
+    if (!session) return;
+    setWorking(true); setError(''); setNotice('');
+    try {
+      const result = await apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-settings', session.access_token, {
+        method: 'POST',
+        body: JSON.stringify({
+          maxTesters: maxTestersValue,
+          defaultAiRequestsPerDay: defaultAiLimitValue,
+          dailyNeuronBudget: neuronBudgetValue
+        })
+      });
+      setDashboard(result.dashboard);
+      setNotice('Tester programme limits have been updated.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Tester programme limits could not be updated.');
+    } finally { setWorking(false); }
+  };
+
+  const updateTester = async (id: string, changes: { status?: string; aiRequestsPerDay?: number }) => {
+    if (!session) return;
+    setWorking(true); setError(''); setNotice('');
+    try {
+      const result = await apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-accounts/' + id, session.access_token, {
+        method: 'POST',
+        body: JSON.stringify(changes)
+      });
+      setDashboard(result.dashboard);
+      setNotice('Tester account settings have been updated.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Tester account could not be updated.');
+    } finally { setWorking(false); }
+  };
+
+  const updateFeedbackStatus = async (id: string, status: string) => {
+    if (!session) return;
+    setWorking(true); setError('');
+    try {
+      await apiRequest('/api/admin/tester-feedback/' + id + '/status', session.access_token, {
+        method: 'POST', body: JSON.stringify({ status })
+      });
+      const result = await apiRequest<{ feedback: FeedbackRecord[] }>('/api/admin/tester-feedback', session.access_token);
+      setFeedback(result.feedback);
+      setNotice('Feedback status updated.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Feedback status could not be updated.');
+    } finally { setWorking(false); }
+  };
+
   const refreshFeedback = async () => {
     if (!session) return;
     setAdminLoading(true);
@@ -319,7 +375,24 @@ export default function AccountPage({ onFeedback }: Props) {
         {dashboard ? <>
           <div className="tester-capacity"><strong>{dashboard.seatsUsed} / {dashboard.maxTesters}</strong><span>reserved tester places</span></div>
           <div className="tester-status-row"><span>{dashboard.activeTesters} active</span><span>{dashboard.invitedTesters} invited</span></div>
-          <p>Default AI allowance: {dashboard.defaultAiRequestsPerDay} requests per user per day. Shared daily allowance: {dashboard.dailyNeuronBudget.toLocaleString()} neurons.</p>
+          <div className="tester-settings-grid">
+            <label>Maximum approved testers<input type="number" min={1} max={500} value={maxTestersValue} onChange={event => setMaxTestersValue(Number(event.target.value))}/></label>
+            <label>Default AI requests per user/day<input type="number" min={0} max={100} value={defaultAiLimitValue} onChange={event => setDefaultAiLimitValue(Number(event.target.value))}/></label>
+            <label>Shared daily neuron budget<input type="number" min={0} max={100000000} value={neuronBudgetValue} onChange={event => setNeuronBudgetValue(Number(event.target.value))}/></label>
+          </div>
+          <button className="primary-button" type="button" onClick={saveTesterSettings} disabled={working}>Save tester limits</button>
+          <p>New invitations are refused when all reserved tester places are in use. The daily AI budget is shared across the approved cohort.</p>
+          <h3>Tester accounts</h3>
+          <div className="admin-tester-list">{dashboard.testers.map(tester => <article className="admin-tester-item" key={tester.id}>
+            <div><strong>{tester.email}</strong><small>{tester.status} · invited {new Date(tester.invitedAt).toLocaleDateString()}</small></div>
+            <label>AI requests/day<input aria-label={'AI requests per day for '+tester.email} type="number" min={0} max={100} defaultValue={tester.aiRequestsPerDay} onBlur={event => {
+              const value=Number(event.currentTarget.value);
+              if(Number.isInteger(value) && value>=0 && value<=100 && value!==tester.aiRequestsPerDay) void updateTester(tester.id,{aiRequestsPerDay:value});
+            }}/></label>
+            <label>Status<select aria-label={'Account status for '+tester.email} value={tester.status} onChange={event => void updateTester(tester.id,{status:event.target.value})} disabled={working}>
+              <option value="invited">Invited</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
+            </select></label>
+          </article>)}</div>
         </> : <p>{adminLoading ? 'Loading tester programme…' : 'Tester programme information is not available.'}</p>}
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">
@@ -333,7 +406,10 @@ export default function AccountPage({ onFeedback }: Props) {
       {isAdmin && <section className="release-card admin-feedback-card">
         <div className="release-section-heading"><div><div className="eyebrow">TESTER SUPPORT</div><h2>Recent test-user feedback</h2></div><span className="release-count">{feedback.length}</span></div>
         {feedback.length ? feedback.map(item => <article className="admin-feedback-item" key={item.id}>
-          <div><strong>{item.subject}</strong><span>{item.category.replace(/_/g, ' ')} · {item.status} · {new Date(item.created_at).toLocaleString()}</span><p>{item.description}</p></div>
+          <div><strong>{item.subject}</strong><span>{item.user_email || 'Test user'} · {item.category.replace(/_/g, ' ')} · {new Date(item.created_at).toLocaleString()}</span><p>{item.description}</p><small>{item.app_version} · {item.page_context || 'No page specified'}</small></div>
+          <label>Workflow status<select value={item.status} onChange={event => void updateFeedbackStatus(item.id,event.target.value)} disabled={working}>
+            <option value="new">New</option><option value="reviewing">Reviewing</option><option value="resolved">Resolved</option><option value="closed">Closed</option>
+          </select></label>
         </article>) : <p className="release-empty">No feedback submissions have been received.</p>}
       </section>}
     </div>}

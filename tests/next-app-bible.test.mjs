@@ -520,8 +520,8 @@ test('Bible Reader keeps verse selection on the verse-number control and text se
   const appSource = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
   const verseRender = appSource.slice(appSource.indexOf("bible?.verses.map(verse => {"), appSource.indexOf("!bible?.verses.length"));
   assert.match(verseRender, /<div key=\{verse\.number\} className=\{selectedVerseNumbers\.includes\(verse\.number\)\?['"]verse selected-verse['"]:['"]verse['"]\}>/);
-  assert.match(verseRender, /<button type="button" className="verse-number"[\\s\\S]*?toggleVerseSelection/);
+  assert.match(verseRender, /<button type="button" className="verse-number"[\s\S]*?toggleVerseSelection/);
   assert.doesNotMatch(verseRender, /<div key=\{verse\.number\} role="button"/);
-  assert.match(verseRender, /onMouseUp=\{event=>\{[\\s\\S]*?setSelectedVerseNumbers\(\[\]\);[\\s\\S]*?setSelectedTextMarkup\(/);
-  assert.match(verseRender, /onKeyUp=\{event=>\{[\\s\\S]*?setSelectedVerseNumbers\(\[\]\);[\\s\\S]*?setSelectedTextMarkup\(/);
+  assert.match(verseRender, /onMouseUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
+  assert.match(verseRender, /onKeyUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
 });

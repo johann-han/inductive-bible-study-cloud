@@ -163,6 +163,29 @@ function withConflictDetails(conflict, local, remote) {
   };
 }
 
+function conflictResolutionFor(resolutions, key) {
+  if (!isObject(resolutions)) return null;
+  const choice = resolutions[key];
+  return choice === 'local' || choice === 'cloud' ? choice : null;
+}
+
+function resolveOrQueueConflict(conflicts, conflict, local, remote, key, resolutions, extraDifferences = null) {
+  const choice = conflictResolutionFor(resolutions, key);
+  if (choice === 'local') return local;
+  if (choice === 'cloud') return remote;
+
+  const enriched = withConflictDetails(conflict, local, remote);
+  if (extraDifferences) {
+    enriched.differences = { ...enriched.differences, ...extraDifferences };
+  }
+  conflicts.push({
+    ...enriched,
+    resolutionKey: key,
+    canResolve: true
+  });
+  return null;
+}
+
 function chooseByTimestamp(local, remote, localTimestamp, remoteTimestamp, passage, conflictLabel) {
   const localTime = time(localTimestamp);
   const remoteTime = time(remoteTimestamp);
@@ -260,15 +283,11 @@ export function buildStudySyncPlan(options = {}) {
       } else if (sameContentExceptVersionHistory(local.record, remote.record)) {
         const mergedHistory = mergeVersionHistory(local.record.versionHistory, remote.record.versionHistory);
         if (mergedHistory.conflictingIds.length) {
-          conflicts.push({
+          winner = resolveOrQueueConflict(conflicts, {
             passage: local.book + ' ' + local.chapter,
-            reason: 'The local and cloud note histories reuse an ID for different snapshots. No data was changed.',
-            differences: {
-              ...describeRecordDifferences(local.record, remote.record),
-              conflictingVersionHistoryIds: mergedHistory.conflictingIds
-            },
-            localUpdatedAt: local.record.updatedAt || null,
-            cloudUpdatedAt: remote.record.updatedAt || null
+            reason: 'The local and cloud note histories reuse an ID for different snapshots. Choose which complete study copy to keep.',
+          }, local, remote, key, options.conflictResolutions, {
+            conflictingVersionHistoryIds: mergedHistory.conflictingIds
           });
         } else {
           const localTime = time(local.record.updatedAt);
@@ -288,8 +307,9 @@ export function buildStudySyncPlan(options = {}) {
       } else {
         const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.record.updatedAt,
           local.book + ' ' + local.chapter, 'Local and cloud copies');
-        winner = result.winner;
-        if (result.conflict) conflicts.push(withConflictDetails(result.conflict, local, remote));
+        winner = result.winner || (result.conflict
+          ? resolveOrQueueConflict(conflicts, result.conflict, local, remote, key, options.conflictResolutions)
+          : null);
       }
     } else if (local.kind === 'deleted' && remote.kind === 'deleted') {
       if (sameContent(local.record, remote.record)) {
@@ -298,20 +318,23 @@ export function buildStudySyncPlan(options = {}) {
       } else {
         const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.record.updatedAt,
           local.book + ' ' + local.chapter, 'Deleted local and cloud copies');
-        winner = result.winner;
-        if (result.conflict) conflicts.push(result.conflict);
+        winner = result.winner || (result.conflict
+          ? resolveOrQueueConflict(conflicts, result.conflict, local, remote, key, options.conflictResolutions)
+          : null);
         if (winner) winner.deletedAt = time(local.deletedAt) > time(remote.deletedAt) ? local.deletedAt : remote.deletedAt;
       }
     } else if (local.kind === 'active' && remote.kind === 'deleted') {
       const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.deletedAt,
         local.book + ' ' + local.chapter, 'Local active copy and cloud deletion');
-      winner = result.winner;
-      if (result.conflict) conflicts.push(result.conflict);
+      winner = result.winner || (result.conflict
+        ? resolveOrQueueConflict(conflicts, result.conflict, local, remote, key, options.conflictResolutions)
+        : null);
     } else {
       const result = chooseByTimestamp(local, remote, local.deletedAt, remote.record.updatedAt,
         local.book + ' ' + local.chapter, 'Local deletion and cloud active copy');
-      winner = result.winner;
-      if (result.conflict) conflicts.push(result.conflict);
+      winner = result.winner || (result.conflict
+        ? resolveOrQueueConflict(conflicts, result.conflict, local, remote, key, options.conflictResolutions)
+        : null);
     }
 
     if (!winner) return;

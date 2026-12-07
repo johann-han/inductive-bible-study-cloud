@@ -560,3 +560,13 @@ test('copied non-consecutive verses use an accurate comma-separated reference', 
     '24 Verse twenty-four.\n26 Verse twenty-six. — Luke 9:24,26 (BSB)'
   );
 });
+
+test('cloud sync exposes automatic-save progress and completion status', () => {
+  const cloudSync = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(cloudSync, /Unsaved changes · cloud save scheduled/);
+  assert.match(cloudSync, /Saving changes to cloud/);
+  assert.match(cloudSync, /Saved to cloud · changes are up to date/);
+  assert.match(cloudSync, /Cloud save failed · browser data remains available/);
+  assert.match(app, /cloud-sync-live-status/);
+});

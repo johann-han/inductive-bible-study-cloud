@@ -1527,3 +1527,27 @@
 .ai-question-label{display:grid;gap:7px;font-size:12px;font-weight:700;color:#385443}
 .ai-question-label textarea{box-sizing:border-box;width:100%;border:1px solid #d4dfd6;border-radius:9px;background:white;padding:12px;color:#233d2d;font:inherit;font-size:14px;line-height:1.55;resize:vertical}
 .ai-question-label textarea:focus{outline:2px solid #9bbca3;outline-offset:1px}
+
+
+/* Formatted Markdown output in the new IBS AI Study Guide. */
+.ai-chat-message .ai-markdown{margin-top:7px;min-width:0;color:#33483a;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.ai-chat-message .ai-markdown p{margin:0 0 9px;color:inherit;font-size:inherit;line-height:inherit;white-space:normal}
+.ai-chat-message .ai-markdown p:last-child{margin-bottom:0}
+.ai-chat-message .ai-markdown h2,.ai-chat-message .ai-markdown h3,.ai-chat-message .ai-markdown h4{margin:13px 0 6px;color:#244b33;line-height:1.35;font-weight:750}
+.ai-chat-message .ai-markdown h2{font-size:16px}
+.ai-chat-message .ai-markdown h3{font-size:14px}
+.ai-chat-message .ai-markdown h4{font-size:13px}
+.ai-chat-message .ai-markdown strong{font-size:inherit;color:#294b35;font-weight:750}
+.ai-chat-message .ai-markdown ul,.ai-chat-message .ai-markdown ol{margin:5px 0 10px;padding-left:22px}
+.ai-chat-message .ai-markdown li{padding-left:2px;margin:3px 0;line-height:1.6}
+.ai-chat-message .ai-markdown blockquote{margin:8px 0;padding:7px 12px;border-left:3px solid #9dbba4;background:#f0f5f0;color:#52685a}
+.ai-chat-message .ai-markdown code{padding:1px 4px;border-radius:4px;background:#edf2ed;color:#355741;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.92em}
+.ai-chat-message .ai-markdown pre{margin:8px 0;padding:10px;border-radius:7px;background:#edf2ed;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai-chat-message .ai-markdown pre code{padding:0;background:transparent}
+.ai-chat-message .ai-markdown a{color:#285b3d;text-decoration:underline;text-underline-offset:2px}
+.ai-chat-message .ai-markdown hr{border:0;border-top:1px solid #dce6dd;margin:12px 0}
+.ai-markdown-table{max-width:100%;overflow-x:auto;margin:9px 0 12px}
+.ai-markdown-table table{width:100%;border-collapse:collapse;font-size:12px}
+.ai-markdown-table th,.ai-markdown-table td{padding:7px 9px;border:1px solid #dce6dd;text-align:left;vertical-align:top}
+.ai-markdown-table th{background:#edf3ed;color:#294b35;font-weight:700}
+.ai-markdown-table td{background:#fff}

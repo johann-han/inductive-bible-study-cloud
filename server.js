@@ -795,14 +795,14 @@ const server = http.createServer(async (req, res) => {
         anonKey: process.env.SUPABASE_ANON_KEY
       });
       if (req.method === 'GET') {
-        const rows = await store.listStudies(ownerId, req.headers.authorization.replace(/^Bearer\\s+/i, ''));
+        const rows = await store.listStudies(ownerId, extractBearerToken(req.headers.authorization));
         return send(res, 200, { rows });
       }
       const body = await readJson(req, 8 * 1024 * 1024);
       if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
         return send(res, 400, { error: 'The request body must contain a rows array.' });
       }
-      const saved = await store.upsertStudies(ownerId, req.headers.authorization.replace(/^Bearer\\s+/i, ''), body.rows);
+      const saved = await store.upsertStudies(ownerId, extractBearerToken(req.headers.authorization), body.rows);
       return send(res, 200, { ok: true, saved });
     } catch (error) {
       if (error && (error.statusCode === 400 || error.statusCode === 413)) {

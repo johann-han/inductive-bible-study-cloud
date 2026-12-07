@@ -7,7 +7,7 @@ const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
 const { createAzureSqlStore } = require('./lib/azure-sql-store');
-const { createSupabaseStudyStore } = require('./lib/supabase-study-store');
+const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response');
 

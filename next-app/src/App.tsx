@@ -2426,6 +2426,7 @@ function WorkspaceApp() {
 function IbsAccessGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'unavailable'>('checking');
   const [message, setMessage] = useState('');
+  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
 
   const verifyAccess = async (accessToken: string) => {
     setStatus('verifying');
@@ -2471,7 +2472,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
     const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : initialAuthType === 'recovery' ? 'reset' : null;
     const recoveryLinkDetected = initialRecoveryPurpose !== null;
     if (initialRecoveryPurpose) {
-      setRecoveryPurpose(initialRecoveryPurpose);
+      setRecoveryPurpose(initialRecoveryPurpose || 'reset');
       setStatus('recovery');
     }
 

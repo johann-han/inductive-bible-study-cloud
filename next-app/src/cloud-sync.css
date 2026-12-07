@@ -38,3 +38,5 @@
 
 .cloud-sync-conflict-details{display:grid;gap:3px;margin:7px 0 4px;padding:8px 9px;border-left:2px solid #d8b8ae;background:#fffdfc;border-radius:5px}
 .cloud-sync-conflict-details span{font-size:11px;line-height:1.4;color:#76544d;overflow-wrap:anywhere}
+
+.cloud-sync-live-status{display:inline-flex;align-items:center;max-width:230px;min-width:0;padding:6px 9px;border-radius:8px;background:#edf4ee;color:#315b43;font-size:11px;line-height:1.35;white-space:normal}.cloud-sync-live-status.is-pending{background:#fff5df;color:#79551b}.cloud-sync-live-status.is-error{background:#fff0ee;color:#8d2c25}@media(max-width:900px){.cloud-sync-live-status{max-width:150px;font-size:10px}}@media(max-width:700px){.cloud-sync-live-status{max-width:120px}}

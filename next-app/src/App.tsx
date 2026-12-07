@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import './styles.css';
 import './evidence-manager.css';
 import CloudSyncPanel from './CloudSyncPanel';
+import { getIbsSupabaseClient } from './lib/ibs-auth';
 import AccountPage from './AccountPage';
 import FeedbackPage from './FeedbackPage';
 import AiStudyGuidePage from './AiStudyGuidePage';
@@ -260,7 +261,7 @@ function renderVerseWithAnnotations(
 
 const initialPassage = readSavedPassage() || { book: 'Genesis', chapter: 1, translation: 'BSB' as BibleTranslation };
 
-export default function App() {
+function WorkspaceApp() {
   const [stage, setStage] = useState<Stage>('observe');
   const [storageProvider, setStorageProvider] = useState<'supabase' | 'azure_sql' | ''>('');
   const [draftsByPassage, setDraftsByPassageState] = useState<PreviewDrafts>(() => readPreviewDrafts());
@@ -2414,4 +2415,110 @@ export default function App() {
       </div>}
     </main>
   </div>;
+}
+
+
+/**
+ * Application-wide access boundary. Account and access-request screens remain
+ * available to visitors; the study workspace is mounted only after server
+ * verification confirms an approved tester or configured administrator.
+ */
+function IbsAccessGate({ children }: { children: React.ReactNode }) {
+  const [config, setConfig] = useState<{ supabaseUrl: string; supabaseAnonKey: string } | null>(null);
+  const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'unavailable'>('checking');
+  const [message, setMessage] = useState('');
+  const [client, setClient] = useState<ReturnType<typeof getIbsSupabaseClient> | null>(null);
+
+  const verifyAccess = async (accessToken: string) => {
+    setStatus('verifying');
+    setMessage('');
+    try {
+      const adminResponse = await fetch('/api/admin/status', {
+        headers: { Authorization: 'Bearer ' + accessToken },
+        cache: 'no-store'
+      });
+      if (!adminResponse.ok) throw new Error('Your sign-in session could not be verified. Please sign in again.');
+      const admin = await adminResponse.json();
+      if (admin.isAdmin === true) {
+        setStatus('approved');
+        return;
+      }
+      const activationResponse = await fetch('/api/account/activate', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + accessToken },
+        cache: 'no-store'
+      });
+      const activation = await activationResponse.json().catch(() => ({}));
+      if (!activationResponse.ok) {
+        if (activationResponse.status === 403) {
+          setMessage(activation.error || 'Your account has not yet been approved for the IBS test programme.');
+          setStatus('pending');
+          return;
+        }
+        throw new Error(activation.error || 'Access could not be verified. Please try again.');
+      }
+      setStatus('approved');
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : 'Access could not be verified.');
+      setStatus('unavailable');
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    fetch('/api/config', { cache: 'no-store' })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.supabaseUrl || !data.supabaseAnonKey) {
+          throw new Error(data.error || 'The IBS sign-in service is not configured.');
+        }
+        if (cancelled) return;
+        const supabase = getIbsSupabaseClient(data.supabaseUrl, data.supabaseAnonKey);
+        setConfig({ supabaseUrl: data.supabaseUrl, supabaseAnonKey: data.supabaseAnonKey });
+        setClient(supabase);
+        const result = await supabase.auth.getSession();
+        if (result.error) throw new Error(result.error.message);
+        if (cancelled) return;
+        if (result.data.session?.access_token) await verifyAccess(result.data.session.access_token);
+        else setStatus('signed_out');
+        const listener = supabase.auth.onAuthStateChange((_event, session) => {
+          if (cancelled) return;
+          if (session?.access_token) void verifyAccess(session.access_token);
+          else {
+            setStatus('signed_out');
+            setMessage('');
+          }
+        });
+        unsubscribe = () => listener.data.subscription.unsubscribe();
+      })
+      .catch(reason => {
+        if (!cancelled) {
+          setMessage(reason instanceof Error ? reason.message : 'The IBS sign-in service is unavailable.');
+          setStatus('unavailable');
+        }
+      });
+    return () => { cancelled = true; unsubscribe?.(); };
+  }, []);
+
+  if (status === 'approved') return <>{children}</>;
+  if (status === 'checking' || status === 'verifying') {
+    return <main className="release-page account-page"><section className="release-card account-auth-card"><h1>Verifying IBS access</h1><p>Please wait while your account and test-programme approval are checked.</p></section></main>;
+  }
+  return <main className="release-page account-page">
+    {status === 'pending' && <section className="release-card account-auth-card" role="status">
+      <div className="eyebrow">TEST USER ACCESS</div><h1>Access pending approval</h1>
+      <p>{message || 'Your account is signed in, but it is not approved to use the IBS workspace.'}</p>
+      <p>The study workspace remains locked until an administrator approves your test account.</p>
+    </section>}
+    {status === 'unavailable' && <section className="release-card account-auth-card" role="alert">
+      <div className="eyebrow">ACCOUNT VERIFICATION</div><h1>IBS access could not be verified</h1>
+      <p>{message}</p><p>Please refresh the page or sign in again. The workspace will remain locked.</p>
+    </section>}
+    <AccountPage />
+  </main>;
+}
+
+export default function App() {
+  return <IbsAccessGate><WorkspaceApp /></IbsAccessGate>;
 }

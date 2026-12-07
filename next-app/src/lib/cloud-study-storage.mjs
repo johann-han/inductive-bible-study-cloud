@@ -108,10 +108,11 @@ function sameContentExceptVersionHistory(left, right) {
 function mergeVersionHistory(localHistory, cloudHistory) {
   const byId = new Map();
   const collisions = [];
-  const entries = [
-    ...normalizeStudyNoteVersionHistory(cloudHistory),
-    ...normalizeStudyNoteVersionHistory(localHistory)
-  ];
+  const normalizedLocal = normalizeStudyNoteVersionHistory(localHistory);
+  const normalizedCloud = normalizeStudyNoteVersionHistory(cloudHistory);
+  const localById = new Map(normalizedLocal.map(entry => [entry.id, entry]));
+  const cloudById = new Map(normalizedCloud.map(entry => [entry.id, entry]));
+  const entries = [...normalizedCloud, ...normalizedLocal];
   for (const entry of entries) {
     const existing = byId.get(entry.id);
     if (existing && stableJson(existing) !== stableJson(entry)) {
@@ -121,11 +122,21 @@ function mergeVersionHistory(localHistory, cloudHistory) {
     if (!existing) byId.set(entry.id, entry);
   }
   if (collisions.length) {
-    return { history: null, conflictingIds: Array.from(new Set(collisions)).sort() };
+    const conflictingIds = Array.from(new Set(collisions)).sort();
+    return {
+      history: null,
+      conflictingIds,
+      conflictingEntries: conflictingIds.map(id => ({
+        id,
+        local: localById.get(id) || null,
+        cloud: cloudById.get(id) || null
+      }))
+    };
   }
   return {
     history: normalizeStudyNoteVersionHistory(Array.from(byId.values())),
-    conflictingIds: []
+    conflictingIds: [],
+    conflictingEntries: []
   };
 }
 
@@ -289,7 +300,8 @@ export function buildStudySyncPlan(options = {}) {
             passage: local.book + ' ' + local.chapter,
             reason: 'The local and cloud note histories reuse an ID for different snapshots. Choose which complete study copy to keep.',
           }, local, remote, key, options.conflictResolutions, {
-            conflictingVersionHistoryIds: mergedHistory.conflictingIds
+            conflictingVersionHistoryIds: mergedHistory.conflictingIds,
+            versionHistoryConflicts: mergedHistory.conflictingEntries
           });
         } else {
           const localTime = time(local.record.updatedAt);

@@ -29,7 +29,7 @@ import { explainMorphology } from './lib/morphology-explainer.mjs';
 import { addPreviewCrossReference, deletePreviewCrossReference, formatCrossReference, readPreviewCrossReferences, writePreviewCrossReferences } from './lib/cross-references.mjs';
 import type { PreviewCrossReference } from './lib/cross-references.mjs';
 import { selectVerseRange, toggleVerseSelection } from './lib/verse-selection.mjs';
-import { formatCopiedVerses } from './lib/verse-copy-format.mjs';
+import { formatCopiedVerses, formatVerseReference } from './lib/verse-copy-format.mjs';
 import { loadStandardCrossReferences, STANDARD_XREF_SOURCE, parseStandardReference } from './lib/standard-cross-references.mjs';
 import type { StandardCrossReferenceRow } from './lib/standard-cross-references.mjs';
 import { buildComparisonPassageImport, filterTheologicalTensionRecords, listTheologicalTensionRecords } from './lib/theological-tensions.mjs';
@@ -786,7 +786,7 @@ export default function App() {
 
   const selectedVerseRecords = bible?.verses.filter(item => selectedVerseNumbers.includes(item.number)).sort((a, b) => a.number - b.number) || [];
   const selectedVerseRecord = selectedVerseRecords.find(item => item.number === selectedVerse) || selectedVerseRecords[selectedVerseRecords.length - 1];
-  const selectedVerseCitation = selectedVerseRecords.length ? book + ' ' + chapter + ':' + selectedVerseRecords.map(item => item.number).join(', ') : '';
+  const selectedVerseCitation = selectedVerseRecords.length ? book + ' ' + chapter + ':' + formatVerseReference(selectedVerseRecords.map(item => item.number)) : '';
   const selectedMorphologyLabel = selectedMorphology?.parsingFull || selectedMorphology?.parsing || '';
   const selectedMorphologyExplanation = selectedMorphologyLabel
     ? explainMorphology(selectedMorphologyLabel, selectedMorphology?.language)

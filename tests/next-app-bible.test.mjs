@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { formatCopiedVerses } from '../next-app/src/lib/verse-copy-format.mjs';
+import { formatCopiedVerses, formatVerseReference } from '../next-app/src/lib/verse-copy-format.mjs';
 import {
   BIBLE_BOOKS,
   fetchBibleChapter,
@@ -527,6 +527,11 @@ test('Bible Reader keeps verse selection on the verse-number control and text se
   assert.match(verseRender, /onKeyUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
 });
 
+
+test('selected verse references compact consecutive numbers into readable ranges', () => {
+  assert.equal(formatVerseReference([1, 2, 3, 4, 5, 6]), '1–6');
+  assert.equal(formatVerseReference([1, 2, 4, 5, 8]), '1–2,4–5,8');
+});
 
 test('copied single verse includes its verse number and full reference after the text', () => {
   assert.equal(

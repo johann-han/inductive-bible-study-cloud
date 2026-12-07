@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getIbsSupabaseClient, type SupabaseSession } from './lib/ibs-auth';
 import AiMarkdown from './AiMarkdown';
+import { conversationKey, readConversation, writeConversation, type AiGuideMessage } from './lib/ai-guide-storage.mjs';
 
 type Quota = {
   requests_used: number;
@@ -11,7 +12,7 @@ type Quota = {
   neurons_remaining: number;
 };
 
-type Message = { role: 'user' | 'assistant'; content: string };
+type Message = AiGuideMessage;
 
 type Props = {
   book: string;
@@ -27,6 +28,8 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
   const [aiConfigured, setAiConfigured] = useState(false);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [loadedConversationKey, setLoadedConversationKey] = useState('');
+  const storageKey = conversationKey(session?.user?.id || '', book, chapter, translation);
   const [quota, setQuota] = useState<Quota | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
@@ -52,6 +55,21 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'AI guide setup failed.'); });
     return () => { cancelled = true; unsubscribe?.(); };
   }, []);
+
+  useEffect(() => {
+    if (!storageKey) {
+      setMessages([]);
+      setLoadedConversationKey('');
+      return;
+    }
+    setMessages(readConversation(window.localStorage, storageKey));
+    setLoadedConversationKey(storageKey);
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!storageKey || loadedConversationKey !== storageKey) return;
+    writeConversation(window.localStorage, storageKey, messages);
+  }, [messages, storageKey, loadedConversationKey]);
 
   useEffect(() => {
     if (!session?.access_token) return;

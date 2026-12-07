@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const panel = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+
+test('cloud conflict panel offers explicit browser and cloud copy choices', () => {
+  assert.match(panel, /Choose the copy to keep/);
+  assert.match(panel, /Browser copy/);
+  assert.match(panel, /Cloud copy/);
+  assert.match(panel, /chooseConflictResolution\(item\.resolutionKey!, 'local'\)/);
+  assert.match(panel, /chooseConflictResolution\(item\.resolutionKey!, 'cloud'\)/);
+});
+
+test('cloud sync confirmation remains blocked until every resolvable conflict is selected', () => {
+  assert.match(panel, /disabled=\{working \|\| plan\.conflicts\.length > 0\}/);
+  assert.match(panel, /The selected copy becomes authoritative for that passage/);
+  assert.match(panel, /Nothing is written until you confirm the merge/);
+});
+
+test('cloud sync refreshes the preview and clears choices when either side changed after review', () => {
+  assert.match(panel, /localSignature !== preview\.localSignature \|\| cloudSignature !== preview\.cloudSignature/);
+  assert.match(panel, /setResolutions\(\{\}\);[\s\S]*?setPreview\(\{ plan: refreshedPlan/);
+  assert.match(panel, /Review the refreshed merge preview/);
+});
+
+test('unrecognised or malformed cloud rows are not offered an unsafe manual override', () => {
+  assert.match(panel, /item\.canResolve && item\.resolutionKey/);
+  assert.match(panel, /This record cannot be safely resolved here/);
+});

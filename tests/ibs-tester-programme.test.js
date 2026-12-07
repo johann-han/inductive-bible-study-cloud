@@ -123,3 +123,21 @@ test('Cloudflare AI response extraction reads final answer text but never leaks 
     ''
   );
 });
+
+
+test('new IBS workspace is mounted only after central tester or administrator verification', () => {
+  assert.match(app, /function IbsAccessGate/);
+  assert.match(app, /verifyAccess\(session\.access_token\)/);
+  assert.match(app, /\/api\/admin\/status/);
+  assert.match(app, /\/api\/account\/activate/);
+  assert.match(app, /Access pending approval/);
+  assert.match(app, /return <IbsAccessGate><WorkspaceApp \/><\/IbsAccessGate>/);
+});
+
+test('published new IBS APIs require an authenticated approved tester or configured administrator', () => {
+  assert.match(server, /Every application API is restricted to/);
+  assert.match(server, /publicApiPaths = new Set\(\['\/api\/config', '\/api\/access-requests'\]\)/);
+  assert.match(server, /verifySupabaseRequestUser\(req\)/);
+  assert.match(server, /if \(!accountBootstrapPath && !isConfiguredIbsAdmin\(auth\.user\)\)/);
+  assert.match(server, /await ensureActiveTester\(auth\.user\)/);
+});

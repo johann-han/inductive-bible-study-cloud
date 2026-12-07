@@ -1,4 +1,4 @@
-function formatVerseReference(numbers) {
+export function formatVerseReference(numbers) {
   const sorted = [...new Set(numbers)].sort((a, b) => a - b);
   const ranges = [];
   for (let index = 0; index < sorted.length;) {
@@ -8,7 +8,7 @@ function formatVerseReference(numbers) {
       index += 1;
       end = sorted[index];
     }
-    ranges.push(start === end ? String(start) : start + '-' + end);
+    ranges.push(start === end ? String(start) : start + '–' + end);
     index += 1;
   }
   return ranges.join(',');

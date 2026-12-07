@@ -157,3 +157,13 @@ test('password recovery URL is captured before Supabase session initialisation a
   assert.ok(accountEffect.indexOf('supabase.auth.onAuthStateChange') < accountEffect.indexOf('supabase.auth.getSession()'),
     'account page must subscribe before reading the session');
 });
+
+
+test('cloud reconciliation resumes the latest active study when the remembered passage is deleted', () => {
+  assert.match(cloudSync, /Reconcile the app's active-passage state after every successful cloud/);
+  assert.match(cloudSync, /onApply\(plan\.drafts as PreviewDrafts, plan\.deletedStudies as DeletedStudyEntry\[\]\)/);
+  assert.match(app, /nextDeletedStudies\.some\(entry => entry\.book === book && entry\.chapter === chapter\)/);
+  assert.match(app, /getPreviewWrittenStages\(draft\)\.length > 0/);
+  assert.match(app, /writeSavedPassage\(\{ book: latestBook, chapter: latestChapter, translation \}\)/);
+  assert.match(app, /\[book, chapter, translation\]\);/);
+});

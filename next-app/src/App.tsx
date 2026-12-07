@@ -2424,7 +2424,7 @@ function WorkspaceApp() {
  * verification confirms an approved tester or configured administrator.
  */
 function IbsAccessGate({ children }: { children: React.ReactNode }) {
-  const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'unavailable'>('checking');
+  const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'unavailable'>('checking');
   const [message, setMessage] = useState('');
 
   const verifyAccess = async (accessToken: string) => {
@@ -2476,10 +2476,16 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
         const result = await supabase.auth.getSession();
         if (result.error) throw new Error(result.error.message);
         if (cancelled) return;
-        if (result.data.session?.access_token) await verifyAccess(result.data.session.access_token);
+        const authType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
+        if (authType === 'invite' || authType === 'recovery') setStatus('recovery');
+        else if (result.data.session?.access_token) await verifyAccess(result.data.session.access_token);
         else setStatus('signed_out');
-        const listener = supabase.auth.onAuthStateChange((_event, session) => {
+        const listener = supabase.auth.onAuthStateChange((event, session) => {
           if (cancelled) return;
+          if (event === 'PASSWORD_RECOVERY') {
+            setStatus('recovery');
+            return;
+          }
           if (session?.access_token) void verifyAccess(session.access_token);
           else {
             setStatus('signed_out');
@@ -2498,6 +2504,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (status === 'approved') return <>{children}</>;
+  if (status === 'recovery') return <main className="release-page account-page"><AccountPage /></main>;
   if (status === 'checking' || status === 'verifying') {
     return <main className="release-page account-page"><section className="release-card account-auth-card"><h1>Verifying IBS access</h1><p>Please wait while your account and test-programme approval are checked.</p></section></main>;
   }

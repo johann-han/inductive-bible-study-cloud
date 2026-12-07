@@ -29,6 +29,7 @@ import { explainMorphology } from './lib/morphology-explainer.mjs';
 import { addPreviewCrossReference, deletePreviewCrossReference, formatCrossReference, readPreviewCrossReferences, writePreviewCrossReferences } from './lib/cross-references.mjs';
 import type { PreviewCrossReference } from './lib/cross-references.mjs';
 import { selectVerseRange, toggleVerseSelection } from './lib/verse-selection.mjs';
+import { formatCopiedVerses } from './lib/verse-copy-format.mjs';
 import { loadStandardCrossReferences, STANDARD_XREF_SOURCE, parseStandardReference } from './lib/standard-cross-references.mjs';
 import type { StandardCrossReferenceRow } from './lib/standard-cross-references.mjs';
 import { buildComparisonPassageImport, filterTheologicalTensionRecords, listTheologicalTensionRecords } from './lib/theological-tensions.mjs';
@@ -1322,7 +1323,7 @@ export default function App() {
 
   const copySelectedVerse = async () => {
     if (!selectedVerseRecords.length) return;
-    const text = selectedVerseRecords.map(verse => book + ' ' + chapter + ':' + verse.number + ' (' + translation + ') — ' + verse.text).join('\n\n');
+    const text = formatCopiedVerses(book, chapter, translation, selectedVerseRecords);
     try {
       await navigator.clipboard.writeText(text);
       setReaderNotice('Verse copied.');

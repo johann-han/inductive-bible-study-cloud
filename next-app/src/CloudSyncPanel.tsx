@@ -295,7 +295,13 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           cloudRows: result.rows
         });
         if (plan.conflicts.length) {
-          setPreview({ plan, cloudRows: result.rows.length });
+          setResolutions({});
+          setPreview({
+            plan,
+            cloudRows: result.rows,
+            localSignature: signature([drafts, deletedStudies]),
+            cloudSignature: signature(result.rows)
+          });
           setCloudConnected(false);
           setStatus('Automatic sync paused · a study changed elsewhere. Review the conflict before continuing.');
           return;

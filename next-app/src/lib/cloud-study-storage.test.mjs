@@ -152,6 +152,10 @@ test('blocks duplicate version-history IDs when the snapshots have different con
   assert.equal(plan.conflicts.length, 1);
   assert.match(plan.conflicts[0].reason, /reuse an ID for different snapshots/);
   assert.deepEqual(plan.conflicts[0].differences.conflictingVersionHistoryIds, ['same-history-id']);
+  assert.equal(plan.conflicts[0].canResolve, true);
+  assert.equal(plan.conflicts[0].resolutionKey, 'Obadiah|1');
+  assert.equal(plan.conflicts[0].differences.versionHistoryConflicts[0].local.sections.observe, 'Different local snapshot.');
+  assert.equal(plan.conflicts[0].differences.versionHistoryConflicts[0].cloud.sections.observe, 'Cloud snapshot.');
   assert.equal(plan.rows.length, 0);
 });
 

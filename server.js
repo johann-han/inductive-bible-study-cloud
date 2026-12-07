@@ -604,6 +604,25 @@ const server = http.createServer(async (req, res) => {
   // permitted exception is an explicitly configured isolated preview Auth project
   // plus the named Azure evaluation database. Every other API route remains closed.
   const previewConfig = IS_PULL_REQUEST_PREVIEW ? getPreviewApiConfiguration() : null;
+
+  // In the published new IBS service, every application API is restricted to
+  // an authenticated, approved tester or configured administrator. Only the
+  // public configuration, access-request, and health endpoints are exempt.
+  if (IS_NEXT_APP_PRODUCTION && !IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
+    const publicApiPaths = new Set(['/api/config', '/api/access-requests']);
+    if (!publicApiPaths.has(url.pathname)) {
+      const auth = await verifySupabaseRequestUser(req);
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      const accountBootstrapPath = url.pathname === '/api/account/activate' || url.pathname === '/api/admin/status';
+      if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
+        try {
+          await ensureActiveTester(auth.user);
+        } catch (error) {
+          return send(res, error.statusCode || 403, { error: error.message || 'An approved IBS test account is required.' });
+        }
+      }
+    }
+  }
   if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
     if (!previewConfig || !previewConfig.enabled || !isPreviewApiPathAllowed(url.pathname)) {
       return send(res, 503, { error: 'Application APIs are disabled in pull request previews unless isolated preview credentials and the approved Azure evaluation database are configured.' });

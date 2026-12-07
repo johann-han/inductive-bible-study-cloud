@@ -141,3 +141,19 @@ test('published new IBS APIs require an authenticated approved tester or configu
   assert.match(server, /if \(!accountBootstrapPath && !isConfiguredIbsAdmin\(auth\.user\)\)/);
   assert.match(server, /await ensureActiveTester\(auth\.user\)/);
 });
+
+test('password recovery URL is captured before Supabase session initialisation and opens the password form', () => {
+  const gate = app.slice(app.indexOf('function IbsAccessGate'));
+  const hashCapture = gate.indexOf("new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type')");
+  const sessionRead = gate.indexOf('supabase.auth.getSession()');
+  const listener = gate.indexOf('supabase.auth.onAuthStateChange');
+  assert.ok(hashCapture >= 0 && hashCapture < sessionRead, 'access gate must capture recovery type before getSession');
+  assert.ok(listener >= 0 && listener < sessionRead, 'access gate must subscribe before getSession');
+  assert.match(gate, /initialRecoveryPurpose=\{recoveryPurpose\}/);
+  assert.match(account, /initialRecoveryPurpose\?: 'invite' \| 'reset'/);
+  assert.match(account, /setMode\('recovery'\)/);
+  assert.match(account, /mode === 'recovery'/);
+  const accountEffect = account.slice(account.indexOf('export default function AccountPage'));
+  assert.ok(accountEffect.indexOf('supabase.auth.onAuthStateChange') < accountEffect.indexOf('supabase.auth.getSession()'),
+    'account page must subscribe before reading the session');
+});

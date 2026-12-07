@@ -181,7 +181,9 @@ function resolveOrQueueConflict(conflicts, conflict, local, remote, key, resolut
   conflicts.push({
     ...enriched,
     resolutionKey: key,
-    canResolve: true
+    canResolve: true,
+    localKind: local.kind,
+    cloudKind: remote.kind
   });
   return null;
 }

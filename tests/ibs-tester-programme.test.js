@@ -135,7 +135,7 @@ test('new IBS workspace is mounted only after central tester or administrator ve
 });
 
 test('published new IBS APIs require an authenticated approved tester or configured administrator', () => {
-  assert.match(server, /Every application API is restricted to/);
+  assert.match(server, /every application API is restricted to/i);
   assert.match(server, /publicApiPaths = new Set\(\['\/api\/config', '\/api\/access-requests'\]\)/);
   assert.match(server, /verifySupabaseRequestUser\(req\)/);
   assert.match(server, /if \(!accountBootstrapPath && !isConfiguredIbsAdmin\(auth\.user\)\)/);

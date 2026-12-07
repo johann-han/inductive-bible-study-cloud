@@ -258,3 +258,98 @@ test('browser draft storage retains cloud timestamps and extension metadata acro
   assert.equal(restored.updatedAt, draft.updatedAt);
   assert.deepEqual(restored.cloudMetadata, draft.cloudMetadata);
 });
+
+
+test('lets the user explicitly keep the local copy when equal revision timestamps conflict', () => {
+  const local = localDraft({
+    observe: 'The browser copy chosen by the user.',
+    updatedAt: '2026-12-04T10:00:00.000Z'
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [cloudRow()],
+    conflictResolutions: { 'Obadiah|1': 'local' }
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows.length, 1);
+  assert.equal(plan.rows[0].sections.observe, 'The browser copy chosen by the user.');
+  assert.equal(plan.drafts['Obadiah|1'].observe, 'The browser copy chosen by the user.');
+});
+
+test('lets the user explicitly keep the cloud copy when equal revision timestamps conflict', () => {
+  const local = localDraft({
+    observe: 'The stale browser variant.',
+    updatedAt: '2026-12-04T10:00:00.000Z'
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [cloudRow()],
+    conflictResolutions: { 'Obadiah|1': 'cloud' }
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows.length, 1);
+  assert.equal(plan.rows[0].sections.observe, notes.observe);
+  assert.equal(plan.drafts['Obadiah|1'].observe, notes.observe);
+});
+
+test('explicit copy selection resolves conflicting version-history IDs without mixing snapshots', () => {
+  const remote = cloudRow();
+  remote.sections._versionHistory = [{
+    id: 'same-history-id',
+    savedAt: '2026-12-03T09:00:00.000Z',
+    activeStage: 'observe',
+    sections: { observe: 'Cloud snapshot.', interpret: '', doctrine: '', apply: '' }
+  }];
+  const local = localDraft({
+    cloudMetadata: {
+      versionHistory: [{
+        id: 'same-history-id',
+        savedAt: '2026-12-03T09:00:00.000Z',
+        activeStage: 'observe',
+        sections: { observe: 'Local snapshot.', interpret: '', doctrine: '', apply: '' }
+      }]
+    }
+  });
+  const localPlan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote],
+    conflictResolutions: { 'Obadiah|1': 'local' }
+  });
+  const cloudPlan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote],
+    conflictResolutions: { 'Obadiah|1': 'cloud' }
+  });
+  assert.equal(localPlan.conflicts.length, 0);
+  assert.equal(cloudPlan.conflicts.length, 0);
+  assert.equal(localPlan.rows[0].sections._versionHistory[0].sections.observe, 'Local snapshot.');
+  assert.equal(cloudPlan.rows[0].sections._versionHistory[0].sections.observe, 'Cloud snapshot.');
+});
+
+test('explicit conflict choices preserve the chosen active or deleted state', () => {
+  const local = localDraft({ updatedAt: '2026-12-04T10:00:00.000Z' });
+  const deletedCloud = cloudRow({ deleted_at: '2026-12-04T10:00:00.000Z' });
+  deletedCloud.deleted_at = '2026-12-04T10:00:00.000Z';
+  const keepLocal = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [deletedCloud],
+    conflictResolutions: { 'Obadiah|1': 'local' }
+  });
+  const keepCloud = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [deletedCloud],
+    conflictResolutions: { 'Obadiah|1': 'cloud' }
+  });
+  assert.equal(keepLocal.conflicts.length, 0);
+  assert.ok(keepLocal.drafts['Obadiah|1']);
+  assert.equal(keepLocal.deletedStudies.length, 0);
+  assert.equal(keepCloud.conflicts.length, 0);
+  assert.equal(keepCloud.drafts['Obadiah|1'], undefined);
+  assert.equal(keepCloud.deletedStudies.length, 1);
+});

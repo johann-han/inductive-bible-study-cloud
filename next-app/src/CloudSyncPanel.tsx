@@ -381,6 +381,13 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           <span><strong>{plan.summary.mergedActive}</strong> after sync</span>
         </div>
         {plan.summary.localDeleted > 0 && <p>{plan.summary.localDeleted} local deletion(s) will be retained as recoverable cloud tombstones.</p>}
+        {Object.entries(resolutions).length > 0 && <div className="cloud-sync-resolved-choices">
+          <strong>Selected copies · awaiting confirmation</strong>
+          <ul>{Object.entries(resolutions).map(([key, choice]) => <li key={key}>
+            <span>{key.replace('|', ' ')}</span>
+            <strong>{choice === 'local' ? 'Browser copy' : 'Cloud copy'}</strong>
+          </li>)}</ul>
+        </div>}
         {plan.conflicts.length > 0 && <div className="cloud-sync-conflicts">
           <strong>{plan.conflicts.length} conflict(s) require review</strong>
           <p>For each conflict that can be resolved, choose which complete study copy should be kept. Nothing is written until you confirm the merge.</p>
@@ -395,7 +402,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <span>Local revision: {item.localUpdatedAt || 'missing'}</span>
               <span>Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
             </div>}
-            {item.differences.versionHistoryConflicts?.map(history => <details className="cloud-sync-history-diff" key={history.id}>
+            {item.differences && item.differences.versionHistoryConflicts?.map(history => <details className="cloud-sync-history-diff" key={history.id}>
               <summary>Compare saved history snapshot {history.id}</summary>
               <div className="cloud-sync-history-columns">
                 <section>

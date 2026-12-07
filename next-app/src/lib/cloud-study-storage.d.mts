@@ -25,7 +25,6 @@ export interface StudySyncConflict {
   canResolve?: boolean;
   localKind?: 'active' | 'deleted';
   cloudKind?: 'active' | 'deleted';
-  resolutionFingerprint?: string;
 }
 export interface StudySyncSummary {
   localActive: number;

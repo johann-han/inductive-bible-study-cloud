@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { formatCopiedVerses } from '../next-app/src/lib/verse-copy-format.mjs';
 import {
   BIBLE_BOOKS,
   fetchBibleChapter,
@@ -524,4 +525,33 @@ test('Bible Reader keeps verse selection on the verse-number control and text se
   assert.doesNotMatch(verseRender, /<div key=\{verse\.number\} role="button"/);
   assert.match(verseRender, /onMouseUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
   assert.match(verseRender, /onKeyUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
+});
+
+
+test('copied single verse includes its verse number and full reference after the text', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [{ number: 23, text: 'Then Jesus said to all of them, “If anyone wants to come after Me, he must deny himself and take up his cross daily and follow Me.”' }]),
+    '23 Then Jesus said to all of them, “If anyone wants to come after Me, he must deny himself and take up his cross daily and follow Me.” — Luke 9:23 (BSB)'
+  );
+});
+
+test('copied consecutive verses are numbered on separate lines with one range citation', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [
+      { number: 26, text: 'If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels.' },
+      { number: 24, text: 'For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.' },
+      { number: 25, text: 'What does it profit a man to gain the whole world, yet lose or forfeit his very self?' }
+    ]),
+    '24 For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.\\n25 What does it profit a man to gain the whole world, yet lose or forfeit his very self?\\n26 If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels. — Luke 9:24-26 (BSB)'
+  );
+});
+
+test('copied non-consecutive verses use an accurate comma-separated reference', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [
+      { number: 26, text: 'Verse twenty-six.' },
+      { number: 24, text: 'Verse twenty-four.' }
+    ]),
+    '24 Verse twenty-four.\\n26 Verse twenty-six. — Luke 9:24,26 (BSB)'
+  );
 });

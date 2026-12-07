@@ -542,7 +542,7 @@ test('copied consecutive verses are numbered on separate lines with one range ci
       { number: 24, text: 'For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.' },
       { number: 25, text: 'What does it profit a man to gain the whole world, yet lose or forfeit his very self?' }
     ]),
-    '24 For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.\\n25 What does it profit a man to gain the whole world, yet lose or forfeit his very self?\\n26 If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels. — Luke 9:24-26 (BSB)'
+    '24 For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.\n25 What does it profit a man to gain the whole world, yet lose or forfeit his very self?\n26 If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels. — Luke 9:24-26 (BSB)'
   );
 });
 
@@ -552,6 +552,6 @@ test('copied non-consecutive verses use an accurate comma-separated reference', 
       { number: 26, text: 'Verse twenty-six.' },
       { number: 24, text: 'Verse twenty-four.' }
     ]),
-    '24 Verse twenty-four.\\n26 Verse twenty-six. — Luke 9:24,26 (BSB)'
+    '24 Verse twenty-four.\n26 Verse twenty-six. — Luke 9:24,26 (BSB)'
   );
 });

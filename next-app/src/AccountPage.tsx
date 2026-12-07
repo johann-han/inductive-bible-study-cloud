@@ -48,7 +48,7 @@ type AiQuota = {
   neurons_remaining: number;
 };
 
-type Props = { onFeedback?: () => void };
+type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset' };
 
 async function apiRequest<T>(url: string, token?: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -64,12 +64,12 @@ async function apiRequest<T>(url: string, token?: string, init: RequestInit = {}
   return payload as T;
 }
 
-export default function AccountPage({ onFeedback }: Props) {
+export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Props) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<SupabaseSession | null>(null);
-  const [mode, setMode] = useState<'login' | 'request' | 'reset' | 'recovery'>('login');
-  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
+  const [mode, setMode] = useState<'login' | 'request' | 'reset' | 'recovery'>(initialRecoveryPurpose ? 'recovery' : 'login');
+  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>(initialRecoveryPurpose || 'reset');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -92,6 +92,15 @@ export default function AccountPage({ onFeedback }: Props) {
   useEffect(() => {
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
+    // The outer access gate may already have consumed Supabase's URL hash,
+    // so accept the recovery purpose explicitly from that gate as well.
+    const authType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
+    const detectedRecoveryPurpose = initialRecoveryPurpose || (authType === 'invite' ? 'invite' : authType === 'recovery' ? 'reset' : null);
+    if (detectedRecoveryPurpose) {
+      setMode('recovery');
+      setRecoveryPurpose(detectedRecoveryPurpose);
+    }
+
     fetch('/api/config', { cache: 'no-store' })
       .then(async response => {
         const data = await response.json().catch(() => ({}));
@@ -104,16 +113,11 @@ export default function AccountPage({ onFeedback }: Props) {
         const supabase = getIbsSupabaseClient(resolved.supabaseUrl, resolved.supabaseAnonKey);
         setConfig(resolved);
         setClient(supabase);
-        const result = await supabase.auth.getSession();
-        if (result.error) throw new Error(result.error.message);
-        if (cancelled) return;
-        setSession(result.data.session);
-        const authType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
-        if (authType === 'invite' || authType === 'recovery') {
-          setMode('recovery');
-          setRecoveryPurpose(authType === 'invite' ? 'invite' : 'reset');
-        }
+
+        // Register the auth listener before getSession() so recovery events
+        // cannot be missed during URL/session initialisation.
         const listener = supabase.auth.onAuthStateChange((event, nextSession) => {
+          if (cancelled) return;
           setSession(nextSession);
           if (event === 'PASSWORD_RECOVERY') {
             setMode('recovery');
@@ -128,6 +132,15 @@ export default function AccountPage({ onFeedback }: Props) {
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
+
+        const result = await supabase.auth.getSession();
+        if (result.error) throw new Error(result.error.message);
+        if (cancelled) return;
+        setSession(result.data.session);
+        if (detectedRecoveryPurpose) {
+          setMode('recovery');
+          setRecoveryPurpose(detectedRecoveryPurpose);
+        }
       })
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Account services are unavailable.'); });
     return () => { cancelled = true; unsubscribe?.(); };

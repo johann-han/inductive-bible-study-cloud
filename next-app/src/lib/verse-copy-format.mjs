@@ -1,8 +1,6 @@
-export type CopiedVerse = { number: number; text: string };
-
-function formatVerseReference(numbers: number[]): string {
+function formatVerseReference(numbers) {
   const sorted = [...new Set(numbers)].sort((a, b) => a - b);
-  const ranges: string[] = [];
+  const ranges = [];
   for (let index = 0; index < sorted.length;) {
     const start = sorted[index];
     let end = start;
@@ -16,7 +14,7 @@ function formatVerseReference(numbers: number[]): string {
   return ranges.join(',');
 }
 
-export function formatCopiedVerses(book: string, chapter: number, translation: string, verses: CopiedVerse[]): string {
+export function formatCopiedVerses(book, chapter, translation, verses) {
   const ordered = [...verses].sort((a, b) => a.number - b.number);
   if (!ordered.length) return '';
   const verseLines = ordered.map(verse => verse.number + ' ' + verse.text);

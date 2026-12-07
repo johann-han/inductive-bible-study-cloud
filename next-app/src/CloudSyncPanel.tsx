@@ -395,6 +395,25 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <span>Local revision: {item.localUpdatedAt || 'missing'}</span>
               <span>Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
             </div>}
+            {item.differences.versionHistoryConflicts?.map(history => <details className="cloud-sync-history-diff" key={history.id}>
+              <summary>Compare saved history snapshot {history.id}</summary>
+              <div className="cloud-sync-history-columns">
+                <section>
+                  <strong>Browser copy</strong>
+                  {history.local && <small>{new Date(history.local.savedAt).toLocaleString()} · active stage: {history.local.activeStage}</small>}
+                </section>
+                <section>
+                  <strong>Cloud copy</strong>
+                  {history.cloud && <small>{new Date(history.cloud.savedAt).toLocaleString()} · active stage: {history.cloud.activeStage}</small>}
+                </section>
+              </div>
+              {(['observe', 'interpret', 'doctrine', 'apply'] as const).map(stage => <div className="cloud-sync-history-stage" key={stage}>
+                <strong>{stage === 'apply' ? 'Discipleship' : stage.charAt(0).toUpperCase() + stage.slice(1)}</strong>
+                <div><span>Browser:</span> {history.local?.sections[stage] ? history.local.sections[stage].slice(0, 500) : '(empty)'}</div>
+                <div><span>Cloud:</span> {history.cloud?.sections[stage] ? history.cloud.sections[stage].slice(0, 500) : '(empty)'}</div>
+              </div>)}
+              <p>Text is limited to the first 500 characters per stage for review.</p>
+            </details>)}
             {item.canResolve && item.resolutionKey ? <fieldset className="cloud-sync-resolution">
               <legend>Choose the copy to keep</legend>
               <label>

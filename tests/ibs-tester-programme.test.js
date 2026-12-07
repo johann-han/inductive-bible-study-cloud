@@ -173,7 +173,7 @@ test('AI Study Guide renders formatted Markdown without injecting raw HTML', () 
   const markdown = fs.readFileSync(path.join(root, 'next-app/src/AiMarkdown.tsx'), 'utf8');
   const styles = fs.readFileSync(path.join(root, 'next-app/src/styles.css'), 'utf8');
   assert.match(guidePage, /import AiMarkdown from '.\/AiMarkdown'/);
-  assert.match(guidePage, /message\.role === 'assistant' \? <div className="ai-markdown"><AiMarkdown content=\{message\.content\}\/></div>/);
+  assert.ok(guidePage.includes("message.role === 'assistant' ? <div className=\"ai-markdown\"><AiMarkdown content={message.content}/></div>"));
   assert.match(markdown, /function parseBlocks/);
   assert.match(markdown, /type: 'table'/);
   assert.match(markdown, /<strong key=\{key\}>/);

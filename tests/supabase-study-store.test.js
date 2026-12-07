@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createSupabaseStudyStore } = require('../lib/supabase-study-store');
+const { createSupabaseStudyStore, extractBearerToken } = require('../lib/supabase-study-store');
 
 const OWNER = 'c2c3f02d-0b3c-4e50-94b1-8e50ebc1e099';
 const OTHER = 'f1c2f7a1-31ab-4d21-9718-b6c97a6a3f01';
@@ -128,4 +128,10 @@ test('Supabase study API errors are mapped to safe application messages', async 
     store.listStudies(OWNER, 'token'),
     error => error.statusCode === 403 && /not authorised/.test(error.message) && !/internal detail/.test(error.message)
   );
+});
+
+test('cloud storage extracts the bearer token without retaining the Authorization scheme', () => {
+  assert.equal(extractBearerToken('Bearer user-access-token'), 'user-access-token');
+  assert.equal(extractBearerToken('bearer another-token'), 'another-token');
+  assert.throws(() => extractBearerToken('user-access-token'), /Sign in/);
 });

@@ -1,0 +1,7 @@
+export type AiGuideMessage = { role: 'user' | 'assistant'; content: string };
+export function conversationKey(userId: string, book: string, chapter: number, translation: string): string;
+export function normalizeMessages(value: unknown): AiGuideMessage[];
+export function readConversation(storage: Storage | null, key: string): AiGuideMessage[];
+export function writeConversation(storage: Storage | null, key: string, messages: AiGuideMessage[]): boolean;
+export function readLastWorkspaceView(storage: Storage | null): string;
+export function writeLastWorkspaceView(storage: Storage | null, view: string): boolean;

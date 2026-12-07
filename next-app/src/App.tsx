@@ -2465,6 +2465,16 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
+    // Capture the recovery type before Supabase processes the one-time URL
+    // and removes its hash fragment from the browser address.
+    const initialAuthType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
+    const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : initialAuthType === 'recovery' ? 'reset' : null;
+    const recoveryLinkDetected = initialRecoveryPurpose !== null;
+    if (initialRecoveryPurpose) {
+      setRecoveryPurpose(initialRecoveryPurpose);
+      setStatus('recovery');
+    }
+
     fetch('/api/config', { cache: 'no-store' })
       .then(async response => {
         const data = await response.json().catch(() => ({}));
@@ -2473,19 +2483,17 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
         }
         if (cancelled) return;
         const supabase = getIbsSupabaseClient(data.supabaseUrl, data.supabaseAnonKey);
-        const result = await supabase.auth.getSession();
-        if (result.error) throw new Error(result.error.message);
-        if (cancelled) return;
-        const authType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
-        if (authType === 'invite' || authType === 'recovery') setStatus('recovery');
-        else if (result.data.session?.access_token) await verifyAccess(result.data.session.access_token);
-        else setStatus('signed_out');
+
+        // Subscribe before getSession(): processing a recovery URL can emit
+        // PASSWORD_RECOVERY during Supabase initialisation.
         const listener = supabase.auth.onAuthStateChange((event, session) => {
           if (cancelled) return;
           if (event === 'PASSWORD_RECOVERY') {
+            setRecoveryPurpose('reset');
             setStatus('recovery');
             return;
           }
+          if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) void verifyAccess(session.access_token);
           else {
             setStatus('signed_out');
@@ -2493,6 +2501,18 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
+
+        const result = await supabase.auth.getSession();
+        if (result.error) throw new Error(result.error.message);
+        if (cancelled) return;
+        if (recoveryLinkDetected) {
+          setRecoveryPurpose(initialRecoveryPurpose);
+          setStatus('recovery');
+        } else if (result.data.session?.access_token) {
+          await verifyAccess(result.data.session.access_token);
+        } else {
+          setStatus('signed_out');
+        }
       })
       .catch(reason => {
         if (!cancelled) {
@@ -2504,7 +2524,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (status === 'approved') return <>{children}</>;
-  if (status === 'recovery') return <main className="release-page account-page"><AccountPage /></main>;
+  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose}/></main>;
   if (status === 'checking' || status === 'verifying') {
     return <main className="release-page account-page"><section className="release-card account-auth-card"><h1>Verifying IBS access</h1><p>Please wait while your account and test-programme approval are checked.</p></section></main>;
   }

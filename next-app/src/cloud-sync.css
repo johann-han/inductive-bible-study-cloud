@@ -64,3 +64,10 @@
 .cloud-sync-history-stage div{white-space:pre-wrap;overflow-wrap:anywhere}
 .cloud-sync-history-stage div span{font-weight:700;color:#75584e}
 .cloud-sync-history-diff>p{font-size:10px;color:#6b746d;margin:5px 0 0}
+
+
+.cloud-sync-resolved-choices{display:grid;gap:7px;padding:10px;border:1px solid #cbdccf;border-radius:8px;background:#f1f7f1;color:#294b37}
+.cloud-sync-resolved-choices>strong{font-size:12px}
+.cloud-sync-resolved-choices ul{list-style:none;display:grid;gap:5px;margin:0;padding:0}
+.cloud-sync-resolved-choices li{display:flex;justify-content:space-between;gap:10px;padding:6px 8px;border-radius:6px;background:#fff;font-size:11px;overflow-wrap:anywhere}
+.cloud-sync-resolved-choices li strong{color:#24583a;text-align:right}

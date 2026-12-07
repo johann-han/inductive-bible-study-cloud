@@ -28,3 +28,11 @@ test('unrecognised or malformed cloud rows are not offered an unsafe manual over
   assert.match(panel, /item\.canResolve && item\.resolutionKey/);
   assert.match(panel, /This record cannot be safely resolved here/);
 });
+
+test('version-history conflicts can be expanded to compare local and cloud snapshots', () => {
+  assert.match(panel, /Compare saved history snapshot/);
+  assert.match(panel, /Browser copy/);
+  assert.match(panel, /Cloud copy/);
+  assert.match(panel, /sections\[stage\]\.slice\(0, 500\)/);
+  assert.match(panel, /first 500 characters per stage/);
+});

@@ -167,3 +167,30 @@ test('cloud reconciliation resumes the latest active study when the remembered p
   assert.match(app, /writeSavedPassage\(\{ book: latestBook, chapter: latestChapter, translation \}\)/);
   assert.match(app, /\[book, chapter, translation\]\);/);
 });
+
+test('AI Study Guide renders formatted Markdown without injecting raw HTML', () => {
+  const guidePage = fs.readFileSync(path.join(root, 'next-app/src/AiStudyGuidePage.tsx'), 'utf8');
+  const markdown = fs.readFileSync(path.join(root, 'next-app/src/AiMarkdown.tsx'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'next-app/src/styles.css'), 'utf8');
+  assert.match(guidePage, /import AiMarkdown from '.\/AiMarkdown'/);
+  assert.match(guidePage, /message\.role === 'assistant' \? <div className="ai-markdown"><AiMarkdown content=\{message\.content\}\/></div>/);
+  assert.match(markdown, /function parseBlocks/);
+  assert.match(markdown, /type: 'table'/);
+  assert.match(markdown, /<strong key=\{key\}>/);
+  assert.match(markdown, /<h3 key=\{key\}>/);
+  assert.match(markdown, /target="_blank" rel="noreferrer"/);
+  assert.doesNotMatch(markdown, /dangerouslySetInnerHTML/);
+  assert.match(styles, /\.ai-chat-message \.ai-markdown/);
+  assert.match(styles, /\.ai-markdown-table/);
+});
+
+test('new IBS Study Guide audits complete verse ranges and distinguishes related phrases from connectors', () => {
+  const guidePrompt = server.slice(server.indexOf('const ibsStudyGuidePrompt ='), server.indexOf('async function fetchValidatedStandardCrossReferenceSource'));
+  const aiRoute = server.slice(server.indexOf("if (req.method === 'POST' && url.pathname === '/api/ibs/ai')"));
+  assert.ok(guidePrompt.includes('examine the entire range inclusively'));
+  assert.ok(guidePrompt.includes('Do not stop after the first few examples'));
+  assert.ok(guidePrompt.includes('do not omit the final verse'));
+  assert.ok(guidePrompt.includes('place it under "Related Phrases"'));
+  assert.ok(guidePrompt.includes('purpose/result construction'));
+  assert.match(aiRoute, /\{ role: 'system', content: ibsStudyGuidePrompt \}/);
+});

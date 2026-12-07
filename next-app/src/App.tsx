@@ -6,6 +6,7 @@ import { getIbsSupabaseClient } from './lib/ibs-auth';
 import AccountPage from './AccountPage';
 import FeedbackPage from './FeedbackPage';
 import AiStudyGuidePage from './AiStudyGuidePage';
+import { readLastWorkspaceView, writeLastWorkspaceView } from './lib/ai-guide-storage.mjs';
 import {
   BIBLE_BOOKS,
   BIBLE_TRANSLATIONS,
@@ -394,7 +395,8 @@ function WorkspaceApp() {
   const [evidenceFilter, setEvidenceFilter] = useState<'all' | 'needs_review' | EvidenceRelationship>('all');
   const [evidenceSourceUrl, setEvidenceSourceUrl] = useState('');
   const [evidenceSourceId, setEvidenceSourceId] = useState('');
-  const [view, setView] = useState<'overview' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai'>('overview');
+  const [view, setView] = useState<'overview' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai'>(() => typeof window === 'undefined' ? 'overview' : readLastWorkspaceView(window.localStorage) as 'overview' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai');
+  useEffect(() => { writeLastWorkspaceView(window.localStorage, view); }, [view]);
   const [libraryQuery, setLibraryQuery] = useState('');
   const [fontSize, setFontSize] = useState(19);
   const [previewCrossReferences, setPreviewCrossReferences] = useState<PreviewCrossReference[]>(() => readPreviewCrossReferences());

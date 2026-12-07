@@ -20,6 +20,7 @@ type Props = {
   onApply: (drafts: PreviewDrafts, deletedStudies: DeletedStudyEntry[]) => void;
   onWorkspaceBound?: () => void;
   onOpenAccount?: () => void;
+  onStatusChange?: (status: string) => void;
 };
 type CloudPreview = { plan: Plan; cloudRows: number };
 type ConnectivityDiagnostic = {
@@ -41,7 +42,7 @@ function signature(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWorkspaceBound, onOpenAccount }: Props) {
+export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWorkspaceBound, onOpenAccount, onStatusChange }: Props) {
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<PreviewConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
@@ -52,6 +53,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
   const [preview, setPreview] = useState<CloudPreview | null>(null);
   const [diagnostic, setDiagnostic] = useState<ConnectivityDiagnostic | null>(null);
   const [cloudConnected, setCloudConnected] = useState(false);
+  useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
   const syncedSignatureRef = useRef('');
   const syncInFlightRef = useRef(false);
 
@@ -238,9 +240,11 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     if (!cloudConnected || !client || !session || working) return;
     const currentSignature = signature([drafts, deletedStudies]);
     if (currentSignature === syncedSignatureRef.current) return;
+    setStatus('Unsaved changes · cloud save scheduled…');
     const timer = window.setTimeout(async () => {
       if (syncInFlightRef.current) return;
       syncInFlightRef.current = true;
+      setStatus('Saving changes to cloud…');
       try {
         const activeSession = await currentSession();
         const result = await requestStudyRows({ accessToken: activeSession.access_token });
@@ -267,11 +271,11 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
         }
         syncedSignatureRef.current = mergedSignature;
-        setStatus('Cloud sync current · changes saved to cloud storage');
+        setStatus('Saved to cloud · changes are up to date');
       } catch (reason) {
         setCloudConnected(false);
         setError(reason instanceof Error ? reason.message : 'Automatic cloud sync stopped.');
-        setStatus('Cloud sync paused · browser data remains available');
+        setStatus('Cloud save failed · browser data remains available');
       } finally {
         syncInFlightRef.current = false;
       }

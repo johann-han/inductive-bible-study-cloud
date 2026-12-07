@@ -262,14 +262,14 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         }
         await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
         const mergedSignature = signature([plan.drafts, plan.deletedStudies]);
-        if (mergedSignature !== currentSignature) {
-          try {
-            window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
-          } catch {
-            throw new Error('The local Recently Deleted list could not be saved. Cloud data remains intact.');
-          }
-          onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
+        try {
+          window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
+        } catch {
+          throw new Error('The local Recently Deleted list could not be saved. Cloud data remains intact.');
         }
+        // Reconcile the app's active-passage state after every successful cloud
+        // read, including when note content is already identical locally.
+        onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
         syncedSignatureRef.current = mergedSignature;
         setStatus('Saved to cloud · changes are up to date');
       } catch (reason) {

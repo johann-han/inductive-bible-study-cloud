@@ -18,6 +18,11 @@ export interface StudySyncConflict {
       newestCloudAt: string | null;
     };
     conflictingVersionHistoryIds?: string[];
+    versionHistoryConflicts?: Array<{
+      id: string;
+      local: { savedAt: string; activeStage: string; sections: Record<string, string> } | null;
+      cloud: { savedAt: string; activeStage: string; sections: Record<string, string> } | null;
+    }>;
   };
   localUpdatedAt?: string | null;
   cloudUpdatedAt?: string | null;

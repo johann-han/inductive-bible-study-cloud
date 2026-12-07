@@ -1339,7 +1339,36 @@ function WorkspaceApp() {
     setDeletedStudies(nextDeletedStudies);
     setLibraryAudit(null);
     setLibraryNotice('Cloud study records were merged successfully.');
-  }, []);
+
+    // If the browser's remembered reading position was soft-deleted, resume
+    // the most recently updated active study restored from the account's cloud.
+    const currentPassageWasDeleted = nextDeletedStudies.some(entry => entry.book === book && entry.chapter === chapter);
+    if (currentPassageWasDeleted) {
+      const latestActiveStudy = Object.entries(nextDrafts)
+        .filter(([, draft]) => getPreviewWrittenStages(draft).length > 0)
+        .sort((left, right) => {
+          const leftTime = Date.parse(left[1].updatedAt || '') || 0;
+          const rightTime = Date.parse(right[1].updatedAt || '') || 0;
+          return rightTime - leftTime;
+        })[0];
+      if (latestActiveStudy) {
+        const separator = latestActiveStudy[0].lastIndexOf('|');
+        const latestBook = latestActiveStudy[0].slice(0, separator);
+        const latestChapter = Number(latestActiveStudy[0].slice(separator + 1));
+        if (getBibleBook(latestBook) && Number.isInteger(latestChapter) && latestChapter > 0) {
+          const latestStage = latestActiveStudy[1].activeStage;
+          setBook(latestBook);
+          setChapter(latestChapter);
+          if (latestStage === 'observe' || latestStage === 'interpret' || latestStage === 'doctrine' || latestStage === 'apply') {
+            setStage(latestStage);
+          } else {
+            setStage('observe');
+          }
+          writeSavedPassage({ book: latestBook, chapter: latestChapter, translation });
+        }
+      }
+    }
+  }, [book, chapter, translation]);
 
   return <div className="app-shell">
     <aside className="sidebar">

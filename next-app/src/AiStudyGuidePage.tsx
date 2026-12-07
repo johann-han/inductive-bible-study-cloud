@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getIbsSupabaseClient, type SupabaseSession } from './lib/ibs-auth';
+import AiMarkdown from './AiMarkdown';
 
 type Quota = {
   requests_used: number;
@@ -120,7 +121,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
       {notice && <p className="release-alert release-alert-info" role="status">{notice}</p>}
       <div className="ai-chat-messages" aria-live="polite">
         {!messages.length && <div className="ai-chat-welcome"><strong>Begin with the text.</strong><p>Ask one question about the wording, structure, repeated ideas, linking words or meaning of {book} {chapter}.</p></div>}
-        {messages.map((message,index) => <article className={'ai-chat-message '+message.role} key={index}><strong>{message.role === 'user' ? 'You' : 'IBS Study Guide'}</strong><p>{message.content}</p></article>)}
+        {messages.map((message,index) => <article className={'ai-chat-message '+message.role} key={index}><strong>{message.role === 'user' ? 'You' : 'IBS Study Guide'}</strong>{message.role === 'assistant' ? <div className="ai-markdown"><AiMarkdown content={message.content}/></div> : <p>{message.content}</p>}</article>)}
         {working && <div className="ai-chat-message assistant"><strong>IBS Study Guide</strong><p>Examining your question…</p></div>}
       </div>
       {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}

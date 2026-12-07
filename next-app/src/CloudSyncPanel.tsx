@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PreviewDrafts } from './lib/bible.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
+import type { CloudStudyRow } from './lib/study-records.mjs';
 import { DELETED_STUDIES_STORAGE_KEY } from './lib/study-recovery.mjs';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
 import { getIbsSupabaseClient, type SupabaseBrowserClient, type SupabaseSession } from './lib/ibs-auth';
@@ -22,7 +23,7 @@ type Props = {
   onOpenAccount?: () => void;
   onStatusChange?: (status: string) => void;
 };
-type CloudPreview = { plan: Plan; cloudRows: number };
+type CloudPreview = { plan: Plan; cloudRows: CloudStudyRow[]; localSignature: string; cloudSignature: string };
 type ConnectivityDiagnostic = {
   host: string;
   port: number;
@@ -53,6 +54,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
   const [preview, setPreview] = useState<CloudPreview | null>(null);
   const [diagnostic, setDiagnostic] = useState<ConnectivityDiagnostic | null>(null);
   const [cloudConnected, setCloudConnected] = useState(false);
+  const [resolutions, setResolutions] = useState<Record<string, 'local' | 'cloud'>>({});
   useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
   const syncedSignatureRef = useRef('');
   const syncInFlightRef = useRef(false);
@@ -182,7 +184,13 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         localDeletedStudies: deletedStudies,
         cloudRows: result.rows
       });
-      setPreview({ plan, cloudRows: result.rows.length });
+      setResolutions({});
+      setPreview({
+        plan,
+        cloudRows: result.rows,
+        localSignature: signature([drafts, deletedStudies]),
+        cloudSignature: signature(result.rows)
+      });
       setStatus('Cloud review complete · no records have been written');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The cloud study review failed.');
@@ -199,15 +207,32 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       const activeSession = await currentSession();
       // Re-read immediately before the first write so the merge uses the latest cloud rows.
       const result = await requestStudyRows({ accessToken: activeSession.access_token });
+      // Never apply an earlier conflict choice to a changed local or cloud revision.
+      // If either side changed since the preview, require a fresh review and new choices.
+      const localSignature = signature([drafts, deletedStudies]);
+      const cloudSignature = signature(result.rows);
+      if (localSignature !== preview.localSignature || cloudSignature !== preview.cloudSignature) {
+        const refreshedPlan = buildStudySyncPlan({
+          userId: activeSession.user.id,
+          localDrafts: drafts,
+          localDeletedStudies: deletedStudies,
+          cloudRows: result.rows
+        });
+        setResolutions({});
+        setPreview({ plan: refreshedPlan, cloudRows: result.rows, localSignature, cloudSignature });
+        setStatus('Sync paused · study data changed since your review. Review the refreshed merge preview.');
+        return;
+      }
       const plan = buildStudySyncPlan({
         userId: activeSession.user.id,
         localDrafts: drafts,
         localDeletedStudies: deletedStudies,
-        cloudRows: result.rows
+        cloudRows: result.rows,
+        conflictResolutions: resolutions
       });
       if (plan.conflicts.length) {
-        setPreview({ plan, cloudRows: result.rows.length });
-        setStatus('Sync paused · resolve the listed study conflicts before writing');
+        setPreview({ plan, cloudRows: result.rows, localSignature, cloudSignature });
+        setStatus('Sync paused · review the remaining study conflicts before writing');
         return;
       }
       // The explicit confirmation also binds this browser-local workspace to this account.
@@ -225,6 +250,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       // Clear the stale read-only plan and prior diagnostics after a successful write.
       // Keeping the old confirmation button visible makes a completed merge look pending.
       setPreview(null);
+      setResolutions({});
       setDiagnostic(null);
       setCloudConnected(true);
       setStatus('Cloud sync connected · ' + saved.saved + ' study records saved to cloud storage');
@@ -234,6 +260,20 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     } finally {
       setWorking(false);
     }
+  };
+
+  const chooseConflictResolution = (key: string, choice: 'local' | 'cloud') => {
+    const next = { ...resolutions, [key]: choice };
+    setResolutions(next);
+    if (!preview || !session) return;
+    const plan = buildStudySyncPlan({
+      userId: session.user.id,
+      localDrafts: drafts,
+      localDeletedStudies: deletedStudies,
+      cloudRows: preview.cloudRows,
+      conflictResolutions: next
+    });
+    setPreview({ ...preview, plan });
   };
 
   useEffect(() => {
@@ -255,7 +295,13 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           cloudRows: result.rows
         });
         if (plan.conflicts.length) {
-          setPreview({ plan, cloudRows: result.rows.length });
+          setResolutions({});
+          setPreview({
+            plan,
+            cloudRows: result.rows,
+            localSignature: signature([drafts, deletedStudies]),
+            cloudSignature: signature(result.rows)
+          });
           setCloudConnected(false);
           setStatus('Automatic sync paused · a study changed elsewhere. Review the conflict before continuing.');
           return;
@@ -335,8 +381,16 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           <span><strong>{plan.summary.mergedActive}</strong> after sync</span>
         </div>
         {plan.summary.localDeleted > 0 && <p>{plan.summary.localDeleted} local deletion(s) will be retained as recoverable cloud tombstones.</p>}
+        {Object.entries(resolutions).length > 0 && <div className="cloud-sync-resolved-choices">
+          <strong>Selected copies · awaiting confirmation</strong>
+          <ul>{Object.entries(resolutions).map(([key, choice]) => <li key={key}>
+            <span>{key.replace('|', ' ')}</span>
+            <strong>{choice === 'local' ? 'Browser copy' : 'Cloud copy'}</strong>
+          </li>)}</ul>
+        </div>}
         {plan.conflicts.length > 0 && <div className="cloud-sync-conflicts">
           <strong>{plan.conflicts.length} conflict(s) require review</strong>
+          <p>For each conflict that can be resolved, choose which complete study copy should be kept. Nothing is written until you confirm the merge.</p>
           <ul>{plan.conflicts.map((item, index) => <li key={item.passage + index}>
             <strong>{item.passage}:</strong> {item.reason}
             {item.differences && <div className="cloud-sync-conflict-details">
@@ -348,10 +402,42 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <span>Local revision: {item.localUpdatedAt || 'missing'}</span>
               <span>Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
             </div>}
+            {item.differences && item.differences.versionHistoryConflicts?.map(history => <details className="cloud-sync-history-diff" key={history.id}>
+              <summary>Compare saved history snapshot {history.id}</summary>
+              <div className="cloud-sync-history-columns">
+                <section>
+                  <strong>Browser copy</strong>
+                  {history.local && <small>{new Date(history.local.savedAt).toLocaleString()} · active stage: {history.local.activeStage}</small>}
+                </section>
+                <section>
+                  <strong>Cloud copy</strong>
+                  {history.cloud && <small>{new Date(history.cloud.savedAt).toLocaleString()} · active stage: {history.cloud.activeStage}</small>}
+                </section>
+              </div>
+              {(['observe', 'interpret', 'doctrine', 'apply'] as const).map(stage => <div className="cloud-sync-history-stage" key={stage}>
+                <strong>{stage === 'apply' ? 'Discipleship' : stage.charAt(0).toUpperCase() + stage.slice(1)}</strong>
+                <div><span>Browser:</span> {history.local?.sections[stage] ? history.local.sections[stage].slice(0, 500) : '(empty)'}</div>
+                <div><span>Cloud:</span> {history.cloud?.sections[stage] ? history.cloud.sections[stage].slice(0, 500) : '(empty)'}</div>
+              </div>)}
+              <p>Text is limited to the first 500 characters per stage for review.</p>
+            </details>)}
+            {item.canResolve && item.resolutionKey ? <fieldset className="cloud-sync-resolution">
+              <legend>Choose the copy to keep</legend>
+              <label>
+                <input type="radio" name={'cloud-conflict-' + index} checked={resolutions[item.resolutionKey] === 'local'} onChange={() => chooseConflictResolution(item.resolutionKey!, 'local')}/>
+                <span><strong>Browser copy</strong> · {item.localKind === 'deleted' ? 'Recently Deleted' : 'Active study'}</span>
+              </label>
+              <label>
+                <input type="radio" name={'cloud-conflict-' + index} checked={resolutions[item.resolutionKey] === 'cloud'} onChange={() => chooseConflictResolution(item.resolutionKey!, 'cloud')}/>
+                <span><strong>Cloud copy</strong> · {item.cloudKind === 'deleted' ? 'Recently Deleted' : 'Active study'}</span>
+              </label>
+            </fieldset> : <p className="cloud-sync-unresolvable">This record cannot be safely resolved here. No data has been changed. Export the workspace and contact the administrator before syncing.</p>}
           </li>)}</ul>
-          <p>No cloud rows have been changed. Export your local workspace before resolving these conflicts.</p>
+          <p className="cloud-sync-warning">The selected copy becomes authoritative for that passage. The other copy will be replaced when you confirm. Export your workspace first if you need to retain both versions.</p>
         </div>}
-        {plan.conflicts.length === 0 && <p>{plan.summary.rowsToSave} study record(s) will be saved. The preview has not written to {config?.storageProvider === 'azure_sql' ? 'Azure SQL' : 'Supabase'}.</p>}
+        {plan.conflicts.length === 0 && <p>{Object.keys(resolutions).length > 0
+          ? 'Your conflict choices are ready. Review the merged counts, then confirm to apply them.'
+          : plan.summary.rowsToSave + ' study record(s) will be saved.'} The preview has not written to {config?.storageProvider === 'azure_sql' ? 'Azure SQL' : 'Supabase'}.</p>}
         <button className="primary-button" type="button" onClick={confirmSync} disabled={working || plan.conflicts.length > 0}>
           {working ? 'Saving…' : 'Confirm merge and sync'}
         </button>

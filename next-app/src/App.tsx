@@ -2424,10 +2424,8 @@ function WorkspaceApp() {
  * verification confirms an approved tester or configured administrator.
  */
 function IbsAccessGate({ children }: { children: React.ReactNode }) {
-  const [config, setConfig] = useState<{ supabaseUrl: string; supabaseAnonKey: string } | null>(null);
   const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'unavailable'>('checking');
   const [message, setMessage] = useState('');
-  const [client, setClient] = useState<ReturnType<typeof getIbsSupabaseClient> | null>(null);
 
   const verifyAccess = async (accessToken: string) => {
     setStatus('verifying');
@@ -2475,8 +2473,6 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
         }
         if (cancelled) return;
         const supabase = getIbsSupabaseClient(data.supabaseUrl, data.supabaseAnonKey);
-        setConfig({ supabaseUrl: data.supabaseUrl, supabaseAnonKey: data.supabaseAnonKey });
-        setClient(supabase);
         const result = await supabase.auth.getSession();
         if (result.error) throw new Error(result.error.message);
         if (cancelled) return;

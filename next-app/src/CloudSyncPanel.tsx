@@ -352,6 +352,12 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Review cloud studies'}</button>
         </div>
         {config?.storageProvider === 'supabase' && <p className="cloud-sync-boundary">Study records are stored in the production Supabase database and protected by account-level Row Level Security.</p>}
+        <aside className="cloud-sync-scope-notice" aria-label="Cloud synchronisation scope">
+          <strong>What Cloud Sync saves</strong>
+          <p>Bible study notes, active study stage and Recently Deleted studies are synchronised to your signed-in account.</p>
+          <p><strong>Saved in this browser only:</strong> Scripture and word markup, Word Studies, Cross-references, Evidence Manager records, Claim Synthesis, Doctrine Reviews, the Theological Tension Register, dossier versions and AI Study Guide conversations.</p>
+          <p>Use <strong>Export workspace</strong> to back up these browser-local research collections before changing browser profiles, clearing browser data or moving to another device.</p>
+        </aside>
       </div>}
       {diagnostic && <div className="cloud-sync-diagnostic" role="status">
         <h3>Network diagnostic</h3>

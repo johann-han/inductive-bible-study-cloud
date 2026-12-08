@@ -1,7 +1,7 @@
 export type WorkspaceArchiveStore =
   | 'drafts' | 'scriptureMarkup' | 'wordMarkup' | 'markupColors' | 'crossReferences'
-  | 'evidence' | 'claimSynthesis' | 'doctrineReviews' | 'theologicalTensions' | 'dossierVersions' | 'wordStudies';
-export interface ValidatedWorkspaceArchive {
+  | 'deletedStudies' | 'evidence' | 'claimSynthesis' | 'doctrineReviews' | 'theologicalTensions' | 'dossierVersions' | 'wordStudies' | 'aiGuideConversations';
+export interface ArchiveIntegrityWarning { code: string; passageKey: string; historyId: string; stage: string; relatedPassageKey: string; message: string; }\nexport interface ValidatedWorkspaceArchive {
   kind: 'workspace' | 'dossier';
   archiveVersion: number;
   exportedAt: string | null;

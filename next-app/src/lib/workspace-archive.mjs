@@ -311,7 +311,9 @@ function inspectStore(store, incoming, existing) {
         ? item.strongsId + ' · ' + item.reference.book + ' ' + item.reference.chapter + ':' + item.reference.verse
         : store === 'deletedStudies'
           ? item.book + ' ' + item.chapter
-          : item.reference || item.title || item.issue || item.id;
+          : store === 'aiGuideConversations'
+            ? item.book + ' ' + item.chapter + ' · ' + item.translation
+            : item.reference || item.title || item.issue || item.id;
       conflicts.push({ id, store, description });
     }
   }

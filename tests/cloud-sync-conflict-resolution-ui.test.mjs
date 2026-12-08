@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const panel = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../next-app/src/cloud-sync.css', import.meta.url), 'utf8');
 
 test('cloud conflict panel offers explicit browser and cloud copy choices', () => {
   assert.match(panel, /Choose the copy to keep/);
@@ -41,4 +42,11 @@ test('selected copies remain visible for review before final confirmation', () =
   assert.match(panel, /Selected copies · awaiting confirmation/);
   assert.match(panel, /key\.replace\('\|', ' '\)/);
   assert.match(panel, /choice === 'local' \? 'Browser copy' : 'Cloud copy'/);
+});
+
+test('cloud conflict review uses one outer scroll area and provides a wider desktop reading panel', () => {
+  assert.match(css, /width:min\(660px,calc\(100vw - 28px\)\)/);
+  assert.match(css, /max-height:min\(86vh,860px\)/);
+  assert.match(css, /\.cloud-sync-conflicts ul\{padding-left:22px;max-height:none;overflow:visible/);
+  assert.doesNotMatch(css, /\.cloud-sync-conflicts ul\{[^}]*max-height:150px/);
 });

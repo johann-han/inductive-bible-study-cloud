@@ -1452,7 +1452,7 @@ function WorkspaceApp() {
           </aside>
         </div>
 
-        <div className="dashboard-stat-grid" aria-label="Preview study summary">
+        <div className="dashboard-stat-grid" aria-label="Study workspace summary">
           <article className="dashboard-stat"><span>Studies</span><strong>{dashboardStats.studyCount}</strong><small>Passages in this workspace</small></article>
           <article className="dashboard-stat"><span>Stage notes</span><strong>{dashboardStats.stageNoteCount}</strong><small>Across the four study stages</small></article>
           <article className="dashboard-stat"><span>Words recorded</span><strong>{dashboardStats.wordCount.toLocaleString()}</strong><small>In saved study notes</small></article>
@@ -1467,7 +1467,7 @@ function WorkspaceApp() {
         <section className="dashboard-studies">
           <div className="dashboard-section-heading">
             <div><span className="eyebrow">YOUR WORKSPACE</span><h2>{storageCopy.sectionTitle}</h2><p>{storageCopy.sectionDescription}</p></div>
-            <button className="dashboard-link" type="button" onClick={() => setView('library')}>View all drafts <Icon name="chevron"/></button>
+            <button className="dashboard-link" type="button" onClick={() => setView('library')}>View study library <Icon name="chevron"/></button>
           </div>
           {allPreviewLibraryEntries.length > 0 ? <div className="dashboard-draft-grid">
             {allPreviewLibraryEntries.slice(0, 3).map(entry => <article className="dashboard-draft-card" key={entry.book + '|' + entry.chapter}>
@@ -1479,7 +1479,7 @@ function WorkspaceApp() {
             </article>)}
           </div> : <div className="dashboard-empty">
             <div className="dashboard-empty-mark"><Icon name="book"/></div>
-            <div><h3>Begin your first study</h3><p>Choose a passage in the Bible reader and start recording notes. Your preview draft will appear here as soon as you write in a study stage.</p></div>
+            <div><h3>Begin your first study</h3><p>Choose a passage in the Bible reader and start recording notes. Your study will appear here as soon as you write in a study stage.</p></div>
             <button type="button" onClick={() => setView('reader')}>Choose a passage <Icon name="chevron"/></button>
           </div>}
         </section>

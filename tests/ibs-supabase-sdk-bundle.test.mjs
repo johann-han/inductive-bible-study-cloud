@@ -12,19 +12,17 @@ test('Supabase JS is a precisely pinned application dependency', () => {
 });
 
 test('new IBS creates its Supabase client from the bundled SDK, not a runtime global', () => {
-  assert.match(auth, /import \{ createClient \} from '@supabase\/supabase-js'/);
-  assert.match(auth, /cachedClient = createClient\(url, anonKey/);
-  assert.match(auth, /persistSession: true, autoRefreshToken: true, detectSessionInUrl: true/);
-  assert.doesNotMatch(auth, /window\.supabase/);
-  assert.doesNotMatch(auth, /declare global/);
+  assert.ok(auth.includes("import { createClient } from '@supabase/supabase-js'"));
+  assert.ok(auth.includes('cachedClient = createClient(url, anonKey'));
+  assert.ok(auth.includes('persistSession: true, autoRefreshToken: true, detectSessionInUrl: true'));
+  assert.ok(!auth.includes('window.supabase'));
+  assert.ok(!auth.includes('declare global'));
 });
-
 test('new IBS HTML does not fetch Supabase JavaScript from a third-party CDN at runtime', () => {
-  assert.doesNotMatch(html, /cdn\.jsdelivr\.net/);
-  assert.doesNotMatch(html, /supabase-js@2/);
+  assert.ok(!html.includes('cdn.jsdelivr.net'));
+  assert.ok(!html.includes('supabase-js@2'));
 });
-
 test('production CSP allows scripts only from the bundled IBS application', () => {
-  assert.match(security, /"script-src 'self'"/);
-  assert.doesNotMatch(security, /cdn\.jsdelivr\.net/);
+  assert.ok(security.includes('"script-src \'self\'"'));
+  assert.ok(!security.includes('cdn.jsdelivr.net'));
 });

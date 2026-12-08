@@ -41,3 +41,17 @@ test('archive Replace mode can remove obsolete signed-in-user AI conversation ke
   assert.match(app, /return \[key, retained \? JSON\.stringify\(retained\.messages\) : null\]/);
   assert.match(app, /persistWorkspaceArchiveWrites\(window\.localStorage, writes\)/);
 });
+
+test('archive preview shows passage-history warnings and blocks restore until acknowledgement', () => {
+  assert.match(app, /Historical study-integrity warnings/);
+  assert.match(app, /archivePreview\.warnings\.map/);
+  assert.match(app, /archiveWarningsAcknowledged/);
+  assert.match(app, /disabled=\{archiveWorking \|\| Boolean\(archivePreview\.warnings\?\.length && !archiveWarningsAcknowledged\)\}/);
+});
+
+test('AI Guide refreshes the active transcript after a workspace archive restore', async () => {
+  const { readFileSync } = await import('node:fs');
+  const aiPage = readFileSync(new URL('../next-app/src/AiStudyGuidePage.tsx', import.meta.url), 'utf8');
+  assert.match(aiPage, /ibs-ai-guide-conversations-updated/);
+  assert.match(aiPage, /setMessages\(readConversation\(window\.localStorage, storageKey\)\)/);
+});

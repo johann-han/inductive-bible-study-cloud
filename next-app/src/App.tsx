@@ -1153,7 +1153,7 @@ function WorkspaceApp() {
       anchor = null;
       const sizeKb = Math.max(1, Math.ceil(blob.size / 1024));
       setWorkspaceExportNotice('Archive download started · ' + Object.keys(WORKSPACE_ARCHIVE_STORES).length + ' data stores · ' + sizeKb + ' KB.');
-      setArchiveNotice('Workspace archive download started. AI Guide conversations for the signed-in account are included.');
+      setArchiveNotice('Workspace archive download started. Check your browser Downloads folder. AI Guide conversations for the signed-in account are included.');
       setArchiveError('');
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
       objectUrl = '';

@@ -13,7 +13,7 @@ services:
     name: inductive-bible-study-next
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build:next:production
+    buildCommand: npm install && npm install --no-save --package-lock=false rollup@4.70.0 @rollup/rollup-linux-x64-gnu@4.70.0 && npm run build:next:production
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeploy: false

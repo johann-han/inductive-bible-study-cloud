@@ -45,21 +45,30 @@ test('security headers are not imposed on legacy or non-production preview servi
 
 test('content security policy permits only the external resources required by the new IBS reader', () => {
   const csp = IBS_PRODUCTION_CONTENT_SECURITY_POLICY;
-  assert.ok(csp.includes("script-src 'self'"));
-  assert.ok(!csp.includes('cdn.jsdelivr.net'));
-  assert.ok(csp.includes("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"));
-  assert.ok(csp.includes("font-src 'self' data: https://fonts.gstatic.com"));
-  assert.ok(csp.includes('https://*.supabase.co'));
-  assert.ok(csp.includes('https://bible.helloao.org'));
-  assert.ok(csp.includes('https://bible-api.com'));
-  assert.ok(csp.includes("object-src 'none'"));
-  assert.ok(csp.includes("frame-ancestors 'none'"));
-  assert.ok(csp.includes('upgrade-insecure-requests'));
+  const directives = Object.fromEntries(csp.split(';').map(directive => {
+    const [name, ...sources] = directive.trim().split(/\\s+/);
+    return [name, sources];
+  }));
+  const externalHosts = Object.values(directives).flat()
+    .filter(source => source.startsWith('http://') || source.startsWith('https://'))
+    .map(source => new URL(source).hostname.toLowerCase());
+  const connectHosts = (directives['connect-src'] || [])
+    .filter(source => source.startsWith('http://') || source.startsWith('https://'))
+    .map(source => new URL(source).hostname.toLowerCase());
+
+  assert.ok((directives['script-src'] || []).some(source => source === "'self'"));
+  assert.ok(!externalHosts.some(host => host === 'cdn.jsdelivr.net'));
+  assert.deepEqual(directives['style-src'], ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com']);
+  assert.deepEqual(directives['font-src'], ["'self'", 'data:', 'https://fonts.gstatic.com']);
+  assert.ok(connectHosts.some(host => host === '*.supabase.co'));
+  assert.ok(connectHosts.some(host => host === 'bible.helloao.org'));
+  assert.ok(connectHosts.some(host => host === 'bible-api.com'));
+  assert.deepEqual(directives['object-src'], ["'none'"]);
+  assert.deepEqual(directives['frame-ancestors'], ["'none'"]);
+  assert.deepEqual(directives['upgrade-insecure-requests'], []);
   assert.ok(!csp.includes('unsafe-eval'));
-  const scriptSource = csp.split(';').find(directive => directive.trim().startsWith('script-src')) || '';
-  assert.ok(!scriptSource.includes("'unsafe-inline'"));
-});
-test('production HTTP server applies the security policy before routing every request', () => {
+  assert.ok(!(directives['script-src'] || []).some(source => source === "'unsafe-inline'"));
+});test('production HTTP server applies the security policy before routing every request', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const handler = server.indexOf('const server = http.createServer');
   const apply = server.indexOf('applyIbsProductionSecurityHeaders(req, res, IS_NEXT_APP_PRODUCTION && !IS_PULL_REQUEST_PREVIEW)', handler);

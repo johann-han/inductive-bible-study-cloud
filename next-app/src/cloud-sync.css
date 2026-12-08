@@ -91,3 +91,10 @@
   .cloud-sync-panel{padding:16px}
   .cloud-sync-history-columns{grid-template-columns:1fr}
 }
+
+
+.cloud-sync-scope-notice{display:grid;gap:7px;margin:12px 0 2px;padding:12px 13px;border:1px solid #d7e2da;border-radius:9px;background:#f5f8f5;color:#405348;font-size:12px;line-height:1.5}
+.cloud-sync-scope-notice>strong{color:#244d38;font-size:12px}
+.cloud-sync-scope-notice p{margin:0}
+.cloud-sync-scope-notice p strong{color:#334d3e}
+@media(max-width:700px){.cloud-sync-scope-notice{padding:10px;font-size:11px}}

@@ -141,7 +141,9 @@ test('administrator dashboard renders pending request data safely and exposes re
 
 test('email administrator link opens a dedicated administrator route served by the IBS app', () => {
   const notification = fs.readFileSync(path.join(root, 'lib', 'ibs-access-request-email.js'), 'utf8');
-  assert.match(notification, /DASHBOARD_URL = 'https:\/\/study\.woordvanlewe\.co\.za\/admin'/);
+  assert.match(notification, /function getAdminDashboardUrl/);
+  assert.match(notification, /env\.IBS_INVITE_REDIRECT_URL/);
+  assert.match(notification, /new URL\('\/admin', redirectUrl\.origin\)/);
   assert.match(server, /pathname === '\/admin' \|\| pathname === '\/admin\/'/);
 });
 

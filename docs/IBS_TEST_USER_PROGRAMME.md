@@ -18,7 +18,7 @@ The quota is enforced server-side through Postgres RPCs and a service-role-only 
 
 The new Account and Feedback pages are part of `next-app/`. They are not enabled by changing the legacy root page.
 
-The Render Blueprint adds a separate `inductive-bible-study-next` service. It builds the new React application at the service root; the existing legacy service remains separate.
+The checked-in `render.yaml` defines a separate `inductive-bible-study-next` service. The active Render Blueprint currently points to `main` and manages only `inductive-bible-study-workspace` (the legacy service). The live `inductive-bible-study-next` service was created separately, is configured on `feat/ibs-test-user-onboarding-feedback`, and has auto-deploy disabled. Changes to this feature-branch `render.yaml` do not update that live service automatically. Its existing Render Dashboard build command is still `npm install && npm run build:next:production`; before its next manual deployment, update that service's build command to install the same compatible Rollup/Linux binary used by CI, or switch to a committed lockfile and `npm ci`. The latest live deployment is still commit `e42397fb693918d6d2b4d8ef6ed4d45512d765f6`, not the current PR #203 head. No Render Blueprint sync or deployment has been performed.
 
 Configure the following variables on the **separate published new IBS service**:
 

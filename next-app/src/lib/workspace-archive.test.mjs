@@ -212,7 +212,15 @@ test('existing version-2 and version-3 workspace archives remain importable afte
 
 
 test('version-4 archive owner metadata is required and binds every included AI transcript', () => {
-  const valid = buildWorkspaceArchive(sample(), { ownerUserId: TEST_OWNER_ID });
+  const ownedConversation = {
+    id: conversationKey(TEST_OWNER_ID, 'John', 1, 'BSB'),
+    userId: TEST_OWNER_ID,
+    book: 'John',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [{ role: 'user', content: 'Question?' }]
+  };
+  const valid = buildWorkspaceArchive({ ...sample(), aiGuideConversations: [ownedConversation] }, { ownerUserId: TEST_OWNER_ID });
   assert.equal(valid.archiveVersion, 4);
   assert.equal(valid.ownerUserId, TEST_OWNER_ID);
   assert.equal(validateWorkspaceArchive(valid).ownerUserId, TEST_OWNER_ID);

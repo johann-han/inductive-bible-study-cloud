@@ -26,8 +26,6 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
-      - name: Ensure compatible Rollup Linux native binary is installed
-        run: npm install --no-save --package-lock=false rollup@4.70.0 @rollup/rollup-linux-x64-gnu@4.70.0
       - name: Audit installed dependencies
         run: npm audit --audit-level=high
       - name: Type-check next-generation front end

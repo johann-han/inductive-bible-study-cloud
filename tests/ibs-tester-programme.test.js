@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261206191500_ibs_test_user_programme.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261206183433_ibs_test_user_programme.sql'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'next-app/src/App.tsx'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(root, 'next-app/src/CloudSyncPanel.tsx'), 'utf8');

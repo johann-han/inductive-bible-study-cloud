@@ -23,6 +23,7 @@
     "mssql": "12.8.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "vite": "^6.1.0"
+    "vite": "^6.1.0",
+    "@supabase/supabase-js": "2.120.0"
   }
 }

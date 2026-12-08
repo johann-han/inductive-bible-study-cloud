@@ -4,7 +4,8 @@ This document records the browser and HTTP controls applied to the separate new 
 
 ## Production response policy
 
-- `Content-Security-Policy` restricts scripts to the application and the pinned-host Supabase CDN, styles to the app/Google Fonts, and browser connections to the configured Supabase and Scripture sources.
+- `Content-Security-Policy` restricts scripts to the bundled application, styles to the app/Google Fonts, and browser connections to the configured Supabase and Scripture sources.
+- `@supabase/supabase-js` is pinned to version `2.120.0` in `package.json` and bundled by Vite; the new IBS no longer downloads a mutable SDK from a third-party CDN at page load.
 - `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'` and `form-action 'self'` reduce plugin, framing and injection risks.
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` and `X-Permitted-Cross-Domain-Policies` are set on all new-IBS production responses.
 - HSTS is emitted only when Render identifies the external request as HTTPS.
@@ -29,7 +30,7 @@ This document records the browser and HTTP controls applied to the separate new 
 
 1. Verify the live Supabase migration state, table grants, RLS flags and policies directly in the production project.
 2. Confirm the Render secret values are present, scoped to the new IBS service, and not duplicated into preview or legacy services.
-3. Add reproducible dependency locking and automated dependency vulnerability scanning.
+3. Add a committed npm lockfile and switch CI/Render installs to reproducible `npm ci` once the lockfile can be generated and reviewed. The current dependency audit runs against the CI-resolved dependency tree, but the repository still has no committed `package-lock.json`.
 4. Perform authenticated cross-account tests for read, write, update and deletion of study records.
 5. Test backup/restore against an isolated test account and verify that a restore cannot overwrite another account's data.
 6. Verify admin and tester suspension/revocation behavior, including existing sessions.

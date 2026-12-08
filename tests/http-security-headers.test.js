@@ -45,7 +45,8 @@ test('security headers are not imposed on legacy or non-production preview servi
 
 test('content security policy permits only the external resources required by the new IBS reader', () => {
   const csp = IBS_PRODUCTION_CONTENT_SECURITY_POLICY;
-  assert.match(csp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
+  assert.match(csp, /script-src 'self'/);
+  assert.doesNotMatch(csp, /cdn\\.jsdelivr\\.net/);
   assert.match(csp, /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
   assert.match(csp, /font-src 'self' data: https:\/\/fonts\.gstatic\.com/);
   assert.match(csp, /https:\/\/\*\.supabase\.co/);

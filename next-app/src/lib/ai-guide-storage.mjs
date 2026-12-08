@@ -66,3 +66,54 @@ export function writeLastWorkspaceView(storage, view) {
     return false;
   }
 }
+
+
+function canonicalBibleBookName(value) {
+  return String(value || '').split(' ').map(part =>
+    part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : ''
+  ).join(' ');
+}
+
+export function listUserConversations(storage, userId) {
+  if (!storage || !userId || !Number.isInteger(storage.length)) return [];
+  const prefix = 'ibs-ai-guide-conversation-v1:' + encodeURIComponent(String(userId).trim()) + ':';
+  const conversations = [];
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (typeof key !== 'string' || !key.startsWith(prefix)) continue;
+    const parts = key.slice(prefix.length).split(':');
+    if (parts.length !== 3) continue;
+    let book;
+    let translation;
+    try {
+      book = canonicalBibleBookName(decodeURIComponent(parts[0]));
+      translation = decodeURIComponent(parts[2]).toUpperCase();
+    } catch (_) {
+      continue;
+    }
+    const chapter = Number(parts[1]);
+    if (!book || !Number.isSafeInteger(chapter) || chapter < 1 || !translation) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(storage.getItem(key) || '[]');
+    } catch (_) {
+      throw new Error('An AI Study Guide conversation for ' + book + ' ' + chapter + ' contains invalid JSON. Export was stopped so no conversation is silently omitted.');
+    }
+    const messages = normalizeMessages(parsed);
+    if (!Array.isArray(parsed) || messages.length !== parsed.length) {
+      throw new Error('An AI Study Guide conversation for ' + book + ' ' + chapter + ' contains invalid messages. Export was stopped so no conversation is silently omitted.');
+    }
+    if (!messages.length) continue;
+    conversations.push({
+      id: key,
+      userId: String(userId).trim(),
+      book,
+      chapter,
+      translation,
+      messages
+    });
+  }
+  return conversations.sort((left, right) =>
+    left.book.localeCompare(right.book) || left.chapter - right.chapter || left.translation.localeCompare(right.translation)
+  );
+}

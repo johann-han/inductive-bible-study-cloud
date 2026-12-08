@@ -105,6 +105,18 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
   return blocks;
 }
 
+function safeExternalHref(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname || url.username || url.password) {
+      return null;
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function renderInline(text: string, prefix: string): ReactNode[] {
   const tokenPattern = /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\x60[^\x60]+\x60|\*[^*\n]+\*|_[^_\n]+_|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
   const parts = text.split(tokenPattern);
@@ -122,8 +134,11 @@ function renderInline(text: string, prefix: string): ReactNode[] {
     if ((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_'))) {
       return <em key={key}>{part.slice(1, -1)}</em>;
     }
-    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
-    if (link) return <a key={key} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
+    const link = part.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/);
+    if (link) {
+      const href = safeExternalHref(link[2]);
+      if (href) return <a key={key} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{link[1]}</a>;
+    }
     return <Fragment key={key}>{part}</Fragment>;
   });
 }

@@ -42,7 +42,7 @@ test('version-history conflicts can be expanded to compare local and cloud snaps
 
 test('selected copies remain visible for review before final confirmation', () => {
   assert.match(panel, /Selected copies · awaiting confirmation/);
-  assert.match(panel, /key\.replace\('\|', ' '\)/);
+  assert.match(panel, /key\.replaceAll\('\|', ' '\)/);
   assert.match(panel, /choice === 'local' \? 'Browser copy' : 'Cloud copy'/);
 });
 

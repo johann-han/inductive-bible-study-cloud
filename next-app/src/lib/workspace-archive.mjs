@@ -1,9 +1,11 @@
 import { isWordStudyRecord } from './word-studies.mjs';
 import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
+import { conversationKey } from './ai-guide-storage.mjs';
+import { BIBLE_TRANSLATIONS } from './bible.mjs';
 
 const WORKSPACE_ARCHIVE_FORMAT = 'ibs-workspace-archive';
-const WORKSPACE_ARCHIVE_VERSION = 2;
-const SUPPORTED_WORKSPACE_ARCHIVE_VERSIONS = new Set([1, WORKSPACE_ARCHIVE_VERSION]);
+const WORKSPACE_ARCHIVE_VERSION = 3;
+const SUPPORTED_WORKSPACE_ARCHIVE_VERSIONS = new Set([1, 2, WORKSPACE_ARCHIVE_VERSION]);
 const UNSAFE_RECORD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const DOSSIER_ARCHIVE_FORMAT = 'ibs-theological-dossier-archive';
 const DOSSIER_ARCHIVE_VERSION = 1;
@@ -21,7 +23,8 @@ export const WORKSPACE_ARCHIVE_STORES = Object.freeze({
   doctrineReviews: 'ibs-next-generation-preview-doctrine-reviews-v1',
   theologicalTensions: 'ibs-next-generation-preview-theological-tensions-v1',
   dossierVersions: 'ibs-next-generation-preview-theological-dossier-versions-v1',
-  wordStudies: 'ibs-next-generation-preview-word-studies-v1'
+  wordStudies: 'ibs-next-generation-preview-word-studies-v1',
+  aiGuideConversations: 'ibs-ai-guide-conversation-v1:'
 });
 
 const STORE_VALIDATORS = {
@@ -37,7 +40,7 @@ const STORE_VALIDATORS = {
   drafts: value => isObject(value) && Object.entries(value).every(([key, record]) => {
     const match = key.match(/^(.+)\|(\d+)$/);
     return Boolean(match && validBiblePassage(match[1], Number(match[2]))) &&
-      isObject(record) &&
+      hasSafeKeys(record) &&
       ['observe', 'interpret', 'doctrine', 'apply'].every(stage =>
         record[stage] === undefined || typeof record[stage] === 'string') &&
       (record.activeStage === undefined || ['observe', 'interpret', 'doctrine', 'apply'].includes(record.activeStage)) &&
@@ -69,7 +72,8 @@ const STORE_VALIDATORS = {
     Array.isArray(records) && records.length <= 10000 && records.every(isTension)) &&
     hasUniqueIds(Object.values(value).flat()),
   dossierVersions: value => Array.isArray(value) && value.length <= 20000 && value.every(isDossierVersion) && hasUniqueIds(value),
-  wordStudies: value => Array.isArray(value) && value.length <= 5000 && value.every(isWordStudyRecord) && hasUniqueIds(value)
+  wordStudies: value => Array.isArray(value) && value.length <= 5000 && value.every(isWordStudyRecord) && hasUniqueIds(value),
+  aiGuideConversations: value => Array.isArray(value) && value.length <= 500 && value.every(isAiGuideConversation) && hasUniqueIds(value)
 };
 
 // Keep archive validation aligned with every observation and relationship tag
@@ -85,16 +89,80 @@ function isNoteVersionHistory(value) {
   if (!Array.isArray(value) || value.length > 8) return false;
   const ids = new Set();
   return value.every(entry => {
-    if (!isObject(entry) || !nonEmpty(entry.id) || entry.id.length > 100 || ids.has(entry.id) ||
+    if (!isObject(entry) || !hasSafeKeys(entry) || !nonEmpty(entry.id) || entry.id.length > 100 || ids.has(entry.id) ||
         typeof entry.savedAt !== 'string' || !Number.isFinite(Date.parse(entry.savedAt)) ||
         !['observe', 'interpret', 'doctrine', 'apply'].includes(entry.activeStage) ||
         !isObject(entry.sections)) return false;
-    const validSections = ['observe', 'interpret', 'doctrine', 'apply'].every(stage =>
+    const validSections = hasSafeKeys(entry.sections) && ['observe', 'interpret', 'doctrine', 'apply'].every(stage =>
       typeof entry.sections[stage] === 'string' && entry.sections[stage].length <= 200000);
     if (!validSections) return false;
     ids.add(entry.id);
     return true;
   });
+}
+
+function isAiGuideConversation(value) {
+  if (!isObject(value) || !hasSafeKeys(value) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.userId || '') ||
+      !nonEmpty(value.book) || !validBiblePassage(value.book, value.chapter) ||
+      !BIBLE_TRANSLATIONS.includes(String(value.translation || '').toUpperCase()) ||
+      value.translation !== String(value.translation || '').toUpperCase() ||
+      value.id !== conversationKey(value.userId, value.book, value.chapter, value.translation) ||
+      !Array.isArray(value.messages) || value.messages.length < 1 || value.messages.length > 100) return false;
+  return value.messages.every(message =>
+    isObject(message) && hasSafeKeys(message) &&
+    (message.role === 'user' || message.role === 'assistant') &&
+    typeof message.content === 'string' && message.content.trim().length > 0 &&
+    message.content.length <= 20000
+  );
+}
+
+function findPassageHistoryReuseWarnings(stores) {
+  const drafts = isObject(stores && stores.drafts) ? stores.drafts : {};
+  const currentByStage = [];
+  for (const [passageKey, record] of Object.entries(drafts)) {
+    if (!isObject(record)) continue;
+    for (const stage of ['observe', 'interpret', 'doctrine', 'apply']) {
+      const content = typeof record[stage] === 'string' ? record[stage].trim().replace(/\s+/g, ' ').toLocaleLowerCase() : '';
+      if (content.length >= 80) currentByStage.push({ passageKey, stage, content });
+    }
+  }
+
+  const warnings = [];
+  const seen = new Set();
+  for (const [passageKey, record] of Object.entries(drafts)) {
+    if (!isObject(record)) continue;
+    const histories = [
+      ...(Array.isArray(record.versionHistory) ? record.versionHistory : []),
+      ...(Array.isArray(record.cloudMetadata && record.cloudMetadata.versionHistory) ? record.cloudMetadata.versionHistory : [])
+    ];
+    for (const history of histories) {
+      if (!isObject(history) || !isObject(history.sections)) continue;
+      for (const stage of ['observe', 'interpret', 'doctrine', 'apply']) {
+        const content = typeof history.sections[stage] === 'string'
+          ? history.sections[stage].trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+          : '';
+        if (content.length < 80) continue;
+        for (const other of currentByStage) {
+          if (other.passageKey === passageKey || other.stage !== stage || other.content !== content) continue;
+          const id = [passageKey, history.id || '', stage, other.passageKey].join('|');
+          if (seen.has(id)) continue;
+          seen.add(id);
+          warnings.push({
+            code: 'history_matches_other_passage',
+            passageKey,
+            historyId: String(history.id || ''),
+            stage,
+            relatedPassageKey: other.passageKey,
+            message: 'A saved ' + stage + ' history snapshot for ' + passageKey.replace('|', ' ') +
+              ' exactly matches the current ' + stage + ' notes for ' + other.passageKey.replace('|', ' ') +
+              '. Review this historical passage association before restoring. No data has been changed.'
+          });
+        }
+      }
+    }
+  }
+  return warnings;
 }
 
 function isObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
@@ -171,7 +239,7 @@ function stableStringify(value) {
 }
 function fingerprint(value) { return stableStringify(value); }
 function duplicateKey(store, item) {
-  if (['evidence', 'crossReferences', 'wordStudies', 'deletedStudies'].includes(store)) return String(item.id || '');
+  if (['evidence', 'crossReferences', 'wordStudies', 'deletedStudies', 'aiGuideConversations'].includes(store)) return String(item.id || '');
   if (store === 'dossierVersions') return String(item.id || '');
   if (['drafts', 'scriptureMarkup', 'wordMarkup', 'markupColors', 'claimSynthesis', 'doctrineReviews'].includes(store)) return String(item.key || '');
   if (store === 'theologicalTensions') return String(item.id || '');
@@ -181,7 +249,7 @@ function collectionFor(store, data) {
   if (store === 'theologicalTensions') return Object.entries(data).flatMap(([key, records]) => records.map(record => ({ key, record })));
   if (store === 'drafts') return Object.entries(data).map(([key, value]) => ({ key, value }));
   if (store === 'scriptureMarkup' || store === 'wordMarkup') return Object.entries(data).flatMap(([key, verses]) => Object.entries(verses).map(([verse, value]) => ({ key: key + ':' + verse, value })));
-  if (store === 'evidence' || store === 'crossReferences' || store === 'dossierVersions' || store === 'wordStudies' || store === 'deletedStudies') return data;
+  if (store === 'evidence' || store === 'crossReferences' || store === 'dossierVersions' || store === 'wordStudies' || store === 'deletedStudies' || store === 'aiGuideConversations') return data;
   if (isObject(data)) return Object.entries(data).map(([key, value]) => ({ key, value }));
   return [];
 }
@@ -264,7 +332,8 @@ export function validateWorkspaceArchive(input) {
       archiveVersion: archive.archiveVersion,
       exportedAt: archive.exportedAt || null,
       stores: { dossierVersions: archive.dossierVersions },
-      counts: { dossierVersions: archive.dossierVersions.length }
+      counts: { dossierVersions: archive.dossierVersions.length },
+      warnings: []
     };
   }
   if (archive.format !== WORKSPACE_ARCHIVE_FORMAT || !SUPPORTED_WORKSPACE_ARCHIVE_VERSIONS.has(archive.archiveVersion) ||
@@ -292,7 +361,7 @@ export function validateWorkspaceArchive(input) {
     if (archive.counts[store] !== counts[store]) throw new TypeError('Archive count does not match store "' + store + '".');
   }
   if (!Object.keys(stores).length) throw new TypeError('The archive contains no supported research data.');
-  return { kind: 'workspace', archiveVersion: archive.archiveVersion, exportedAt: archive.exportedAt || null, stores, counts };
+  return { kind: 'workspace', archiveVersion: archive.archiveVersion, exportedAt: archive.exportedAt || null, stores, counts, warnings: findPassageHistoryReuseWarnings(stores) };
 }
 
 export function buildWorkspaceArchive(stores, metadata = {}) {
@@ -310,7 +379,7 @@ export function buildWorkspaceArchive(stores, metadata = {}) {
     format: WORKSPACE_ARCHIVE_FORMAT,
     archiveVersion: WORKSPACE_ARCHIVE_VERSION,
     exportedAt: validOptionalDate(metadata.exportedAt) && metadata.exportedAt ? new Date(metadata.exportedAt).toISOString() : new Date().toISOString(),
-    application: 'IBS Next-generation preview',
+    application: 'IBS Next-generation workspace',
     stores: normalized,
     counts
   };
@@ -534,7 +603,7 @@ function replaceStoreWithDecisions(store, existing, incoming, decisions) {
     }
     return assertUniqueDeletedStudies(output);
   }
-  if (['evidence', 'crossReferences', 'dossierVersions', 'wordStudies'].includes(store)) {
+  if (['evidence', 'crossReferences', 'dossierVersions', 'wordStudies', 'aiGuideConversations'].includes(store)) {
     const output = [...incoming];
     const incomingIds = new Set(incoming.map(item => item.id));
     for (const prior of existing || []) {
@@ -611,7 +680,7 @@ export function applyWorkspaceArchiveImport(validated, currentStores, decisions 
     }
     if (store === 'theologicalTensions') next[store] = mergeTensions(currentStores[store] || {}, incoming, decisions);
     else if (store === 'drafts') next[store] = mergeDraftStore(currentStores[store] || {}, incoming, decisions);
-    else if (['evidence', 'crossReferences', 'dossierVersions', 'wordStudies', 'deletedStudies'].includes(store)) next[store] = mergeCollection(store, currentStores[store] || [], incoming, decisions);
+    else if (['evidence', 'crossReferences', 'dossierVersions', 'wordStudies', 'deletedStudies', 'aiGuideConversations'].includes(store)) next[store] = mergeCollection(store, currentStores[store] || [], incoming, decisions);
     else if (['scriptureMarkup', 'wordMarkup'].includes(store)) next[store] = mergePassageStore(store, currentStores[store] || {}, incoming, decisions);
     else next[store] = mergeKeyed(store, currentStores[store] || {}, incoming, decisions);
   }

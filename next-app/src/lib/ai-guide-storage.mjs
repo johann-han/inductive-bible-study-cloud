@@ -84,17 +84,19 @@ export function listUserConversations(storage, userId) {
     const key = storage.key(index);
     if (typeof key !== 'string' || !key.startsWith(prefix)) continue;
     const parts = key.slice(prefix.length).split(':');
-    if (parts.length !== 3) continue;
+    if (parts.length !== 3) throw new Error('An AI Study Guide storage key for this account is malformed. Export was stopped so no conversation is silently omitted.');
     let book;
     let translation;
     try {
       book = canonicalBibleBookName(decodeURIComponent(parts[0]));
       translation = decodeURIComponent(parts[2]).toUpperCase();
     } catch (_) {
-      continue;
+      throw new Error('An AI Study Guide storage key for this account contains invalid passage encoding. Export was stopped so no conversation is silently omitted.');
     }
     const chapter = Number(parts[1]);
-    if (!book || !Number.isSafeInteger(chapter) || chapter < 1 || !translation) continue;
+    if (!book || !Number.isSafeInteger(chapter) || chapter < 1 || !translation) {
+      throw new Error('An AI Study Guide storage key for this account contains an invalid passage reference. Export was stopped so no conversation is silently omitted.');
+    }
     let parsed;
     try {
       parsed = JSON.parse(storage.getItem(key) || '[]');

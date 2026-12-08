@@ -138,7 +138,7 @@ test('AI Guide archive validator rejects cross-account IDs, unsupported translat
     item => { item.translation = 'UNKNOWN'; },
     item => { item.messages[0].role = 'system'; },
     item => { item.messages[0].content = ''; },
-    item => { item.messages[0].__proto__ = { polluted: true }; }
+    item => { item.messages[0] = JSON.parse('{"role":"user","content":"safe","__proto__":{"polluted":true}}'); }
   ]) {
     const invalid = structuredClone(valid);
     mutate(invalid);

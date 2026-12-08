@@ -260,9 +260,14 @@ function renderVerseWithAnnotations(
   return <>{parts}</>;
 }
 
-const initialPassage = readSavedPassage() || { book: 'Genesis', chapter: 1, translation: 'BSB' as BibleTranslation };
-
 function WorkspaceApp() {
+  // Read the latest persisted reading when this workspace mounts. The module may
+  // remain loaded while the access gate temporarily remounts the workspace.
+  const [initialPassage] = useState(() => readSavedPassage() || {
+    book: 'Genesis',
+    chapter: 1,
+    translation: 'BSB' as BibleTranslation
+  });
   const [stage, setStage] = useState<Stage>('observe');
   const [storageProvider, setStorageProvider] = useState<'supabase' | 'azure_sql' | ''>('');
   const [draftsByPassage, setDraftsByPassageState] = useState<PreviewDrafts>(() => readPreviewDrafts());
@@ -2458,9 +2463,13 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'unavailable'>('checking');
   const [message, setMessage] = useState('');
   const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
+  // Supabase may refresh its access token while the user is working. Keep an
+  // already-approved workspace mounted during that routine recheck so its
+  // reader state and other in-memory UI state are not destroyed.
+  const hasVerifiedAccessRef = useRef(false);
 
   const verifyAccess = async (accessToken: string) => {
-    setStatus('verifying');
+    if (!hasVerifiedAccessRef.current) setStatus('verifying');
     setMessage('');
     try {
       const adminResponse = await fetch('/api/admin/status', {
@@ -2470,6 +2479,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       if (!adminResponse.ok) throw new Error('Your sign-in session could not be verified. Please sign in again.');
       const admin = await adminResponse.json();
       if (admin.isAdmin === true) {
+        hasVerifiedAccessRef.current = true;
         setStatus('approved');
         return;
       }
@@ -2481,14 +2491,17 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       const activation = await activationResponse.json().catch(() => ({}));
       if (!activationResponse.ok) {
         if (activationResponse.status === 403) {
+          hasVerifiedAccessRef.current = false;
           setMessage(activation.error || 'Your account has not yet been approved for the IBS test programme.');
           setStatus('pending');
           return;
         }
         throw new Error(activation.error || 'Access could not be verified. Please try again.');
       }
+      hasVerifiedAccessRef.current = true;
       setStatus('approved');
     } catch (reason) {
+      hasVerifiedAccessRef.current = false;
       setMessage(reason instanceof Error ? reason.message : 'Access could not be verified.');
       setStatus('unavailable');
     }
@@ -2521,6 +2534,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
         const listener = supabase.auth.onAuthStateChange((event, session) => {
           if (cancelled) return;
           if (event === 'PASSWORD_RECOVERY') {
+            hasVerifiedAccessRef.current = false;
             setRecoveryPurpose('reset');
             setStatus('recovery');
             return;
@@ -2528,6 +2542,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) void verifyAccess(session.access_token);
           else {
+            hasVerifiedAccessRef.current = false;
             setStatus('signed_out');
             setMessage('');
           }

@@ -1511,10 +1511,21 @@ function WorkspaceApp() {
           {archiveError && <p className="archive-error" role="alert">{archiveError}</p>}
           {archivePreview && archiveReport && <>
             <div className="archive-preflight"><strong>Archive validated</strong><span>{archivePreview.kind === 'dossier' ? 'Dossier-only archive' : 'Full workspace archive'} · Version {archivePreview.archiveVersion}</span><span>Exported: {archivePreview.exportedAt ? new Date(archivePreview.exportedAt).toLocaleString() : 'Date not supplied'}</span></div>
+            {archivePreview.warnings?.length > 0 && <>
+              <section className="archive-integrity-warnings" role="alert">
+                <strong>Historical study-integrity warnings</strong>
+                <p>The archive is structurally valid, but some saved history entries appear to duplicate notes from another passage. No data has been changed.</p>
+                <ul>{archivePreview.warnings.map((warning, index) => <li key={warning.code + ':' + warning.passageKey + ':' + warning.historyId + ':' + index}>{warning.message}</li>)}</ul>
+              </section>
+              <label className="archive-warning-ack">
+                <input type="checkbox" checked={archiveWarningsAcknowledged} onChange={event => setArchiveWarningsAcknowledged(event.target.checked)}/>
+                <span>I have reviewed these historical integrity warnings and want to continue with the selected restore decisions.</span>
+              </label>
+            </>}
             <div className="archive-summary-table"><table><thead><tr><th>Data group</th><th>Incoming</th><th>New</th><th>Identical</th><th>Conflicts</th></tr></thead><tbody>{Object.entries(archiveReport).map(([store, report])=><tr key={store}><td>{store}</td><td>{report.incomingCount}</td><td>{report.newItems}</td><td>{report.identical}</td><td>{report.conflicting}</td></tr>)}</tbody></table></div>
             {Object.values(archiveReport).some(report=>report.conflicts.length>0) && <section className="archive-conflict-list"><h3>Conflicting records</h3>{Object.entries(archiveReport).flatMap(([store,report])=>report.conflicts.map(conflict=><div className="archive-conflict" key={store+':'+conflict.id}><span><strong>{store}</strong> · {conflict.description || conflict.id}</span><select aria-label={'Conflict handling for '+store+' '+conflict.id} value={archiveDecisions[store+':'+conflict.id] || 'keep'} onChange={event=>setArchiveDecisions(previous=>({...previous,[store+':'+conflict.id]:event.target.value as 'keep'|'replace'|'duplicate'}))}><option value="keep">Keep local copy</option><option value="replace">Replace with archive copy</option>{!['drafts', 'markupColors', 'claimSynthesis', 'doctrineReviews'].includes(store) && <option value="duplicate">Import a separate copy</option>}</select></div>))}</section>}
             <div className="archive-mode"><label>Restore strategy<select value={archiveMode} onChange={event=>setArchiveMode(event.target.value as 'merge'|'replace')}><option value="merge">Merge (recommended — keep local by default)</option><option value="replace">Replace imported data groups</option></select></label><p>Merge preserves unrelated records. Replace affects only groups in this archive and requires explicit duplicate decisions.</p></div>
-            <button type="button" className="primary-button" onClick={applyArchiveRestore} disabled={archiveWorking}>{archiveWorking?'Restoring…':'Restore validated archive'}</button>
+            <button type="button" className="primary-button" onClick={applyArchiveRestore} disabled={archiveWorking || Boolean(archivePreview.warnings?.length && !archiveWarningsAcknowledged)}>{archiveWorking?'Restoring…':'Restore validated archive'}</button>
           </>}
           {archiveNotice && <p className="archive-success" role="status">{archiveNotice}</p>}
         </section>

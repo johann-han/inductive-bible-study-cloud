@@ -134,7 +134,7 @@ function renderInline(text: string, prefix: string): ReactNode[] {
     if ((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_'))) {
       return <em key={key}>{part.slice(1, -1)}</em>;
     }
-    const link = part.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/);
+    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
     if (link) {
       const href = safeExternalHref(link[2]);
       if (href) return <a key={key} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{link[1]}</a>;

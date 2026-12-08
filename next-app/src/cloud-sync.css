@@ -1,5 +1,5 @@
 .cloud-sync-control{position:relative;display:inline-flex;align-items:center}
-.cloud-sync-panel{position:absolute;z-index:80;right:0;top:calc(100% + 12px);width:min(420px,calc(100vw - 28px));max-height:min(78vh,760px);overflow:auto;background:#fff;border:1px solid #d9e2dc;border-radius:16px;box-shadow:0 18px 54px rgba(18,42,31,.19);padding:20px;color:#26382f}
+.cloud-sync-panel{position:absolute;z-index:80;right:0;top:calc(100% + 12px);width:min(660px,calc(100vw - 28px));max-height:min(86vh,860px);overflow:auto;background:#fff;border:1px solid #d9e2dc;border-radius:16px;box-shadow:0 18px 54px rgba(18,42,31,.19);padding:22px;color:#26382f}
 .cloud-sync-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .cloud-sync-heading h2{font-size:20px;margin:3px 0 0}
 .cloud-sync-close{border:0;background:#eef3ef;border-radius:50%;width:30px;height:30px;font-size:21px;line-height:1;cursor:pointer;color:#294b3a}
@@ -71,3 +71,23 @@
 .cloud-sync-resolved-choices ul{list-style:none;display:grid;gap:5px;margin:0;padding:0}
 .cloud-sync-resolved-choices li{display:flex;justify-content:space-between;gap:10px;padding:6px 8px;border-radius:6px;background:#fff;font-size:11px;overflow-wrap:anywhere}
 .cloud-sync-resolved-choices li strong{color:#24583a;text-align:right}
+
+/* Keep the cloud review readable: one outer panel scroll, no nested clipped conflict box. */
+.cloud-sync-panel .cloud-sync-conflicts,
+.cloud-sync-panel .cloud-sync-conflict-details,
+.cloud-sync-panel .cloud-sync-history-diff{min-width:0}
+.cloud-sync-conflict-details{gap:6px;padding:12px}
+.cloud-sync-conflict-details span{font-size:12px;line-height:1.5}
+.cloud-sync-history-diff{padding:12px}
+.cloud-sync-history-diff summary{font-size:13px;padding:3px 0}
+.cloud-sync-history-columns section{padding:10px;font-size:12px}
+.cloud-sync-history-columns small{font-size:11px}
+.cloud-sync-history-stage{padding:10px;margin:9px 0;font-size:12px;line-height:1.55}
+.cloud-sync-history-stage div{max-height:none;overflow-wrap:anywhere}
+@media(min-width:701px) and (max-width:1000px){
+  .cloud-sync-panel{width:min(620px,calc(100vw - 28px))}
+}
+@media(max-width:700px){
+  .cloud-sync-panel{padding:16px}
+  .cloud-sync-history-columns{grid-template-columns:1fr}
+}

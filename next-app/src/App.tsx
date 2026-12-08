@@ -766,6 +766,9 @@ function WorkspaceApp() {
       nextChapter = 1;
     }
     if (nextBook !== book || nextChapter !== chapter) {
+      // Write synchronously in the navigation event as well as in the reader
+      // effect below, so switching apps immediately cannot beat the save.
+      writeSavedPassage({ book: nextBook, chapter: nextChapter, translation });
       setBook(nextBook);
       setChapter(nextChapter);
     }
@@ -1966,16 +1969,29 @@ function WorkspaceApp() {
           <div><div className="eyebrow">INDUCTIVE STUDY <span>•</span> {bookInfo.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT'}</div><h1>{book} <em>{chapter}</em></h1><p>{book === 'Genesis' && chapter === 1 ? 'Creation · The beginning of all things' : 'Read the passage carefully before recording your study.'}</p></div>
           <div className="heading-actions">
             <label className="control-label" htmlFor="translation-select">TRANSLATION</label>
-            <select id="translation-select" className="reading-select" value={translation} onChange={event => setTranslation(event.target.value as BibleTranslation)}>
+            <select id="translation-select" className="reading-select" value={translation} onChange={event => {
+              const nextTranslation = event.target.value as BibleTranslation;
+              writeSavedPassage({ book, chapter, translation: nextTranslation });
+              setTranslation(nextTranslation);
+            }}>
               {BIBLE_TRANSLATIONS.map(value => <option key={value} value={value}>{value}</option>)}
             </select>
             <label className="control-label" htmlFor="book-select">BOOK</label>
-            <select id="book-select" className="reading-select book-select" value={book} onChange={event => { setBook(event.target.value); setChapter(1); }}>
+            <select id="book-select" className="reading-select book-select" value={book} onChange={event => {
+              const nextBook = event.target.value;
+              writeSavedPassage({ book: nextBook, chapter: 1, translation });
+              setBook(nextBook);
+              setChapter(1);
+            }}>
               <optgroup label="Old Testament">{BIBLE_BOOKS.filter(item => item.testament === 'OT').map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</optgroup>
               <optgroup label="New Testament">{BIBLE_BOOKS.filter(item => item.testament === 'NT').map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</optgroup>
             </select>
             <label className="control-label" htmlFor="chapter-select">CHAPTER</label>
-            <select id="chapter-select" className="reading-select chapter-select" value={chapter} onChange={event => setChapter(Number(event.target.value))}>
+            <select id="chapter-select" className="reading-select chapter-select" value={chapter} onChange={event => {
+              const nextChapter = Number(event.target.value);
+              writeSavedPassage({ book, chapter: nextChapter, translation });
+              setChapter(nextChapter);
+            }}>
               {Array.from({ length: bookInfo.chapters }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}
             </select>
             <button className="primary-button open-study-workspace" type="button" onClick={() => setView('study')}>Open study workspace <Icon name="chevron"/></button>

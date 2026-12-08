@@ -35,7 +35,7 @@ test('version-history conflicts can be expanded to compare local and cloud snaps
   assert.match(panel, /Browser copy/);
   assert.match(panel, /Cloud copy/);
   assert.match(panel, /sections\[stage\]\.slice\(0, 500\)/);
-  assert.match(panel, /first 500 characters per stage/);
+  assert.match(panel, /Full saved stage text is shown for comparison/);
 });
 
 test('selected copies remain visible for review before final confirmation', () => {

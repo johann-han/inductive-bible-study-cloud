@@ -48,3 +48,11 @@ test('new IBS dashboard and study library use provider-aware copy rather than pr
   assert.doesNotMatch(app, /linked to the isolated Azure SQL evaluation database\. Changes synchronise/);
   assert.doesNotMatch(app, /production Study Library remains separate/);
 });
+
+test('Cloud Sync confirmation note reflects whether this browser is already linked', async () => {
+  const { readFileSync } = await import('node:fs');
+  const panel = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /cloudConnected \? 'This browser workspace is already linked to this account/);
+  assert.match(panel, /The first cloud write requires this separate confirmation/);
+  assert.match(panel, /New study changes synchronise automatically/);
+});

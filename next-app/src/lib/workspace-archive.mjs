@@ -154,8 +154,8 @@ function findPassageHistoryReuseWarnings(stores) {
             historyId: String(history.id || ''),
             stage,
             relatedPassageKey: other.passageKey,
-            message: 'A saved ' + stage + ' history snapshot for ' + passageKey.replace('|', ' ') +
-              ' exactly matches the current ' + stage + ' notes for ' + other.passageKey.replace('|', ' ') +
+            message: 'A saved ' + stage + ' history snapshot for ' + passageKey.replaceAll('|', ' ') +
+              ' exactly matches the current ' + stage + ' notes for ' + other.passageKey.replaceAll('|', ' ') +
               '. Review this historical passage association before restoring. No data has been changed.'
           });
         }

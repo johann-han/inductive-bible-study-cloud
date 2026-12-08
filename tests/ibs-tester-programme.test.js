@@ -178,7 +178,11 @@ test('AI Study Guide renders formatted Markdown without injecting raw HTML', () 
   assert.match(markdown, /type: 'table'/);
   assert.match(markdown, /<strong key=\{key\}>/);
   assert.match(markdown, /<h3 key=\{key\}>/);
-  assert.match(markdown, /target="_blank" rel="noreferrer"/);
+  assert.match(markdown, /function safeExternalHref/);
+  assert.match(markdown, /new URL\(value\)/);
+  assert.match(markdown, /url\.protocol !== 'http:' && url\.protocol !== 'https:'/);
+  assert.match(markdown, /url\.username \|\| url\.password/);
+  assert.match(markdown, /target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
   assert.doesNotMatch(markdown, /dangerouslySetInnerHTML/);
   assert.match(styles, /\.ai-chat-message \.ai-markdown/);
   assert.match(styles, /\.ai-markdown-table/);

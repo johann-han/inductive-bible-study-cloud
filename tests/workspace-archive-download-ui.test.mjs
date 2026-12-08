@@ -46,7 +46,7 @@ test('archive preview shows passage-history warnings and blocks restore until ac
   assert.match(app, /Historical study-integrity warnings/);
   assert.match(app, /archivePreview\.warnings\.map/);
   assert.match(app, /archiveWarningsAcknowledged/);
-  assert.match(app, /disabled=\{archiveWorking \|\| Boolean\(archivePreview\.warnings\?\.length && !archiveWarningsAcknowledged\)\}/);
+  assert.match(app, /disabled=\{archiveWorking \|\| Boolean\(archivePreview\.warnings\?\.length && !archiveWarningsAcknowledged\) \|\| Boolean\(!archivePreview\.ownerUserId && !archiveOwnerAcknowledged\)\}/);
 });
 
 test('AI Guide refreshes the active transcript after a workspace archive restore', async () => {
@@ -54,4 +54,19 @@ test('AI Guide refreshes the active transcript after a workspace archive restore
   const aiPage = readFileSync(new URL('../next-app/src/AiStudyGuidePage.tsx', import.meta.url), 'utf8');
   assert.match(aiPage, /ibs-ai-guide-conversations-updated/);
   assert.match(aiPage, /setMessages\(readConversation\(window\.localStorage, storageKey\)\)/);
+});
+
+test('workspace export checks the browser owner and writes an account-bound version-4 archive', () => {
+  assert.match(app, /assertWorkspaceOwner\(window\.localStorage, result\.data\.user\.id\)/);
+  assert.match(app, /ownerUserId: userId/);
+  assert.match(app, /validated\.ownerUserId && validated\.ownerUserId !== userId/);
+  assert.match(app, /const workspaceOwner = assertWorkspaceOwner\(window\.localStorage, userId\)/);
+  assert.match(app, /if \(workspaceOwner\.isUnowned\) writes\.unshift\(\[WORKSPACE_OWNER_STORAGE_KEY, userId\]\)/);
+});
+
+test('legacy archives without owner metadata require explicit authorised-import acknowledgement', () => {
+  assert.match(app, /!archivePreview\.ownerUserId && <>/);
+  assert.match(app, /archiveOwnerAcknowledged/);
+  assert.match(app, /authorised to import its study and research data/);
+  assert.match(app, /!archivePreview\.ownerUserId && !archiveOwnerAcknowledged/);
 });

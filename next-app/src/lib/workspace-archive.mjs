@@ -4,8 +4,8 @@ import { conversationKey } from './ai-guide-storage.mjs';
 import { BIBLE_TRANSLATIONS } from './bible.mjs';
 
 const WORKSPACE_ARCHIVE_FORMAT = 'ibs-workspace-archive';
-const WORKSPACE_ARCHIVE_VERSION = 3;
-const SUPPORTED_WORKSPACE_ARCHIVE_VERSIONS = new Set([1, 2, WORKSPACE_ARCHIVE_VERSION]);
+const WORKSPACE_ARCHIVE_VERSION = 4;
+const SUPPORTED_WORKSPACE_ARCHIVE_VERSIONS = new Set([1, 2, 3, WORKSPACE_ARCHIVE_VERSION]);
 const UNSAFE_RECORD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const DOSSIER_ARCHIVE_FORMAT = 'ibs-theological-dossier-archive';
 const DOSSIER_ARCHIVE_VERSION = 1;
@@ -165,6 +165,10 @@ function findPassageHistoryReuseWarnings(stores) {
   return warnings;
 }
 
+function isValidArchiveOwnerId(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
 function isObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function nonEmpty(value) { return typeof value === 'string' && value.trim().length > 0; }
 function hasSafeKeys(value) { return isObject(value) && Object.keys(value).every(key => !UNSAFE_RECORD_KEYS.has(key)); }
@@ -335,6 +339,7 @@ export function validateWorkspaceArchive(input) {
       exportedAt: archive.exportedAt || null,
       stores: { dossierVersions: archive.dossierVersions },
       counts: { dossierVersions: archive.dossierVersions.length },
+      ownerUserId: null,
       warnings: []
     };
   }
@@ -363,11 +368,36 @@ export function validateWorkspaceArchive(input) {
     if (archive.counts[store] !== counts[store]) throw new TypeError('Archive count does not match store "' + store + '".');
   }
   if (!Object.keys(stores).length) throw new TypeError('The archive contains no supported research data.');
-  return { kind: 'workspace', archiveVersion: archive.archiveVersion, exportedAt: archive.exportedAt || null, stores, counts, warnings: findPassageHistoryReuseWarnings(stores) };
+  const transcriptOwnerIds = new Set((stores.aiGuideConversations || []).map(item => item.userId));
+  if (transcriptOwnerIds.size > 1) throw new TypeError('AI Study Guide conversations from multiple accounts cannot be combined in one archive.');
+  let ownerUserId = null;
+  if (archive.archiveVersion >= 4) {
+    if (!isValidArchiveOwnerId(archive.ownerUserId)) {
+      throw new TypeError('The version-4 archive does not identify a valid owning account.');
+    }
+    ownerUserId = archive.ownerUserId;
+    if (Array.from(transcriptOwnerIds).some(id => id !== ownerUserId)) {
+      throw new TypeError('An AI Study Guide conversation does not belong to the workspace archive owner.');
+    }
+  } else if (transcriptOwnerIds.size === 1) {
+    ownerUserId = Array.from(transcriptOwnerIds)[0];
+  }
+  return {
+    kind: 'workspace',
+    archiveVersion: archive.archiveVersion,
+    exportedAt: archive.exportedAt || null,
+    ownerUserId,
+    stores,
+    counts,
+    warnings: findPassageHistoryReuseWarnings(stores)
+  };
 }
 
 export function buildWorkspaceArchive(stores, metadata = {}) {
   if (!isObject(stores)) throw new TypeError('Workspace archive stores must be an object.');
+  if (!isValidArchiveOwnerId(metadata.ownerUserId)) {
+    throw new TypeError('A valid signed-in account ID is required to create a workspace archive.');
+  }
   const normalized = {};
   const counts = {};
   for (const [name, data] of Object.entries(stores)) {
@@ -376,12 +406,17 @@ export function buildWorkspaceArchive(stores, metadata = {}) {
     normalized[name] = data;
     counts[name] = collectionFor(name, data).length;
   }
+  const transcriptOwnerIds = new Set((normalized.aiGuideConversations || []).map(item => item.userId));
+  if (transcriptOwnerIds.size > 1 || Array.from(transcriptOwnerIds).some(id => id !== metadata.ownerUserId)) {
+    throw new TypeError('AI Study Guide conversations must belong to the owning account of this workspace archive.');
+  }
   if (!Object.keys(normalized).length) throw new TypeError('There is no supported research data to export.');
   return {
     format: WORKSPACE_ARCHIVE_FORMAT,
     archiveVersion: WORKSPACE_ARCHIVE_VERSION,
     exportedAt: validOptionalDate(metadata.exportedAt) && metadata.exportedAt ? new Date(metadata.exportedAt).toISOString() : new Date().toISOString(),
     application: 'IBS Next-generation workspace',
+    ownerUserId: metadata.ownerUserId,
     stores: normalized,
     counts
   };

@@ -22,16 +22,16 @@ This matrix describes the new IBS service after the December 2026 release-readin
 | Doctrine Reviews | Browser localStorage; included in Export workspace archive |
 | Theological Tension Register and its history | Browser localStorage; included in Export workspace archive |
 | Theological Dossier versions | Browser localStorage; included in Export workspace archive |
-| AI Study Guide question/answer conversations | Browser localStorage, isolated by signed-in user and passage; included in version-3 workspace archives for the currently signed-in account, but not synchronised to Supabase |
+| AI Study Guide question/answer conversations | Browser localStorage, isolated by signed-in user and passage; included in version-4 workspace archives for the currently signed-in account, but not synchronised to Supabase |
 | Last reading position and last workspace page | Browser localStorage preferences; not part of cloud study sync |
 
 ## Backup and restore behaviour
 
-- Export workspace creates a version-3 JSON archive for the supported browser-local stores, including the current user's AI Guide conversations, with schema checks and a 25 MB import limit. Existing version-1 and version-2 archives remain importable.
+- Export workspace creates a version-4 JSON archive for the supported browser-local stores, including the current user's AI Guide conversations and the owning Supabase user ID, with schema checks and a 25 MB import limit. Existing version-1, version-2 and version-3 archives remain importable.
 - Import is previewed and schema-validated before the user confirms. Conflicting records require explicit decisions. Exact historical-note reuse across different passage records is flagged for acknowledgement without deleting or rewriting history.
 - Storage writes and removals snapshot prior values and attempt reverse-order rollback if a later operation fails.
 - The export is not a server-side backup and is not stored automatically in Supabase. The user must download it and keep it in a safe location.
-- AI Guide transcripts are account-bound in the archive. Export includes only the signed-in user's conversations; restore rejects transcripts belonging to another account. They remain browser-local until exported and are not cloud-synchronised.
+- Workspace archives are bound to the owning Supabase user ID. Export first checks that the browser-local workspace is not already bound to a different account. Restore rejects a version-4 archive belonging to another account and verifies the local workspace owner again before any write. Older archives without owner metadata require explicit confirmation that the user is authorised to import them. AI Guide transcript records must also belong to the archive owner. They remain browser-local until exported and are not cloud-synchronised.
 - A workspace bound to one account must not be opened by a different test account in the same browser profile. Separate test users should use separate browser profiles.
 
 ## Release recommendation

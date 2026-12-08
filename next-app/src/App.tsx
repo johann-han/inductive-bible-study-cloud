@@ -45,7 +45,7 @@ import { buildWordStudyEvidenceDraft } from './lib/word-study-evidence.mjs';
 import { appendStudyNoteVersionSnapshot, countStudyNoteVersionWords, normalizeStudyNoteVersionHistory, restoreStudyNoteVersion } from './lib/study-note-history.mjs';
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
-import { isWorkspaceOwnerBound } from './lib/workspace-owner.mjs';
+import { assertWorkspaceOwner, isWorkspaceOwnerBound, WORKSPACE_OWNER_STORAGE_KEY } from './lib/workspace-owner.mjs';
 import { getWorkspaceStorageCopy } from './lib/workspace-storage-copy.mjs';
 import { listPassageObservations } from './lib/study-observations.mjs';
 import type { IndexedTheologicalTension, TensionHistoryEventType, TheologicalTensionHistoryEntry, TheologicalDossierVersion } from './lib/theological-tensions.mjs';
@@ -432,6 +432,7 @@ function WorkspaceApp() {
   const [archiveError, setArchiveError] = useState('');
   const [archiveWorking, setArchiveWorking] = useState(false);
   const [archiveWarningsAcknowledged, setArchiveWarningsAcknowledged] = useState(false);
+  const [archiveOwnerAcknowledged, setArchiveOwnerAcknowledged] = useState(false);
   const [observationCategory, setObservationCategory] = useState('General observation');
 
 
@@ -1120,6 +1121,9 @@ function WorkspaceApp() {
     if (result.error || !result.data.user?.id) {
       throw new Error('Sign in again before exporting or restoring an account-specific workspace archive.');
     }
+    // Browser-local studies are bound to the first account that confirms cloud sync.
+    // Stop an account switch before any local study records are exported or restored.
+    assertWorkspaceOwner(window.localStorage, result.data.user.id);
     return result.data.user.id;
   };
 
@@ -1137,7 +1141,7 @@ function WorkspaceApp() {
     let anchor: HTMLAnchorElement | null = null;
     try {
       const userId = await getCurrentArchiveUserId();
-      const archive = buildWorkspaceArchive(readCurrentArchiveStores(userId), { exportedAt: new Date().toISOString() });
+      const archive = buildWorkspaceArchive(readCurrentArchiveStores(userId), { exportedAt: new Date().toISOString(), ownerUserId: userId });
       const payload = JSON.stringify(archive, null, 2);
       const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
       if (!blob.size) throw new Error('The workspace archive is empty.');
@@ -1173,6 +1177,7 @@ function WorkspaceApp() {
     setArchiveReport(null);
     setArchiveDecisions({});
     setArchiveWarningsAcknowledged(false);
+    setArchiveOwnerAcknowledged(false);
     setArchiveNotice('');
     setArchiveError('');
     if (!file) return;
@@ -1180,6 +1185,10 @@ function WorkspaceApp() {
       if (file.size > 25 * 1024 * 1024) throw new Error('The archive exceeds the 25 MB import limit.');
       const userId = await getCurrentArchiveUserId();
       const validated = validateWorkspaceArchive(await file.text());
+      if (validated.ownerUserId && validated.ownerUserId !== userId) {
+        throw new Error('This archive belongs to a different IBS account. Sign in with the account that exported it. No local or cloud records have been changed.');
+      }
+      setArchiveOwnerAcknowledged(Boolean(validated.ownerUserId));
       const incomingConversations = (validated.stores.aiGuideConversations || []) as AiGuideConversationArchiveRecord[];
       if (incomingConversations.some(conversation => conversation.userId !== userId)) {
         throw new Error('This archive contains AI Study Guide conversations belonging to a different signed-in account. Sign in with the account that created the archive; no data has been changed.');
@@ -1198,7 +1207,7 @@ function WorkspaceApp() {
   };
 
   const applyArchiveRestore = async () => {
-    if (!archivePreview || !archiveReport || (archivePreview.warnings?.length && !archiveWarningsAcknowledged)) return;
+    if (!archivePreview || !archiveReport || (archivePreview.warnings?.length && !archiveWarningsAcknowledged) || (!archivePreview.ownerUserId && !archiveOwnerAcknowledged)) return;
     setArchiveWorking(true);
     setArchiveError('');
     try {
@@ -1208,6 +1217,7 @@ function WorkspaceApp() {
         throw new Error('The signed-in account changed after archive review. Re-open the archive preview using the correct account; nothing was restored.');
       }
 
+      const workspaceOwner = assertWorkspaceOwner(window.localStorage, userId);
       const currentStores = readCurrentArchiveStores(userId);
       const planned = applyWorkspaceArchiveImport(archivePreview, currentStores, archiveDecisions, archiveMode);
       const writes: Array<[string, string | null]> = Object.entries(archivePreview.stores).flatMap(([store]) => {
@@ -1227,6 +1237,7 @@ function WorkspaceApp() {
         return [[key, JSON.stringify(planned[store as keyof typeof planned])] as [string, string | null]];
       });
 
+      if (workspaceOwner.isUnowned) writes.unshift([WORKSPACE_OWNER_STORAGE_KEY, userId]);
       persistWorkspaceArchiveWrites(window.localStorage, writes);
       if (Object.hasOwn(planned, 'drafts')) setDraftsByPassage(planned.drafts as PreviewDrafts);
       if (Object.hasOwn(planned, 'scriptureMarkup')) setPreviewMarkup(planned.scriptureMarkup as ReturnType<typeof readPreviewMarkup>);
@@ -1511,6 +1522,16 @@ function WorkspaceApp() {
           {archiveError && <p className="archive-error" role="alert">{archiveError}</p>}
           {archivePreview && archiveReport && <>
             <div className="archive-preflight"><strong>Archive validated</strong><span>{archivePreview.kind === 'dossier' ? 'Dossier-only archive' : 'Full workspace archive'} · Version {archivePreview.archiveVersion}</span><span>Exported: {archivePreview.exportedAt ? new Date(archivePreview.exportedAt).toLocaleString() : 'Date not supplied'}</span></div>
+            {!archivePreview.ownerUserId && <>
+              <section className="archive-integrity-warnings" role="alert">
+                <strong>Archive account owner is not recorded</strong>
+                <p>This older archive does not identify the IBS account that exported it. Confirm that you are authorised to import its study and research data into the currently signed-in account. No data has been changed.</p>
+              </section>
+              <label className="archive-warning-ack">
+                <input type="checkbox" checked={archiveOwnerAcknowledged} onChange={event => setArchiveOwnerAcknowledged(event.target.checked)}/>
+                <span>I confirm that I own this legacy archive or am authorised to transfer its contents into this account.</span>
+              </label>
+            </>}
             {archivePreview.warnings?.length > 0 && <>
               <section className="archive-integrity-warnings" role="alert">
                 <strong>Historical study-integrity warnings</strong>
@@ -1525,7 +1546,7 @@ function WorkspaceApp() {
             <div className="archive-summary-table"><table><thead><tr><th>Data group</th><th>Incoming</th><th>New</th><th>Identical</th><th>Conflicts</th></tr></thead><tbody>{Object.entries(archiveReport).map(([store, report])=><tr key={store}><td>{store}</td><td>{report.incomingCount}</td><td>{report.newItems}</td><td>{report.identical}</td><td>{report.conflicting}</td></tr>)}</tbody></table></div>
             {Object.values(archiveReport).some(report=>report.conflicts.length>0) && <section className="archive-conflict-list"><h3>Conflicting records</h3>{Object.entries(archiveReport).flatMap(([store,report])=>report.conflicts.map(conflict=><div className="archive-conflict" key={store+':'+conflict.id}><span><strong>{store}</strong> · {conflict.description || conflict.id}</span><select aria-label={'Conflict handling for '+store+' '+conflict.id} value={archiveDecisions[store+':'+conflict.id] || 'keep'} onChange={event=>setArchiveDecisions(previous=>({...previous,[store+':'+conflict.id]:event.target.value as 'keep'|'replace'|'duplicate'}))}><option value="keep">Keep local copy</option><option value="replace">Replace with archive copy</option>{!['drafts', 'markupColors', 'claimSynthesis', 'doctrineReviews', 'deletedStudies', 'aiGuideConversations'].includes(store) && <option value="duplicate">Import a separate copy</option>}</select></div>))}</section>}
             <div className="archive-mode"><label>Restore strategy<select value={archiveMode} onChange={event=>setArchiveMode(event.target.value as 'merge'|'replace')}><option value="merge">Merge (recommended — keep local by default)</option><option value="replace">Replace imported data groups</option></select></label><p>Merge preserves unrelated records. Replace affects only groups in this archive and requires explicit duplicate decisions.</p></div>
-            <button type="button" className="primary-button" onClick={applyArchiveRestore} disabled={archiveWorking || Boolean(archivePreview.warnings?.length && !archiveWarningsAcknowledged)}>{archiveWorking?'Restoring…':'Restore validated archive'}</button>
+            <button type="button" className="primary-button" onClick={applyArchiveRestore} disabled={archiveWorking || Boolean(archivePreview.warnings?.length && !archiveWarningsAcknowledged) || Boolean(!archivePreview.ownerUserId && !archiveOwnerAcknowledged)}>{archiveWorking?'Restoring…':'Restore validated archive'}</button>
           </>}
           {archiveNotice && <p className="archive-success" role="status">{archiveNotice}</p>}
         </section>

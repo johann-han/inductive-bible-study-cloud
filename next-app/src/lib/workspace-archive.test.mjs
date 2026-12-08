@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildWorkspaceArchive,
+  buildWorkspaceArchive as buildWorkspaceArchiveWithOwner,
   validateWorkspaceArchive,
   planWorkspaceArchiveImport,
   applyWorkspaceArchiveImport,
@@ -9,6 +9,9 @@ import {
 } from './workspace-archive.mjs';
 import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
 import { conversationKey } from './ai-guide-storage.mjs';
+
+const TEST_OWNER_ID = '2b5f8c9e-2d3a-4b91-8f11-8f1234567890';
+const buildWorkspaceArchive = (stores, metadata = {}) => buildWorkspaceArchiveWithOwner(stores, { ownerUserId: TEST_OWNER_ID, ...metadata });
 
 const dossierVersion = {
   id: 'version-1', tensionKey: 'Genesis|1::creation', tensionId: 'tension-1',
@@ -64,7 +67,7 @@ test('exports a versioned workspace archive with exact per-store counts', () => 
   const archive = buildWorkspaceArchive(sample(), { exportedAt: '2026-11-17T08:00:00.000Z' });
   const validated = validateWorkspaceArchive(archive);
   assert.equal(archive.format, 'ibs-workspace-archive');
-  assert.equal(archive.archiveVersion, 3);
+  assert.equal(archive.archiveVersion, 4);
   assert.equal(validated.counts.dossierVersions, 1);
   assert.equal(validated.counts.theologicalTensions, 1);
   assert.equal(validated.counts.drafts, 1);
@@ -101,8 +104,8 @@ test('rejects malformed JSON, unsupported versions, count tampering and unknown 
 });
 
 
-test('version-3 archives validate and restore AI Guide conversations with account and passage metadata', () => {
-  const userId = '2b5f8c9e-2d3a-4b91-8f11-8f1234567890';
+test('version-4 archives validate and restore AI Guide conversations with account and passage metadata', () => {
+  const userId = TEST_OWNER_ID;
   const conversations = [{
     id: conversationKey(userId, 'Colossians', 1, 'BSB'),
     userId,
@@ -116,7 +119,7 @@ test('version-3 archives validate and restore AI Guide conversations with accoun
   }];
   const archive = buildWorkspaceArchive({ ...sample(), aiGuideConversations: conversations });
   const validated = validateWorkspaceArchive(archive);
-  assert.equal(validated.archiveVersion, 3);
+  assert.equal(validated.archiveVersion, 4);
   assert.deepEqual(validated.stores.aiGuideConversations, conversations);
   assert.equal(validated.counts.aiGuideConversations, 1);
 
@@ -189,12 +192,76 @@ test('passage history integrity scanner does not flag distinct notes or short re
   assert.deepEqual(validated.warnings, []);
 });
 
-test('existing version-2 workspace archives remain importable after the version-3 upgrade', () => {
-  const legacy = buildWorkspaceArchive(sample());
-  legacy.archiveVersion = 2;
-  const validated = validateWorkspaceArchive(legacy);
-  assert.equal(validated.archiveVersion, 2);
-  assert.equal(validated.counts.drafts, 1);
+test('existing version-2 and version-3 workspace archives remain importable after the version-4 upgrade', () => {
+  const versionTwo = buildWorkspaceArchive(sample());
+  versionTwo.archiveVersion = 2;
+  delete versionTwo.ownerUserId;
+  const validatedTwo = validateWorkspaceArchive(versionTwo);
+  assert.equal(validatedTwo.archiveVersion, 2);
+  assert.equal(validatedTwo.ownerUserId, null);
+  assert.equal(validatedTwo.counts.drafts, 1);
+
+  const versionThree = buildWorkspaceArchive(sample());
+  versionThree.archiveVersion = 3;
+  delete versionThree.ownerUserId;
+  const validatedThree = validateWorkspaceArchive(versionThree);
+  assert.equal(validatedThree.archiveVersion, 3);
+  assert.equal(validatedThree.ownerUserId, null);
+  assert.equal(validatedThree.counts.drafts, 1);
+});
+
+
+test('version-4 archive owner metadata is required and binds every included AI transcript', () => {
+  const ownedConversation = {
+    id: conversationKey(TEST_OWNER_ID, 'John', 1, 'BSB'),
+    userId: TEST_OWNER_ID,
+    book: 'John',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [{ role: 'user', content: 'Question?' }]
+  };
+  const valid = buildWorkspaceArchive({ ...sample(), aiGuideConversations: [ownedConversation] }, { ownerUserId: TEST_OWNER_ID });
+  assert.equal(valid.archiveVersion, 4);
+  assert.equal(valid.ownerUserId, TEST_OWNER_ID);
+  assert.equal(validateWorkspaceArchive(valid).ownerUserId, TEST_OWNER_ID);
+
+  assert.throws(
+    () => buildWorkspaceArchiveWithOwner(sample(), { ownerUserId: '' }),
+    /valid signed-in account ID/
+  );
+
+  const otherUserId = '3c6f9d0a-4e5b-4c82-9a22-9a2345678901';
+  const conversation = {
+    id: conversationKey(otherUserId, 'John', 1, 'BSB'),
+    userId: otherUserId,
+    book: 'John',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [{ role: 'user', content: 'Question?' }]
+  };
+  assert.throws(
+    () => buildWorkspaceArchive({ ...sample(), aiGuideConversations: [conversation] }),
+    /must belong to the owning account/
+  );
+
+  const tampered = structuredClone(valid);
+  tampered.ownerUserId = otherUserId;
+  assert.throws(() => validateWorkspaceArchive(tampered), /does not belong to the workspace archive owner/);
+});
+
+test('version-3 archives infer their owner from a single account-scoped AI transcript', () => {
+  const conversation = {
+    id: conversationKey(TEST_OWNER_ID, 'Colossians', 1, 'BSB'),
+    userId: TEST_OWNER_ID,
+    book: 'Colossians',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [{ role: 'assistant', content: 'A saved response.' }]
+  };
+  const legacy = buildWorkspaceArchive({ ...sample(), aiGuideConversations: [conversation] });
+  legacy.archiveVersion = 3;
+  delete legacy.ownerUserId;
+  assert.equal(validateWorkspaceArchive(legacy).ownerUserId, TEST_OWNER_ID);
 });
 
 test('supports the existing dossier-only archive format', () => {

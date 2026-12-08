@@ -1551,3 +1551,11 @@
 .ai-markdown-table th,.ai-markdown-table td{padding:7px 9px;border:1px solid #dce6dd;text-align:left;vertical-align:top}
 .ai-markdown-table th{background:#edf3ed;color:#294b35;font-weight:700}
 .ai-markdown-table td{background:#fff}
+
+
+.archive-integrity-warnings{display:grid;gap:8px;flex:1 1 100%;padding:14px 16px;border:1px solid #e7c6a3;border-radius:10px;background:#fff7ed;color:#75451f;font-size:13px;line-height:1.5}
+.archive-integrity-warnings>strong{font-size:14px;color:#6e3d1c}
+.archive-integrity-warnings p{margin:0}
+.archive-integrity-warnings ul{display:grid;gap:7px;margin:0;padding-left:20px}
+.archive-warning-ack{display:flex;align-items:flex-start;gap:9px;flex:1 1 100%;padding:11px 13px;border:1px solid #e3d5c4;border-radius:8px;background:#fffdf9;color:#5a4632;font-size:12px;line-height:1.45;cursor:pointer}
+.archive-warning-ack input{flex:0 0 auto;margin:2px 0 0;accent-color:#78502b}

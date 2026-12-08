@@ -5,3 +5,12 @@ export function readConversation(storage: Storage | null, key: string): AiGuideM
 export function writeConversation(storage: Storage | null, key: string, messages: AiGuideMessage[]): boolean;
 export function readLastWorkspaceView(storage: Storage | null): string;
 export function writeLastWorkspaceView(storage: Storage | null, view: string): boolean;
+export type AiGuideConversationArchiveRecord = {
+  id: string;
+  userId: string;
+  book: string;
+  chapter: number;
+  translation: string;
+  messages: AiGuideMessage[];
+};
+export function listUserConversations(storage: Storage | null, userId: string): AiGuideConversationArchiveRecord[];

@@ -6,5 +6,5 @@ export interface ArchiveStorage {
 
 export function persistWorkspaceArchiveWrites(
   storage: ArchiveStorage,
-  writes: Array<readonly [string, string]>
+  writes: Array<readonly [string, string | null]>
 ): number;

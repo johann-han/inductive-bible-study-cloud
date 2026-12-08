@@ -6,12 +6,15 @@ import {
   readConversation,
   writeConversation,
   readLastWorkspaceView,
-  writeLastWorkspaceView
+  writeLastWorkspaceView,
+  listUserConversations
 } from '../next-app/src/lib/ai-guide-storage.mjs';
 
 function memoryStorage() {
   const values = new Map();
   return {
+    get length() { return values.size; },
+    key(index) { return Array.from(values.keys())[index] ?? null; },
     getItem(key) { return values.has(key) ? values.get(key) : null; },
     setItem(key, value) { values.set(key, String(value)); }
   };
@@ -76,4 +79,44 @@ test('last workspace page is restored and invalid page values fall back to Overv
   assert.equal(writeLastWorkspaceView(storage, 'not-a-page'), false);
   storage.setItem('ibs-next-last-workspace-view-v1', 'not-a-page');
   assert.equal(readLastWorkspaceView(storage), 'overview');
+});
+
+test('AI conversation archive listing exports only the requested signed-in user and preserves passage metadata', () => {
+  const storage = memoryStorage();
+  const owner = '2b5f8c9e-2d3a-4b91-8f11-8f1234567890';
+  const other = '3c6f9d0a-4e5b-4c82-9a22-9a2345678901';
+  writeConversation(storage, conversationKey(owner, 'Colossians', 1, 'BSB'), [
+    { role: 'user', content: 'Question for Colossians 1?' },
+    { role: 'assistant', content: 'A grounded answer.' }
+  ]);
+  writeConversation(storage, conversationKey(owner, 'Song of Solomon', 1, 'KJV'), [
+    { role: 'user', content: 'Question for Song of Solomon?' }
+  ]);
+  writeConversation(storage, conversationKey(other, 'Genesis', 1, 'BSB'), [
+    { role: 'assistant', content: 'Other account transcript.' }
+  ]);
+
+  const conversations = listUserConversations(storage, owner);
+  assert.equal(conversations.length, 2);
+  assert.deepEqual(conversations.map(item => item.book), ['Colossians', 'Song of Solomon']);
+  assert.ok(conversations.every(item => item.userId === owner));
+  assert.ok(conversations.every(item => item.id === conversationKey(owner, item.book, item.chapter, item.translation)));
+});
+
+test('AI conversation archive listing stops rather than silently omitting malformed stored messages', () => {
+  const storage = memoryStorage();
+  const owner = '2b5f8c9e-2d3a-4b91-8f11-8f1234567890';
+  storage.setItem(conversationKey(owner, 'John', 6, 'BSB'), JSON.stringify([
+    { role: 'user', content: 'Valid?' },
+    { role: 'system', content: 'Unexpected role' }
+  ]));
+  assert.throws(() => listUserConversations(storage, owner), /invalid messages/);
+});
+
+test('AI Guide listens for workspace restore changes and reloads the active stored transcript', async () => {
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../next-app/src/AiStudyGuidePage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /ibs-ai-guide-conversations-updated/);
+  assert.match(page, /setMessages\(readConversation\(window\.localStorage, storageKey\)\)/);
+  assert.match(page, /removeEventListener\('ibs-ai-guide-conversations-updated'/);
 });

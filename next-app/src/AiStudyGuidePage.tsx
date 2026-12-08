@@ -67,6 +67,16 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
   }, [storageKey]);
 
   useEffect(() => {
+    if (!storageKey) return;
+    const refreshConversation = () => {
+      setMessages(readConversation(window.localStorage, storageKey));
+      setLoadedConversationKey(storageKey);
+    };
+    window.addEventListener('ibs-ai-guide-conversations-updated', refreshConversation);
+    return () => window.removeEventListener('ibs-ai-guide-conversations-updated', refreshConversation);
+  }, [storageKey]);
+
+  useEffect(() => {
     if (!storageKey || loadedConversationKey !== storageKey) return;
     writeConversation(window.localStorage, storageKey, messages);
   }, [messages, storageKey, loadedConversationKey]);

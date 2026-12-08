@@ -10,6 +10,7 @@ const { createAzureSqlStore } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response');
+const { applyIbsProductionSecurityHeaders } = require('./lib/http-security-headers');
 
 let azureSqlStore = null;
 
@@ -611,7 +612,15 @@ function accessRequestPublicMessage() {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  applyIbsProductionSecurityHeaders(req, res, IS_NEXT_APP_PRODUCTION && !IS_PULL_REQUEST_PREVIEW);
+  let url;
+  try {
+    // Routing uses only the request target path. Do not trust the Host header
+    // as a URL base, and reject malformed request targets without crashing.
+    url = new URL(req.url, 'http://localhost');
+  } catch (_) {
+    return send(res, 400, { error: 'Invalid request URL.' });
+  }
   // Render PR previews may inherit production environment variables. The only
   // permitted exception is an explicitly configured isolated preview Auth project
   // plus the named Azure evaluation database. Every other API route remains closed.
@@ -1647,7 +1656,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed.' });
   const isNextProduction = process.env.IBS_NEXT_APP_PRODUCTION === 'true';
   const staticRoot = isNextProduction ? path.join(__dirname, 'next-app-dist') : __dirname;
-  let pathname = decodeURIComponent(url.pathname);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch (_) {
+    return send(res, 400, { error: 'Invalid URL path encoding.' });
+  }
   if (pathname === '/') pathname = '/index.html';
   if (!isNextProduction && (pathname === '/admin' || pathname === '/admin/')) pathname = '/index.html';
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
@@ -1661,5 +1675,11 @@ const server = http.createServer(async (req, res) => {
     res.end(data);
   });
 });
+// Bound header/body receive times and header count to reduce slow-request abuse.
+server.headersTimeout = 30_000;
+server.requestTimeout = 120_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 100;
+
 const HOST = process.env.HOST || '0.0.0.0';
 server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));

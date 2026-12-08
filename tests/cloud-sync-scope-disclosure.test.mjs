@@ -19,7 +19,7 @@ test('Cloud Sync identifies browser-local research collections and advises a wor
     'Evidence Manager records',
     'Claim Synthesis',
     'Doctrine Reviews',
-    'The Theological Tension Register',
+    'Theological Tension Register',
     'dossier versions',
     'AI Study Guide conversations'
   ]) {

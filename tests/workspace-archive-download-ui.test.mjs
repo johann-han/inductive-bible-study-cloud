@@ -55,3 +55,18 @@ test('AI Guide refreshes the active transcript after a workspace archive restore
   assert.match(aiPage, /ibs-ai-guide-conversations-updated/);
   assert.match(aiPage, /setMessages\(readConversation\(window\.localStorage, storageKey\)\)/);
 });
+
+test('workspace export checks the browser owner and writes an account-bound version-4 archive', () => {
+  assert.match(app, /assertWorkspaceOwner\(window\.localStorage, result\.data\.user\.id\)/);
+  assert.match(app, /ownerUserId: userId/);
+  assert.match(app, /validated\.ownerUserId && validated\.ownerUserId !== userId/);
+  assert.match(app, /const workspaceOwner = assertWorkspaceOwner\(window\.localStorage, userId\)/);
+  assert.match(app, /if \(workspaceOwner\.isUnowned\) writes\.unshift\(\[WORKSPACE_OWNER_STORAGE_KEY, userId\]\)/);
+});
+
+test('legacy archives without owner metadata require explicit authorised-import acknowledgement', () => {
+  assert.match(app, /!archivePreview\.ownerUserId && <>/);
+  assert.match(app, /archiveOwnerAcknowledged/);
+  assert.match(app, /authorised to import its study and research data/);
+  assert.match(app, /!archivePreview\.ownerUserId && !archiveOwnerAcknowledged/);
+});

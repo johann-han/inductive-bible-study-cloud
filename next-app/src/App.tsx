@@ -260,9 +260,14 @@ function renderVerseWithAnnotations(
   return <>{parts}</>;
 }
 
-const initialPassage = readSavedPassage() || { book: 'Genesis', chapter: 1, translation: 'BSB' as BibleTranslation };
-
 function WorkspaceApp() {
+  // Read the latest persisted reading when this workspace mounts. The module may
+  // remain loaded while the access gate temporarily remounts the workspace.
+  const [initialPassage] = useState(() => readSavedPassage() || {
+    book: 'Genesis',
+    chapter: 1,
+    translation: 'BSB' as BibleTranslation
+  });
   const [stage, setStage] = useState<Stage>('observe');
   const [storageProvider, setStorageProvider] = useState<'supabase' | 'azure_sql' | ''>('');
   const [draftsByPassage, setDraftsByPassageState] = useState<PreviewDrafts>(() => readPreviewDrafts());
@@ -761,6 +766,9 @@ function WorkspaceApp() {
       nextChapter = 1;
     }
     if (nextBook !== book || nextChapter !== chapter) {
+      // Write synchronously in the navigation event as well as in the reader
+      // effect below, so switching apps immediately cannot beat the save.
+      writeSavedPassage({ book: nextBook, chapter: nextChapter, translation });
       setBook(nextBook);
       setChapter(nextChapter);
     }
@@ -1961,16 +1969,29 @@ function WorkspaceApp() {
           <div><div className="eyebrow">INDUCTIVE STUDY <span>•</span> {bookInfo.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT'}</div><h1>{book} <em>{chapter}</em></h1><p>{book === 'Genesis' && chapter === 1 ? 'Creation · The beginning of all things' : 'Read the passage carefully before recording your study.'}</p></div>
           <div className="heading-actions">
             <label className="control-label" htmlFor="translation-select">TRANSLATION</label>
-            <select id="translation-select" className="reading-select" value={translation} onChange={event => setTranslation(event.target.value as BibleTranslation)}>
+            <select id="translation-select" className="reading-select" value={translation} onChange={event => {
+              const nextTranslation = event.target.value as BibleTranslation;
+              writeSavedPassage({ book, chapter, translation: nextTranslation });
+              setTranslation(nextTranslation);
+            }}>
               {BIBLE_TRANSLATIONS.map(value => <option key={value} value={value}>{value}</option>)}
             </select>
             <label className="control-label" htmlFor="book-select">BOOK</label>
-            <select id="book-select" className="reading-select book-select" value={book} onChange={event => { setBook(event.target.value); setChapter(1); }}>
+            <select id="book-select" className="reading-select book-select" value={book} onChange={event => {
+              const nextBook = event.target.value;
+              writeSavedPassage({ book: nextBook, chapter: 1, translation });
+              setBook(nextBook);
+              setChapter(1);
+            }}>
               <optgroup label="Old Testament">{BIBLE_BOOKS.filter(item => item.testament === 'OT').map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</optgroup>
               <optgroup label="New Testament">{BIBLE_BOOKS.filter(item => item.testament === 'NT').map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</optgroup>
             </select>
             <label className="control-label" htmlFor="chapter-select">CHAPTER</label>
-            <select id="chapter-select" className="reading-select chapter-select" value={chapter} onChange={event => setChapter(Number(event.target.value))}>
+            <select id="chapter-select" className="reading-select chapter-select" value={chapter} onChange={event => {
+              const nextChapter = Number(event.target.value);
+              writeSavedPassage({ book, chapter: nextChapter, translation });
+              setChapter(nextChapter);
+            }}>
               {Array.from({ length: bookInfo.chapters }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}
             </select>
             <button className="primary-button open-study-workspace" type="button" onClick={() => setView('study')}>Open study workspace <Icon name="chevron"/></button>
@@ -2458,9 +2479,13 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'unavailable'>('checking');
   const [message, setMessage] = useState('');
   const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
+  // Supabase may refresh its access token while the user is working. Keep an
+  // already-approved workspace mounted during that routine recheck so its
+  // reader state and other in-memory UI state are not destroyed.
+  const hasVerifiedAccessRef = useRef(false);
 
   const verifyAccess = async (accessToken: string) => {
-    setStatus('verifying');
+    if (!hasVerifiedAccessRef.current) setStatus('verifying');
     setMessage('');
     try {
       const adminResponse = await fetch('/api/admin/status', {
@@ -2470,6 +2495,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       if (!adminResponse.ok) throw new Error('Your sign-in session could not be verified. Please sign in again.');
       const admin = await adminResponse.json();
       if (admin.isAdmin === true) {
+        hasVerifiedAccessRef.current = true;
         setStatus('approved');
         return;
       }
@@ -2481,14 +2507,17 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       const activation = await activationResponse.json().catch(() => ({}));
       if (!activationResponse.ok) {
         if (activationResponse.status === 403) {
+          hasVerifiedAccessRef.current = false;
           setMessage(activation.error || 'Your account has not yet been approved for the IBS test programme.');
           setStatus('pending');
           return;
         }
         throw new Error(activation.error || 'Access could not be verified. Please try again.');
       }
+      hasVerifiedAccessRef.current = true;
       setStatus('approved');
     } catch (reason) {
+      hasVerifiedAccessRef.current = false;
       setMessage(reason instanceof Error ? reason.message : 'Access could not be verified.');
       setStatus('unavailable');
     }
@@ -2521,6 +2550,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
         const listener = supabase.auth.onAuthStateChange((event, session) => {
           if (cancelled) return;
           if (event === 'PASSWORD_RECOVERY') {
+            hasVerifiedAccessRef.current = false;
             setRecoveryPurpose('reset');
             setStatus('recovery');
             return;
@@ -2528,6 +2558,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) void verifyAccess(session.access_token);
           else {
+            hasVerifiedAccessRef.current = false;
             setStatus('signed_out');
             setMessage('');
           }

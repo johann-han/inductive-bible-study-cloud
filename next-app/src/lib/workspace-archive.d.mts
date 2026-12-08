@@ -8,6 +8,7 @@ export interface ValidatedWorkspaceArchive {
   exportedAt: string | null;
   stores: Partial<Record<WorkspaceArchiveStore, unknown>>;
   counts: Partial<Record<WorkspaceArchiveStore, number>>;
+  warnings: ArchiveIntegrityWarning[];
 }
 export declare const WORKSPACE_ARCHIVE_STORES: Readonly<Record<WorkspaceArchiveStore, string>>;
 export declare function buildWorkspaceArchive(stores: Partial<Record<WorkspaceArchiveStore, unknown>>, metadata?: { exportedAt?: string }): Record<string, unknown>;

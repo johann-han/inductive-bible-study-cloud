@@ -43,14 +43,16 @@ Supabase Auth must have email confirmation enabled, a verified SMTP sender confi
 
 ## Database migration
 
-Before enabling production invitations, review and apply:
+Before enabling production invitations, verify the migrations are recorded in the intended production project:
 
-1. Existing access-request migration: `supabase/migrations/20261105190000_ibs_access_requests.sql`.
-2. New tester programme migration: `supabase/migrations/20261206191500_ibs_test_user_programme.sql`.
+1. Existing access-request migration: `ibs_access_requests`.
+2. New tester programme migration: `ibs_test_user_programme`.
+
+For a **fresh project**, apply the corresponding repository migration files in order. For the existing production project named below, both migrations are already recorded; do not re-apply them.
 
 The published new IBS uses the existing production Supabase `study_records` table for cloud study data. The new Node storage adapter sends the verified user's access token to PostgREST, forces the owner ID from the verified session and relies on the existing owner-scoped RLS policies. This keeps the Azure SQL evaluation database out of production.
 
-**Applied on 6 December 2026** to the production Supabase project `oepxacbujcyecslsodak` (the project named “johann-han's Inductive Study App”). The migration is recorded as `ibs_test_user_programme`. Post-migration checks confirmed all four new tables exist with RLS enabled, and that neither `anon` nor `authenticated` can select or insert into them or execute their quota/seat RPCs. Only `service_role` has those permissions. The default settings row was verified as 10 places, five AI requests per user per day and a 10,000-neuron shared daily budget.
+**Applied on 6 December 2026** to the production Supabase project `oepxacbujcyecslsodak` (the project named “johann-han's Inductive Study App”). The migration is recorded as `ibs_test_user_programme` at version `20261206183433`, matching the repository filename `supabase/migrations/20261206183433_ibs_test_user_programme.sql`. The SQL stored in the production migration history was verified to be byte-for-byte identical to that file. Post-migration checks confirmed all four new tables exist with RLS enabled, neither `anon` nor `authenticated` has table privileges or RPC execution rights, and only `service_role` has the required permissions. The default settings row was verified as 10 places, five AI requests per user per day and a 10,000-neuron shared daily budget.
 
 The migration was applied to the **production Supabase project used by the published new IBS**, not the Azure SQL evaluation database. The pre-existing `ibs_access_requests` table and owner-scoped `study_records` RLS policies were also verified before application. No full schema import was run over existing production data.
 
@@ -92,7 +94,7 @@ Official configuration references:
 
 ## Pre-publication verification
 
-1. Apply both migrations to the intended production Supabase project and verify RLS/advisor results.
+1. Verify both existing migrations are recorded in the intended production Supabase project and verify RLS/advisor results. Apply them only when provisioning a separate fresh project.
 2. Configure production SMTP, redirect URLs, administrator email and all server secrets.
 3. Submit an access request; verify that it appears only in the administrator queue.
 4. Approve a request; verify a single seat is reserved and the invitation goes to the new IBS URL.

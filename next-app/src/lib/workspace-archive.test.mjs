@@ -119,7 +119,7 @@ test('version-4 archives validate and restore AI Guide conversations with accoun
   }];
   const archive = buildWorkspaceArchive({ ...sample(), aiGuideConversations: conversations });
   const validated = validateWorkspaceArchive(archive);
-  assert.equal(validated.archiveVersion, 3);
+  assert.equal(validated.archiveVersion, 4);
   assert.deepEqual(validated.stores.aiGuideConversations, conversations);
   assert.equal(validated.counts.aiGuideConversations, 1);
 

@@ -7,7 +7,8 @@ const archive = readFileSync(new URL('../next-app/src/lib/workspace-archive.mjs'
 
 test('Export workspace button is connected to the validated archive download handler', () => {
   assert.match(app, /onClick=\{downloadWorkspaceArchive\}[^>]*>Export workspace/);
-  assert.match(app, /buildWorkspaceArchive\(readCurrentArchiveStores\(\)/);
+  assert.match(app, /getCurrentArchiveUserId\(\)[\s\S]*?buildWorkspaceArchive\(readCurrentArchiveStores\(userId\)/);
+  assert.match(app, /aiGuideConversations: listUserConversations\(window\.localStorage, userId\)/);
   assert.match(app, /new Blob\(\[payload\], \{ type: 'application\/json;charset=utf-8' \}\)/);
   assert.match(app, /URL\.createObjectURL\(blob\)/);
   assert.match(app, /anchor\.download = 'ibs-workspace-archive-/);
@@ -26,4 +27,17 @@ test('workspace archive validator uses every Bible Reader markup type', () => {
   assert.match(archive, /import \{ SCRIPTURE_MARKUP_TYPES \} from '\.\/scripture-markup\.mjs'/);
   assert.match(archive, /new Set\(SCRIPTURE_MARKUP_TYPES\.map\(type => type\.id\)\)/);
   assert.doesNotMatch(archive, /const VALID_TAGS = new Set\(\['key-word', 'repeated-idea', 'contrast', 'command', 'promise', 'question'\]\)/);
+});
+
+test('archive restore rejects AI conversations for another account and requires review of history warnings', () => {
+  assert.match(app, /incomingConversations\.some\(conversation => conversation\.userId !== userId\)/);
+  assert.match(app, /archivePreview\.warnings\?\.length && !archiveWarningsAcknowledged/);
+  assert.match(app, /setArchiveWarningsAcknowledged\(event\.target\.checked\)/);
+  assert.match(app, /window\.dispatchEvent\(new Event\('ibs-ai-guide-conversations-updated'\)\)/);
+});
+
+test('archive Replace mode can remove obsolete signed-in-user AI conversation keys transactionally', () => {
+  assert.match(app, /if \(store === 'aiGuideConversations'\)/);
+  assert.match(app, /return \[key, retained \? JSON\.stringify\(retained\.messages\) : null\]/);
+  assert.match(app, /persistWorkspaceArchiveWrites\(window\.localStorage, writes\)/);
 });

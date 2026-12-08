@@ -45,20 +45,20 @@ test('security headers are not imposed on legacy or non-production preview servi
 
 test('content security policy permits only the external resources required by the new IBS reader', () => {
   const csp = IBS_PRODUCTION_CONTENT_SECURITY_POLICY;
-  assert.match(csp, /script-src 'self'/);
-  assert.doesNotMatch(csp, /cdn\\.jsdelivr\\.net/);
-  assert.match(csp, /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
-  assert.match(csp, /font-src 'self' data: https:\/\/fonts\.gstatic\.com/);
-  assert.match(csp, /https:\/\/\*\.supabase\.co/);
-  assert.match(csp, /https:\/\/bible\.helloao\.org/);
-  assert.match(csp, /https:\/\/bible-api\.com/);
-  assert.match(csp, /object-src 'none'/);
-  assert.match(csp, /frame-ancestors 'none'/);
-  assert.match(csp, /upgrade-insecure-requests/);
-  assert.doesNotMatch(csp, /unsafe-eval/);
-  assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline/);
+  assert.ok(csp.includes("script-src 'self'"));
+  assert.ok(!csp.includes('cdn.jsdelivr.net'));
+  assert.ok(csp.includes("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"));
+  assert.ok(csp.includes("font-src 'self' data: https://fonts.gstatic.com"));
+  assert.ok(csp.includes('https://*.supabase.co'));
+  assert.ok(csp.includes('https://bible.helloao.org'));
+  assert.ok(csp.includes('https://bible-api.com'));
+  assert.ok(csp.includes("object-src 'none'"));
+  assert.ok(csp.includes("frame-ancestors 'none'"));
+  assert.ok(csp.includes('upgrade-insecure-requests'));
+  assert.ok(!csp.includes('unsafe-eval'));
+  const scriptSource = csp.split(';').find(directive => directive.trim().startsWith('script-src')) || '';
+  assert.ok(!scriptSource.includes("'unsafe-inline'"));
 });
-
 test('production HTTP server applies the security policy before routing every request', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const handler = server.indexOf('const server = http.createServer');

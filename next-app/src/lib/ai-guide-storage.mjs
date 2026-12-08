@@ -69,8 +69,10 @@ export function writeLastWorkspaceView(storage, view) {
 
 
 function canonicalBibleBookName(value) {
-  return String(value || '').split(' ').map(part =>
-    part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : ''
+  const normalized = String(value || '').toLowerCase();
+  if (normalized === 'song of solomon') return 'Song of Solomon';
+  return normalized.split(' ').map(part =>
+    part ? part.charAt(0).toUpperCase() + part.slice(1) : ''
   ).join(' ');
 }
 

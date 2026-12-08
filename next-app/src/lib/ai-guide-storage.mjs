@@ -105,6 +105,9 @@ export function listUserConversations(storage, userId) {
     if (!Array.isArray(parsed) || messages.length !== parsed.length) {
       throw new Error('An AI Study Guide conversation for ' + book + ' ' + chapter + ' contains invalid messages. Export was stopped so no conversation is silently omitted.');
     }
+    if (parsed.some(message => typeof message.content === 'string' && message.content.length > MAX_MESSAGE_LENGTH)) {
+      throw new Error('An AI Study Guide conversation for ' + book + ' ' + chapter + ' contains a message larger than the archive limit. Export was stopped so no text is silently truncated.');
+    }
     if (!messages.length) continue;
     conversations.push({
       id: key,

@@ -46,7 +46,7 @@ test('security headers are not imposed on legacy or non-production preview servi
 test('content security policy permits only the external resources required by the new IBS reader', () => {
   const csp = IBS_PRODUCTION_CONTENT_SECURITY_POLICY;
   const directives = Object.fromEntries(csp.split(';').map(directive => {
-    const [name, ...sources] = directive.trim().split(/\\s+/);
+    const [name, ...sources] = directive.trim().split(/\s+/);
     return [name, sources];
   }));
   const externalHosts = Object.values(directives).flat()

@@ -19,14 +19,14 @@ test('new IBS creates its Supabase client from the bundled SDK, not a runtime gl
   assert.ok(!auth.includes('declare global'));
 });
 test('new IBS HTML does not fetch Supabase JavaScript from a third-party CDN at runtime', () => {
-  const resourceUrls = [...html.matchAll(/<(?:script|link)\\b[^>]*(?:src|href)=["']([^"']+)["'][^>]*>/gi)]
+  const resourceUrls = [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)=["']([^"']+)["'][^>]*>/gi)]
     .map(([, resource]) => new URL(resource, 'https://ibs.local'));
   assert.ok(!resourceUrls.some(resource => resource.hostname.toLowerCase() === 'cdn.jsdelivr.net'));
   assert.ok(!html.includes('supabase-js@2'));
 });
 test('production CSP allows scripts only from the bundled IBS application', () => {
   assert.ok(security.includes('"script-src \'self\'"'));
-  const securityUrls = [...security.matchAll(/https?:\\/\\/[^\\s'"]+/g)]
+  const securityUrls = [...security.matchAll(/https?:\/\/[^\s'"]+/g)]
     .map(([source]) => new URL(source));
   assert.ok(!securityUrls.some(source => source.hostname.toLowerCase() === 'cdn.jsdelivr.net'));
 });

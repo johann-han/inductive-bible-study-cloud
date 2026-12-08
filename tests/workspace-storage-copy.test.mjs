@@ -36,3 +36,15 @@ test('unknown or not-yet-loaded storage configuration fails closed to browser-on
     assert.doesNotMatch(copy.dashboardNote, /Supabase database|Azure SQL/);
   }
 });
+
+test('new IBS dashboard and study library use provider-aware copy rather than preview-only Azure wording', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /getWorkspaceStorageCopy\(storageProvider, cloudWorkspaceBound\)/);
+  assert.match(app, /\{storageCopy\.sectionDescription\}/);
+  assert.match(app, /\{storageCopy\.dashboardNote\}/);
+  assert.match(app, /\{storageCopy\.libraryDescription\}/);
+  assert.match(app, /INDUCTIVE BIBLE STUDY · TEST WORKSPACE/);
+  assert.doesNotMatch(app, /linked to the isolated Azure SQL evaluation database\. Changes synchronise/);
+  assert.doesNotMatch(app, /production Study Library remains separate/);
+});

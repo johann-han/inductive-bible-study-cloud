@@ -45,6 +45,7 @@ import { appendStudyNoteVersionSnapshot, countStudyNoteVersionWords, normalizeSt
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { isWorkspaceOwnerBound } from './lib/workspace-owner.mjs';
+import { getWorkspaceStorageCopy } from './lib/workspace-storage-copy.mjs';
 import { listPassageObservations } from './lib/study-observations.mjs';
 import type { IndexedTheologicalTension, TensionHistoryEventType, TheologicalTensionHistoryEntry, TheologicalDossierVersion } from './lib/theological-tensions.mjs';
 
@@ -1380,6 +1381,8 @@ function WorkspaceApp() {
     }
   }, [book, chapter, translation]);
 
+  const storageCopy = getWorkspaceStorageCopy(storageProvider, cloudWorkspaceBound);
+
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">W</div><div><strong>IBS</strong><span>WORD OF LIFE</span></div></div>
@@ -1433,7 +1436,7 @@ function WorkspaceApp() {
       {view === 'overview' ? <section className="dashboard-view">
         <div className="dashboard-hero">
           <div className="dashboard-hero-copy">
-            <div className="dashboard-eyebrow">INDUCTIVE BIBLE STUDY · PREVIEW WORKSPACE</div>
+            <div className="dashboard-eyebrow">INDUCTIVE BIBLE STUDY · TEST WORKSPACE</div>
             <h1>Study the text.<br/><em>Follow the evidence.</em></h1>
             <p>A focused place to read Scripture, record observations, examine meaning, establish doctrine and respond faithfully.</p>
             <div className="dashboard-actions">
@@ -1450,9 +1453,9 @@ function WorkspaceApp() {
         </div>
 
         <div className="dashboard-stat-grid" aria-label="Preview study summary">
-          <article className="dashboard-stat"><span>Draft studies</span><strong>{dashboardStats.studyCount}</strong><small>Passages in this preview library</small></article>
+          <article className="dashboard-stat"><span>Studies</span><strong>{dashboardStats.studyCount}</strong><small>Passages in this workspace</small></article>
           <article className="dashboard-stat"><span>Stage notes</span><strong>{dashboardStats.stageNoteCount}</strong><small>Across the four study stages</small></article>
-          <article className="dashboard-stat"><span>Words recorded</span><strong>{dashboardStats.wordCount.toLocaleString()}</strong><small>In this browser preview</small></article>
+          <article className="dashboard-stat"><span>Words recorded</span><strong>{dashboardStats.wordCount.toLocaleString()}</strong><small>In saved study notes</small></article>
           <article className="dashboard-stat stage-stat">
             <span>Stage coverage</span>
             <div className="dashboard-stage-counts">
@@ -1463,12 +1466,12 @@ function WorkspaceApp() {
 
         <section className="dashboard-studies">
           <div className="dashboard-section-heading">
-            <div><span className="eyebrow">YOUR WORKSPACE</span><h2>{cloudWorkspaceBound ? 'Cloud-linked studies' : 'Saved preview drafts'}</h2><p>{cloudWorkspaceBound ? 'Study notes are cached in this browser and linked to the isolated Azure SQL evaluation database. Changes synchronise when the cloud connection is available; they remain separate from your production Study Library.' : 'These notes are stored in this browser preview and are separate from your production Study Library.'}</p></div>
+            <div><span className="eyebrow">YOUR WORKSPACE</span><h2>{storageCopy.sectionTitle}</h2><p>{storageCopy.sectionDescription}</p></div>
             <button className="dashboard-link" type="button" onClick={() => setView('library')}>View all drafts <Icon name="chevron"/></button>
           </div>
           {allPreviewLibraryEntries.length > 0 ? <div className="dashboard-draft-grid">
             {allPreviewLibraryEntries.slice(0, 3).map(entry => <article className="dashboard-draft-card" key={entry.book + '|' + entry.chapter}>
-              <div className="dashboard-draft-top"><span>{cloudWorkspaceBound ? 'CLOUD-LINKED PREVIEW STUDY' : 'LOCAL PREVIEW DRAFT'}</span><span>{entry.stageCount === 0 ? 'Not started' : entry.wordCount + ' words'}</span></div>
+              <div className="dashboard-draft-top"><span>{storageCopy.studyCardLabel}</span><span>{entry.stageCount === 0 ? 'Not started' : entry.wordCount + ' words'}</span></div>
               <h3>{entry.book} {entry.chapter}</h3>
               <p>{entry.stageCount === 0 ? 'No notes yet · Begin in Observe' : entry.stageCount + ' of 4 stages with notes · Continue in ' + (stages.find(item => item.id === entry.activeStage)?.label || 'Observe')}</p>
               <div className="dashboard-draft-chips">{entry.writtenStages.length ? entry.writtenStages.map(item => <span key={item}>{stages.find(candidate => candidate.id === item)?.label}</span>) : <span>Not started</span>}</div>
@@ -1480,9 +1483,9 @@ function WorkspaceApp() {
             <button type="button" onClick={() => setView('reader')}>Choose a passage <Icon name="chevron"/></button>
           </div>}
         </section>
-        <p className="dashboard-preview-note"><strong>Preview environment:</strong> {cloudWorkspaceBound ? 'Dashboard figures are calculated from this browser workspace. Study notes are linked to the isolated Azure SQL evaluation database and synchronise when the connection is available. The production Study Library remains separate.' : 'Dashboard figures and study drafts are local to this browser. Account sign-in, cloud sync and the existing production library are not connected here.'}</p>
+        <p className="dashboard-preview-note"><strong>Study storage:</strong> {storageCopy.dashboardNote}</p>
       </section> : view === 'library' ? <section className="library-view">
-        <div className="library-header"><div><div className="eyebrow">{cloudWorkspaceBound ? 'YOUR WORKSPACE · CLOUD-LINKED PREVIEW' : 'YOUR WORKSPACE · PREVIEW DRAFTS'}</div><h1>Study library</h1><p>{cloudWorkspaceBound ? 'Studies are cached in this browser and linked to the isolated Azure SQL evaluation database. They remain separate from your production Study Library.' : 'Studies saved in this browser preview. These drafts are separate from your existing production library and are not synced to the cloud.'}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Return to Scripture</button></div>
+        <div className="library-header"><div><div className="eyebrow">{storageCopy.sectionEyebrow}</div><h1>Study library</h1><p>{storageCopy.libraryDescription}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Return to Scripture</button></div>
         <div className="library-recovery-tabs" role="tablist" aria-label="Study library sections">
           <button type="button" role="tab" aria-selected={librarySection === 'active'} className={librarySection === 'active' ? 'active' : ''} onClick={() => {setLibrarySection('active');setLibraryNotice('');}}>Active studies <span>{allPreviewLibraryEntries.length}</span></button>
           <button type="button" role="tab" aria-selected={librarySection === 'deleted'} className={librarySection === 'deleted' ? 'active' : ''} onClick={() => {setLibrarySection('deleted');try {setDeletedStudies(listDeletedStudies(window.localStorage));setLibraryNotice('');} catch(error) {setLibraryNotice(error instanceof Error ? error.message : 'Recently Deleted could not be read.');}}}>Recently Deleted <span>{deletedStudies.length}</span></button>
@@ -1527,7 +1530,7 @@ function WorkspaceApp() {
                 ? getPreviewStageSearchMatches(entry.searchTextByStage, searchQuery)
                 : [];
               return <article className="preview-study-card" key={entry.book + '|' + entry.chapter}>
-                <div className="preview-study-content"><div className="preview-study-meta"><span className="tag">{cloudWorkspaceBound ? 'CLOUD-LINKED PREVIEW STUDY' : 'LOCAL PREVIEW DRAFT'}</span><span>{entry.stageCount === 0 ? 'New draft' : entry.wordCount + ' words'}</span></div><h2>{entry.book} {entry.chapter}</h2><p className="preview-study-progress">{entry.stageCount === 0 ? 'No notes recorded yet · Ready to begin in Observe' : entry.stageCount + ' of 4 stages have notes · Current stage: ' + (stages.find(item => item.id === entry.activeStage)?.label || 'Observe')}</p><p className="preview-study-excerpt">{entry.preview || 'This passage is saved as a draft, but no study notes have been recorded yet.'}</p>
+                <div className="preview-study-content"><div className="preview-study-meta"><span className="tag">{storageCopy.studyCardLabel}</span><span>{entry.stageCount === 0 ? 'New draft' : entry.wordCount + ' words'}</span></div><h2>{entry.book} {entry.chapter}</h2><p className="preview-study-progress">{entry.stageCount === 0 ? 'No notes recorded yet · Ready to begin in Observe' : entry.stageCount + ' of 4 stages have notes · Current stage: ' + (stages.find(item => item.id === entry.activeStage)?.label || 'Observe')}</p><p className="preview-study-excerpt">{entry.preview || 'This passage is saved as a draft, but no study notes have been recorded yet.'}</p>
                   {searchMatches.length > 0 && <>
                     <p className="preview-study-search-match"><strong>Search matched in:</strong> {searchMatches.map(match => stages.find(item => item.id === match.stage)?.label || match.stage).join(', ')}</p>
                     <div className="preview-study-search-excerpts" aria-label="Matching note excerpts">

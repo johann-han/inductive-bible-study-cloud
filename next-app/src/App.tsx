@@ -6,7 +6,8 @@ import { getIbsSupabaseClient } from './lib/ibs-auth';
 import AccountPage from './AccountPage';
 import FeedbackPage from './FeedbackPage';
 import AiStudyGuidePage from './AiStudyGuidePage';
-import { readLastWorkspaceView, writeLastWorkspaceView } from './lib/ai-guide-storage.mjs';
+import { conversationKey, listUserConversations, readLastWorkspaceView, writeLastWorkspaceView } from './lib/ai-guide-storage.mjs';
+import type { AiGuideConversationArchiveRecord } from './lib/ai-guide-storage.mjs';
 import {
   BIBLE_BOOKS,
   BIBLE_TRANSLATIONS,
@@ -430,6 +431,7 @@ function WorkspaceApp() {
   const [archiveNotice, setArchiveNotice] = useState('');
   const [archiveError, setArchiveError] = useState('');
   const [archiveWorking, setArchiveWorking] = useState(false);
+  const [archiveWarningsAcknowledged, setArchiveWarningsAcknowledged] = useState(false);
   const [observationCategory, setObservationCategory] = useState('General observation');
 
 
@@ -1107,21 +1109,35 @@ function WorkspaceApp() {
     }
   };
 
-  const readCurrentArchiveStores = () => ({
+  const getCurrentArchiveUserId = async (): Promise<string> => {
+    const response = await fetch('/api/config', { cache: 'no-store' });
+    const config = await response.json().catch(() => ({}));
+    if (!response.ok || !config.supabaseUrl || !config.supabaseAnonKey) {
+      throw new Error(config.error || 'The signed-in IBS account could not be verified for workspace backup.');
+    }
+    const client = getIbsSupabaseClient(config.supabaseUrl, config.supabaseAnonKey);
+    const result = await client.auth.getUser();
+    if (result.error || !result.data.user?.id) {
+      throw new Error('Sign in again before exporting or restoring an account-specific workspace archive.');
+    }
+    return result.data.user.id;
+  };
+
+  const readCurrentArchiveStores = (userId: string) => ({
     drafts: readPreviewDrafts(), scriptureMarkup: readPreviewMarkup(), wordMarkup: readPreviewWordMarkup(),
     markupColors, crossReferences: readPreviewCrossReferences(), evidence: readPreviewEvidence(),
     claimSynthesis: readClaimSynthesis(), doctrineReviews: readDoctrineReviews(),
     theologicalTensions: readTheologicalTensions(), dossierVersions: readTheologicalDossierVersions(), wordStudies,
-    deletedStudies: listDeletedStudies(window.localStorage)
+    deletedStudies: listDeletedStudies(window.localStorage),
+    aiGuideConversations: listUserConversations(window.localStorage, userId)
   });
 
-  const downloadWorkspaceArchive = () => {
+  const downloadWorkspaceArchive = async () => {
     let objectUrl = '';
     let anchor: HTMLAnchorElement | null = null;
     try {
-      // Validate every store before creating a download. The archive validator
-      // shares the Bible Reader's complete markup type registry.
-      const archive = buildWorkspaceArchive(readCurrentArchiveStores(), { exportedAt: new Date().toISOString() });
+      const userId = await getCurrentArchiveUserId();
+      const archive = buildWorkspaceArchive(readCurrentArchiveStores(userId), { exportedAt: new Date().toISOString() });
       const payload = JSON.stringify(archive, null, 2);
       const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
       if (!blob.size) throw new Error('The workspace archive is empty.');
@@ -1137,9 +1153,8 @@ function WorkspaceApp() {
       anchor = null;
       const sizeKb = Math.max(1, Math.ceil(blob.size / 1024));
       setWorkspaceExportNotice('Archive download started · ' + Object.keys(WORKSPACE_ARCHIVE_STORES).length + ' data stores · ' + sizeKb + ' KB.');
-      setArchiveNotice('Workspace archive download started. Check your browser Downloads folder.');
+      setArchiveNotice('Workspace archive download started. AI Guide conversations for the signed-in account are included.');
       setArchiveError('');
-      // Keep the blob URL alive long enough for Edge/Chrome to start the download.
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
       objectUrl = '';
     } catch (error) {
@@ -1153,23 +1168,65 @@ function WorkspaceApp() {
   };
 
   const inspectArchiveFile = async (file: File | null) => {
-    setArchiveFile(file); setArchivePreview(null); setArchiveReport(null); setArchiveDecisions({}); setArchiveNotice(''); setArchiveError('');
+    setArchiveFile(file);
+    setArchivePreview(null);
+    setArchiveReport(null);
+    setArchiveDecisions({});
+    setArchiveWarningsAcknowledged(false);
+    setArchiveNotice('');
+    setArchiveError('');
     if (!file) return;
     try {
       if (file.size > 25 * 1024 * 1024) throw new Error('The archive exceeds the 25 MB import limit.');
+      const userId = await getCurrentArchiveUserId();
       const validated = validateWorkspaceArchive(await file.text());
-      const report = planWorkspaceArchiveImport(validated, readCurrentArchiveStores());
-      setArchiveDecisions(Object.fromEntries(Object.entries(report).flatMap(([store, item]) => item.conflicts.map(conflict => [store + ':' + conflict.id, 'keep']))) as Record<string, 'keep' | 'replace' | 'duplicate'>);
-      setArchiveReport(report); setArchivePreview(validated);
-    } catch (error) { setArchiveError(error instanceof Error ? error.message : 'The archive could not be validated.'); }
+      const incomingConversations = (validated.stores.aiGuideConversations || []) as AiGuideConversationArchiveRecord[];
+      if (incomingConversations.some(conversation => conversation.userId !== userId)) {
+        throw new Error('This archive contains AI Study Guide conversations belonging to a different signed-in account. Sign in with the account that created the archive; no data has been changed.');
+      }
+      const report = planWorkspaceArchiveImport(validated, readCurrentArchiveStores(userId));
+      setArchiveDecisions(Object.fromEntries(
+        Object.entries(report).flatMap(([store, item]) =>
+          item.conflicts.map(conflict => [store + ':' + conflict.id, 'keep'])
+        )
+      ) as Record<string, 'keep' | 'replace' | 'duplicate'>);
+      setArchiveReport(report);
+      setArchivePreview(validated);
+    } catch (error) {
+      setArchiveError(error instanceof Error ? error.message : 'The archive could not be validated.');
+    }
   };
 
-  const applyArchiveRestore = () => {
-    if (!archivePreview || !archiveReport) return;
-    setArchiveWorking(true); setArchiveError('');
+  const applyArchiveRestore = async () => {
+    if (!archivePreview || !archiveReport || (archivePreview.warnings?.length && !archiveWarningsAcknowledged)) return;
+    setArchiveWorking(true);
+    setArchiveError('');
     try {
-      const planned = applyWorkspaceArchiveImport(archivePreview, readCurrentArchiveStores(), archiveDecisions, archiveMode);
-      const writes = Object.entries(archivePreview.stores).map(([store]) => [WORKSPACE_ARCHIVE_STORES[store as keyof typeof WORKSPACE_ARCHIVE_STORES], JSON.stringify(planned[store as keyof typeof planned])] as [string, string]);
+      const userId = await getCurrentArchiveUserId();
+      const incomingConversations = (archivePreview.stores.aiGuideConversations || []) as AiGuideConversationArchiveRecord[];
+      if (incomingConversations.some(conversation => conversation.userId !== userId)) {
+        throw new Error('The signed-in account changed after archive review. Re-open the archive preview using the correct account; nothing was restored.');
+      }
+
+      const currentStores = readCurrentArchiveStores(userId);
+      const planned = applyWorkspaceArchiveImport(archivePreview, currentStores, archiveDecisions, archiveMode);
+      const writes: Array<[string, string | null]> = Object.entries(archivePreview.stores).flatMap(([store]) => {
+        if (store === 'aiGuideConversations') {
+          const current = currentStores.aiGuideConversations as AiGuideConversationArchiveRecord[];
+          const next = planned.aiGuideConversations as AiGuideConversationArchiveRecord[];
+          const nextById = new Map(next.map(item => [item.id, item]));
+          const allById = new Map([...current, ...next].map(item => [item.id, item]));
+          return Array.from(allById.values()).map(item => {
+            const retained = nextById.get(item.id);
+            const key = conversationKey(item.userId, item.book, item.chapter, item.translation);
+            return [key, retained ? JSON.stringify(retained.messages) : null] as [string, string | null];
+          });
+        }
+        const key = WORKSPACE_ARCHIVE_STORES[store as keyof typeof WORKSPACE_ARCHIVE_STORES];
+        if (!key) throw new Error('The archive contains an unsupported storage destination: ' + store + '.');
+        return [[key, JSON.stringify(planned[store as keyof typeof planned])] as [string, string | null]];
+      });
+
       persistWorkspaceArchiveWrites(window.localStorage, writes);
       if (Object.hasOwn(planned, 'drafts')) setDraftsByPassage(planned.drafts as PreviewDrafts);
       if (Object.hasOwn(planned, 'scriptureMarkup')) setPreviewMarkup(planned.scriptureMarkup as ReturnType<typeof readPreviewMarkup>);
@@ -1183,11 +1240,19 @@ function WorkspaceApp() {
       if (Object.hasOwn(planned, 'dossierVersions')) setSavedDossierVersions(planned.dossierVersions as TheologicalDossierVersion[]);
       if (Object.hasOwn(planned, 'wordStudies')) setWordStudies(planned.wordStudies as WordStudyRecord[]);
       if (Object.hasOwn(planned, 'deletedStudies')) setDeletedStudies(listDeletedStudies(window.localStorage));
+      if (Object.hasOwn(planned, 'aiGuideConversations')) window.dispatchEvent(new Event('ibs-ai-guide-conversations-updated'));
       if (Object.hasOwn(planned, 'drafts') || Object.hasOwn(planned, 'deletedStudies')) setLibraryAudit(null);
-      setArchiveNotice('Archive restored successfully. Local records were handled according to the selected conflict decisions.');
-      setArchiveFile(null); setArchivePreview(null); setArchiveReport(null); setArchiveDecisions({});
-    } catch (error) { setArchiveError(error instanceof Error ? error.message : 'The archive could not be restored.'); }
-    finally { setArchiveWorking(false); }
+      setArchiveNotice('Archive restored successfully. Local records and any included AI Guide conversations were handled according to the selected conflict decisions.');
+      setArchiveFile(null);
+      setArchivePreview(null);
+      setArchiveReport(null);
+      setArchiveDecisions({});
+      setArchiveWarningsAcknowledged(false);
+    } catch (error) {
+      setArchiveError(error instanceof Error ? error.message : 'The archive could not be restored.');
+    } finally {
+      setArchiveWorking(false);
+    }
   };
 
   const downloadDossierArchive = () => {

@@ -448,7 +448,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           {working ? 'Saving…' : 'Confirm merge and sync'}
         </button>
       </div>}
-      <p className="cloud-sync-footnote">The first cloud write requires this separate confirmation. Sign-in and preview are read-only.</p>
+      <p className="cloud-sync-footnote">{cloudConnected ? 'This browser workspace is already linked to this account. New study changes synchronise automatically; use Review cloud studies to inspect the current merge.' : 'The first cloud write requires this separate confirmation. Sign-in and the merge preview are read-only.'}</p>
     </section>}
   </div>;
 }

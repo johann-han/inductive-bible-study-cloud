@@ -1,4 +1,5 @@
 import { isWordStudyRecord } from './word-studies.mjs';
+import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
 
 const WORKSPACE_ARCHIVE_FORMAT = 'ibs-workspace-archive';
 const WORKSPACE_ARCHIVE_VERSION = 2;
@@ -71,7 +72,10 @@ const STORE_VALIDATORS = {
   wordStudies: value => Array.isArray(value) && value.length <= 5000 && value.every(isWordStudyRecord) && hasUniqueIds(value)
 };
 
-const VALID_TAGS = new Set(['key-word', 'repeated-idea', 'contrast', 'command', 'promise', 'question']);
+// Keep archive validation aligned with every observation and relationship tag
+// the Bible Reader actually supports. The previous six-tag list rejected the
+// default relationship colour palette and made normal workspace exports fail.
+const VALID_TAGS = new Set(SCRIPTURE_MARKUP_TYPES.map(type => type.id));
 const ASSESSMENTS = new Set(['unclassified', 'apparent_tension', 'complementary', 'unresolved', 'perceived_contradiction']);
 const STATUSES = new Set(['open', 'under_review', 'provisionally_addressed', 'researcher_resolved']);
 const HISTORY_EVENT_TYPES = new Set(['initial_position', 'interpretive_revision', 'assessment_change', 'resolution_proposed', 'resolution_revised', 'reopened', 'other']);

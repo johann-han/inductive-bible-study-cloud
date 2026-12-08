@@ -390,7 +390,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         {Object.entries(resolutions).length > 0 && <div className="cloud-sync-resolved-choices">
           <strong>Selected copies · awaiting confirmation</strong>
           <ul>{Object.entries(resolutions).map(([key, choice]) => <li key={key}>
-            <span>{key.replace('|', ' ')}</span>
+            <span>{key.replaceAll('|', ' ')}</span>
             <strong>{choice === 'local' ? 'Browser copy' : 'Cloud copy'}</strong>
           </li>)}</ul>
         </div>}

@@ -61,7 +61,7 @@ test('new IBS backup page uses workspace wording rather than legacy preview labe
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /Export or restore a saved IBS workspace archive/);
-  assert.match(app, /Workspace archive downloaded/);
+  assert.match(app, /Workspace archive download started/);
   assert.doesNotMatch(app, /Export this preview workspace/);
   assert.doesNotMatch(app, /Full preview workspace archive downloaded/);
 });

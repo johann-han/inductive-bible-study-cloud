@@ -7,6 +7,7 @@ import {
   applyWorkspaceArchiveImport,
   WORKSPACE_ARCHIVE_STORES
 } from './workspace-archive.mjs';
+import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
 
 const dossierVersion = {
   id: 'version-1', tensionKey: 'Genesis|1::creation', tensionId: 'tension-1',
@@ -68,6 +69,26 @@ test('exports a versioned workspace archive with exact per-store counts', () => 
   assert.equal(validated.counts.drafts, 1);
   assert.equal(validated.counts.wordStudies, 1);
   assert.equal(Object.keys(WORKSPACE_ARCHIVE_STORES).length, 12);
+});
+
+
+test('exports and restores every supported observation and relationship markup type and colour', () => {
+  const allTags = SCRIPTURE_MARKUP_TYPES.map(type => type.id);
+  const allColours = Object.fromEntries(allTags.map(tag => [tag, '#abcdef']));
+  const stores = {
+    ...sample(),
+    scriptureMarkup: { 'Genesis|1': { '1': allTags } },
+    wordMarkup: { 'Genesis|1': { '1': [{ start: 0, end: 5, tags: allTags }] } },
+    markupColors: allColours
+  };
+
+  const archive = buildWorkspaceArchive(stores, { exportedAt: '2026-12-08T08:00:00.000Z' });
+  const validated = validateWorkspaceArchive(archive);
+
+  assert.deepEqual(validated.stores.markupColors, allColours);
+  assert.deepEqual(validated.stores.scriptureMarkup['Genesis|1']['1'], allTags);
+  assert.deepEqual(validated.stores.wordMarkup['Genesis|1']['1'][0].tags, allTags);
+  assert.equal(allTags.some(tag => tag.startsWith('relationship-')), true);
 });
 
 test('rejects malformed JSON, unsupported versions, count tampering and unknown stores', () => {

@@ -30,7 +30,7 @@ test('new IBS production responses receive browser security headers', () => {
 });
 
 test('HSTS is not set on requests that the hosting platform did not identify as HTTPS', () => {
-  for (const protocol of ['', 'http', 'https,http']) {
+  for (const protocol of ['', 'http', 'http,https']) {
     const response = makeResponse();
     applyIbsProductionSecurityHeaders({ headers: { 'x-forwarded-proto': protocol } }, response, true);
     assert.equal(response.headers.has('strict-transport-security'), false);

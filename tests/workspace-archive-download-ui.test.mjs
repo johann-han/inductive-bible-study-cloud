@@ -46,7 +46,7 @@ test('archive preview shows passage-history warnings and blocks restore until ac
   assert.match(app, /Historical study-integrity warnings/);
   assert.match(app, /archivePreview\.warnings\.map/);
   assert.match(app, /archiveWarningsAcknowledged/);
-  assert.match(app, /disabled=\{archiveWorking \|\| Boolean\(archivePreview\.warnings\?\.length && !archiveWarningsAcknowledged\)\}/);
+  assert.match(app, /disabled=\{archiveWorking \|\| Boolean\(archivePreview\.warnings\?\.length && !archiveWarningsAcknowledged\) \|\| Boolean\(!archivePreview\.ownerUserId && !archiveOwnerAcknowledged\)\}/);
 });
 
 test('AI Guide refreshes the active transcript after a workspace archive restore', async () => {

@@ -1123,7 +1123,7 @@ function WorkspaceApp() {
       anchor.href = url; anchor.download = 'ibs-workspace-archive-' + new Date().toISOString().slice(0, 10) + '.json';
       document.body.appendChild(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setWorkspaceExportNotice('Downloaded a complete version-2 archive with ' + Object.keys(WORKSPACE_ARCHIVE_STORES).length + ' data stores.');
-      setArchiveNotice('Full preview workspace archive downloaded.'); setArchiveError('');
+      setArchiveNotice('Workspace archive downloaded.'); setArchiveError('');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The workspace archive could not be created.';
       setWorkspaceExportNotice(message);
@@ -1412,7 +1412,7 @@ function WorkspaceApp() {
         <div className="top-actions"><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
       </header>
       {view === 'archive' ? <section className="archive-workspace">
-        <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export this preview workspace or inspect a saved archive. No data changes until you explicitly restore.</p></div>
+        <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export or restore a saved IBS workspace archive. No data changes until you explicitly restore.</p></div>
         <section className="archive-card">
           <div><h2>Full workspace backup</h2><p>Studies and notes, Scripture and word markups, saved word studies, user cross-references, evidence, claim synthesis, doctrine reviews, theological tensions and dossier history.</p></div>
           <button type="button" className="primary-button" onClick={downloadWorkspaceArchive}>Download full archive</button>

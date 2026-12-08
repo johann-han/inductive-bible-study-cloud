@@ -11,7 +11,7 @@ For each resolvable passage, the user must choose one complete copy:
 - **Browser copy** keeps the current local study and writes that version to cloud storage.
 - **Cloud copy** imports the cloud study into the browser workspace and keeps that version in cloud storage.
 
-The choice also retains the selected copy's active/deleted state. A deleted copy remains in Recently Deleted; an active copy remains active. Conflicting version-history IDs are treated as a conflict rather than being deduplicated when their snapshots differ. The review can expand those history entries and compare the saved timestamp, active stage and first 500 characters of each study stage.
+The choice also retains the selected copy's active/deleted state. A deleted copy remains in Recently Deleted; an active copy remains active. Conflicting version-history IDs are treated as a conflict rather than being deduplicated when their snapshots differ. The review can expand those history entries and compare the saved timestamp, active stage and full text of each study stage. The conflict review uses a wider desktop panel, with one outer scroll area instead of a small nested conflict-list scroll box.
 
 These choices are per passage. The app does not silently combine competing stage notes or metadata into a synthetic record.
 

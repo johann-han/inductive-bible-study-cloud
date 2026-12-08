@@ -28,7 +28,8 @@ export function persistWorkspaceArchiveWrites(storage, writes) {
   try {
     for (const [key, value] of writes) {
       attempted.push(key);
-      if (value === null) storage.removeItem(key);\n      else storage.setItem(key, value);
+      if (value === null) storage.removeItem(key);
+      else storage.setItem(key, value);
     }
   } catch (error) {
     const rollbackErrors = [];

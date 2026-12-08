@@ -19,7 +19,7 @@
 .cloud-sync-counts strong{color:#203c2d;font-size:15px}
 .cloud-sync-preview p,.cloud-sync-footnote{font-size:12px;line-height:1.5;color:#59685f;margin:0}
 .cloud-sync-conflicts{background:#fff6f3;border:1px solid #f0d2ca;padding:11px;border-radius:9px;font-size:12px;color:#6b3730}
-.cloud-sync-conflicts ul{padding-left:18px;max-height:150px;overflow:auto}
+.cloud-sync-conflicts ul{padding-left:22px;max-height:none;overflow:visible;margin:10px 0}
 .cloud-sync-conflicts li{margin:5px 0;line-height:1.4}
 .cloud-sync-footnote{margin-top:14px;border-top:1px solid #e2e9e4;padding-top:11px}
 @media(max-width:700px){.cloud-sync-panel{position:fixed;top:72px;right:12px;width:calc(100vw - 24px);max-height:calc(100dvh - 90px)}}

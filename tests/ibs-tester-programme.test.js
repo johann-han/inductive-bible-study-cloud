@@ -61,7 +61,7 @@ test('account access and feedback are available in the new IBS navigation, not C
 });
 
 test('feedback is tied to the authenticated tester account and stored with release metadata', () => {
-  assert.match(server, /ensureActiveTester\(auth\.user\)/);
+  assert.match(server, /ensureActiveTester\(auth\.user, auth\.passwordAuthenticated\)/);
   assert.match(server, /ibs_tester_feedback/);
   assert.match(server, /app_version/);
   assert.match(server, /page_context/);
@@ -139,11 +139,13 @@ test('published new IBS APIs require an authenticated approved tester or configu
   assert.match(server, /publicApiPaths = new Set\(\['\/api\/config', '\/api\/access-requests'\]\)/);
   assert.match(server, /verifySupabaseRequestUser\(req\)/);
   assert.match(server, /if \(!accountBootstrapPath && !isConfiguredIbsAdmin\(auth\.user\)\)/);
-  assert.match(server, /await ensureActiveTester\(auth\.user\)/);
+  assert.match(server, /await ensureActiveTester\(auth\.user, auth\.passwordAuthenticated\)/);
 });
 
 test('IBS workspace and APIs require a Supabase password-authenticated session', () => {
   assert.ok(server.includes('function hasPasswordAuthMethod(accessToken, userId)'));
+  assert.ok(server.includes("methods.indexOf('password')"));
+  assert.ok(server.includes("allowedAfterPassword.has(method)"));
   assert.ok(server.includes("method.method === 'password'"));
   assert.ok(server.includes('passwordAuthenticated: hasPasswordAuthMethod(match[1], user.id)'));
   const testerActivation = server.slice(server.indexOf('async function ensureActiveTester'), server.indexOf('async function getTesterQuota'));

@@ -2597,9 +2597,10 @@ function WorkspaceApp() {
  * verification confirms an approved tester or configured administrator.
  */
 function IbsAccessGate({ children }: { children: React.ReactNode }) {
-  const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'unavailable'>('checking');
+  const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'password_required' | 'unavailable'>('checking');
   const [message, setMessage] = useState('');
   const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
+  const [passwordLoginRequired, setPasswordLoginRequired] = useState(false);
   // Supabase may refresh its access token while the user is working. Keep an
   // already-approved workspace mounted during that routine recheck so its
   // reader state and other in-memory UI state are not destroyed.
@@ -2615,6 +2616,13 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       });
       if (!adminResponse.ok) throw new Error('Your sign-in session could not be verified. Please sign in again.');
       const admin = await adminResponse.json();
+      if (admin.passwordAuthenticated === false) {
+        hasVerifiedAccessRef.current = false;
+        setPasswordLoginRequired(true);
+        setStatus('password_required');
+        return;
+      }
+      setPasswordLoginRequired(false);
       if (admin.isAdmin === true) {
         hasVerifiedAccessRef.current = true;
         setStatus('approved');
@@ -2654,6 +2662,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
     const initialAuthType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
     const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : ['recovery', 'reset'].includes(initialAuthType || '') ? 'reset' : null;
     const recoveryLinkDetected = initialRecoveryPurpose !== null;
+    let skipInitialRecoverySession = recoveryLinkDetected;
     if (initialRecoveryPurpose) {
       setRecoveryPurpose(initialRecoveryPurpose || 'reset');
       setStatus('recovery');
@@ -2679,8 +2688,11 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
             return;
           }
           if (event === 'INITIAL_SESSION') return;
-          if (session?.access_token) void verifyAccess(session.access_token);
-          else {
+          if (session?.access_token) {
+            if (skipInitialRecoverySession) return;
+            void verifyAccess(session.access_token);
+          } else {
+            skipInitialRecoverySession = false;
             hasVerifiedAccessRef.current = false;
             setStatus('signed_out');
             setMessage('');
@@ -2724,6 +2736,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       <div className="eyebrow">ACCOUNT VERIFICATION</div><h1>IBS access could not be verified</h1>
       <p>{message}</p><p>Please refresh the page or sign in again. The workspace will remain locked.</p>
     </section>}
+    {passwordLoginRequired && <section className="release-card account-auth-card" role="status"><div className="eyebrow">PASSWORD SIGN-IN REQUIRED</div><h1>Use your email and password</h1><p>The IBS workspace does not accept magic-link or email-code sign-ins. Sign out, then sign in with your email address and password. If you have not set a password, use Reset password first.</p></section>}
     <AccountPage />
   </main>;
 }

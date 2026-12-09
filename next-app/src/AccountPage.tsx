@@ -153,9 +153,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     let cancelled = false;
     const loadAccount = async () => {
       try {
-        const admin = await apiRequest<{ isAdmin: boolean }>('/api/admin/status', session.access_token);
+        const admin = await apiRequest<{ isAdmin: boolean; passwordAuthenticated: boolean }>('/api/admin/status', session.access_token);
         if (cancelled) return;
         setIsAdmin(admin.isAdmin);
+        if (!admin.passwordAuthenticated) return;
         if (!admin.isAdmin) {
           await apiRequest('/api/account/activate', session.access_token, { method: 'POST', body: '{}' });
           const limits = await apiRequest<{ quota: AiQuota }>('/api/account/limits', session.access_token);
@@ -244,9 +245,12 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     try {
       const result = await client.auth.updateUser({ password: newPassword });
       if (result.error) throw new Error(result.error.message);
+      const signOutResult = await client.auth.signOut();
       setNewPassword('');
       setMode('login');
-      setNotice('Your password has been updated. You can continue using the IBS.');
+      setNotice(signOutResult.error
+        ? 'Your password has been saved. Sign out, then sign in with your email and new password to continue.'
+        : 'Your password has been saved. Sign in with your email and new password to continue.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Password could not be updated.');
     } finally { setWorking(false); }

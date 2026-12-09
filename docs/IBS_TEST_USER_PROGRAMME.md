@@ -39,7 +39,7 @@ Configure the following variables on the **separate published new IBS service**:
 
 Do not put service keys or Cloudflare tokens in Vite variables, browser configuration, source control, or the client bundle.
 
-Supabase Auth must have email confirmation enabled, a verified SMTP sender configured, and the final new IBS URL added to its allowed redirect URLs. Public self-registration remains disabled: the public form only creates an access request. The administrator invitation endpoint sends the actual Supabase Auth invite only after a database seat has been reserved.
+Supabase Auth must have email confirmation enabled, a verified SMTP sender configured, and the final new IBS URL added to its allowed redirect URLs. The Auth minimum password length is 10 characters. Every account, including administrators, must authenticate with an email-and-password session before the server grants access to IBS APIs or mounts the study workspace. The server first validates the access token with Supabase Auth, then checks the signed JWT's `amr` (Authentication Methods Reference) claim for `method: password`. OTP, magic-link and invitation sessions do not unlock the workspace. Invitation and password-reset sessions can set a password, but the user is then signed out and must sign in again with that password. Public self-registration remains disabled: the public form only creates an access request. The administrator invitation endpoint sends the actual Supabase Auth invite only after a database seat has been reserved.
 
 ## Database migration
 
@@ -98,9 +98,10 @@ Official configuration references:
 2. Configure production SMTP, redirect URLs, administrator email and all server secrets.
 3. Submit an access request; verify that it appears only in the administrator queue.
 4. Approve a request; verify a single seat is reserved and the invitation goes to the new IBS URL.
-5. Accept the invitation, confirm email and sign in through Account & Registration.
-6. Verify account activation, password reset and sign-out.
-7. Submit feedback; verify it is saved with user ID, category, app version, page and timestamp.
-8. Verify that a second test user cannot read another user's study data or feedback.
-9. Exercise the AI endpoint; verify per-user daily limits, shared daily budget, failure quota release and daily reset.
-10. Confirm that production settings and feedback are never exposed to PR previews.
+5. Accept the invitation, confirm email, set a password of at least 10 characters and sign in through Account & Registration.
+6. Verify that OTP, magic-link and invitation sessions cannot access workspace APIs; after creating or resetting a password, the user must sign in with that password before the workspace opens.
+7. Verify account activation, password reset and sign-out.
+8. Submit feedback; verify it is saved with user ID, category, app version, page and timestamp.
+9. Verify that a second test user cannot read another user's study data or feedback.
+10. Exercise the AI endpoint; verify per-user daily limits, shared daily budget, failure quota release and daily reset.
+11. Confirm that production settings and feedback are never exposed to PR previews.

@@ -16,7 +16,8 @@ test('routine Supabase access revalidation does not unmount an already-approved 
   assert.match(app, /const hasVerifiedAccessRef = useRef\(false\)/);
   assert.match(app, /if \(!hasVerifiedAccessRef\.current\) setStatus\('verifying'\)/);
   assert.match(app, /hasVerifiedAccessRef\.current = true;\s*setStatus\('approved'\)/);
-  assert.match(app, /if \(session\?\.access_token\) void verifyAccess\(session\.access_token\)/);
+  assert.match(app, /if \(session\?\.access_token\) \{\s*if \(skipInitialRecoverySession\) return;\s*void verifyAccess\(session\.access_token\);/);
+  assert.match(app, /skipInitialRecoverySession = false;\s*hasVerifiedAccessRef\.current = false;/);
 });
 
 test('reader stores book, chapter and translation immediately when the user changes them', () => {

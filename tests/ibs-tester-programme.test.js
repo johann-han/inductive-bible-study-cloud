@@ -7,7 +7,6 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261206183433_ibs_test_user_programme.sql'), 'utf8');
-const passwordGateMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209082000_ibs_password_required_access.sql'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'next-app/src/App.tsx'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(root, 'next-app/src/CloudSyncPanel.tsx'), 'utf8');
@@ -143,30 +142,24 @@ test('published new IBS APIs require an authenticated approved tester or configu
   assert.match(server, /await ensureActiveTester\(auth\.user\)/);
 });
 
-test('IBS requires a password credential before granting tester or administrator access', () => {
-  assert.ok(passwordGateMigration.includes('auth.users'));
-  assert.ok(passwordGateMigration.includes('encrypted_password'));
-  assert.ok(passwordGateMigration.includes('security definer'));
-  assert.ok(passwordGateMigration.includes('revoke all on function public.ibs_user_has_password(uuid) from public, anon, authenticated'));
-  assert.ok(passwordGateMigration.includes('auth.uid() is not null and auth.uid() = p_user_id'));
-  assert.ok(passwordGateMigration.includes('grant execute on function public.ibs_user_has_password(uuid) to authenticated'));
-  assert.ok(server.includes('return { user, accessToken: match[1] }'));
-  assert.ok(server.includes("Authorization: 'Bearer ' + accessToken"));
-  assert.ok(server.includes('async function ibsUserHasPassword(userId, accessToken)'));
+test('IBS workspace and APIs require a Supabase password-authenticated session', () => {
+  assert.ok(server.includes('function hasPasswordAuthMethod(accessToken, userId)'));
+  assert.ok(server.includes("method.method === 'password'"));
+  assert.ok(server.includes('passwordAuthenticated: hasPasswordAuthMethod(match[1], user.id)'));
   const testerActivation = server.slice(server.indexOf('async function ensureActiveTester'), server.indexOf('async function getTesterQuota'));
-  assert.ok(testerActivation.includes('ibsUserHasPassword(user.id, accessToken)'));
+  assert.ok(testerActivation.includes('if (!passwordAuthenticated)'));
   assert.ok(testerActivation.includes('Set a password before accessing the IBS workspace.'));
   const globalGate = server.slice(server.indexOf('// In the published new IBS service'), server.indexOf('if (IS_PULL_REQUEST_PREVIEW'));
-  assert.ok(globalGate.includes("url.pathname !== '/api/admin/status' && !(await ibsUserHasPassword(auth.user.id, auth.accessToken))"));
+  assert.ok(globalGate.includes("url.pathname !== '/api/admin/status' && !auth.passwordAuthenticated"));
   const adminStatus = server.slice(server.indexOf("if (req.method === 'GET' && url.pathname === '/api/admin/status')"));
-  assert.ok(adminStatus.includes('hasPassword') && adminStatus.includes('ibsUserHasPassword(auth.user.id, auth.accessToken)'));
-  assert.ok(app.includes('admin.hasPassword === false'));
-  assert.ok(app.includes("setRecoveryPurpose('setup')"));
-  assert.ok(account.includes("initialRecoveryPurpose?: 'invite' | 'reset' | 'setup'"));
-  assert.ok(account.includes('Set a password to continue'));
-  assert.ok(account.includes('if (!admin.hasPassword)'));
-  assert.ok(account.includes("setRecoveryPurpose(initialRecoveryPurpose === 'invite' ? 'invite' : 'setup')"));
+  assert.ok(adminStatus.includes('passwordAuthenticated: auth.passwordAuthenticated'));
+  assert.ok(app.includes('admin.passwordAuthenticated === false'));
+  assert.ok(app.includes("setPasswordLoginRequired(true)"));
+  assert.ok(app.includes('PASSWORD SIGN-IN REQUIRED'));
+  assert.ok(account.includes("initialRecoveryPurpose?: 'invite' | 'reset'"));
   assert.ok(account.includes('newPassword.length < 10'));
+  assert.ok(account.includes('await client.auth.updateUser({ password: newPassword })'));
+  assert.ok(account.includes('await client.auth.signOut()'));
 });
 
 test('password recovery URL is captured before Supabase session initialisation and opens the password form', () => {
@@ -183,7 +176,7 @@ test('password recovery URL is captured before Supabase session initialisation a
   assert.match(account, /redirectTo\.searchParams\.set\('ibs_auth', 'reset'\)/);
   assert.ok(listener >= 0 && listener < sessionRead, 'access gate must subscribe before getSession');
   assert.match(gate, /initialRecoveryPurpose=\{recoveryPurpose\}/);
-  assert.match(account, /initialRecoveryPurpose\?: 'invite' \| 'reset' \| 'setup'/);
+  assert.match(account, /initialRecoveryPurpose\?: 'invite' \| 'reset'/);
   assert.match(account, /setMode\('recovery'\)/);
   assert.match(account, /mode === 'recovery'/);
   const accountEffect = account.slice(account.indexOf('export default function AccountPage'));

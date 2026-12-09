@@ -525,7 +525,7 @@ async function revokeTesterReservation(email) {
 }
 
 async function ibsUserHasPassword(userId, accessToken) {
-  const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\\/+$/, '');
+  const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   const anonKey = String(process.env.SUPABASE_ANON_KEY || '').trim();
   if (!supabaseUrl || !anonKey || !accessToken || !userId) {
     throw Object.assign(new Error('The account password status could not be verified.'), { statusCode: 503 });

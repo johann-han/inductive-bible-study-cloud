@@ -1032,7 +1032,7 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      const account = await ensureActiveTester(auth.user);
+      const account = await ensureActiveTester(auth.user, auth.accessToken);
       return send(res, 200, {
         ok: true,
         account: { email: account.email, status: account.status, aiRequestsPerDay: account.ai_requests_per_day }
@@ -1047,7 +1047,7 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      await ensureActiveTester(auth.user);
+      await ensureActiveTester(auth.user, auth.accessToken);
       const quota = await getTesterQuota(auth.user.id);
       return send(res, 200, { quota });
     } catch (error) {
@@ -1060,7 +1060,7 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      await ensureActiveTester(auth.user);
+      await ensureActiveTester(auth.user, auth.accessToken);
       if (!consumeTesterFeedbackLimit(auth.user.id)) {
         return send(res, 429, { error: 'The feedback submission limit has been reached. Please try again later.' });
       }
@@ -1222,7 +1222,7 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      const hasPassword = await ibsUserHasPassword(auth.user.id);
+      const hasPassword = await ibsUserHasPassword(auth.user.id, auth.accessToken);
       return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), hasPassword });
     } catch (error) {
       return send(res, error.statusCode || 503, { error: error.message || 'Account password status could not be verified.' });
@@ -1549,7 +1549,7 @@ const server = http.createServer(async (req, res) => {
     let quotaReservation = null;
     let reservedNeurons = 0;
     try {
-      await ensureActiveTester(auth.user);
+      await ensureActiveTester(auth.user, auth.accessToken);
       const body = await readJson(req, 48000);
       const question = String(body.question || '').trim().slice(0, 5000);
       if (!question) return send(res, 400, { error: 'Enter a question for the AI study guide.' });

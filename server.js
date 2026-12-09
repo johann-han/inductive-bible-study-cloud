@@ -524,6 +524,18 @@ async function revokeTesterReservation(email) {
   }
 }
 
+async function ibsUserHasPassword(userId) {
+  if (!userId) return false;
+  const result = await supabaseServiceRequest('/rest/v1/rpc/ibs_user_has_password', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId })
+  });
+  if (typeof result !== 'boolean') {
+    throw Object.assign(new Error('The account password status could not be verified.'), { statusCode: 503 });
+  }
+  return result;
+}
+
 async function testerAccountForUser(userId) {
   const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
   url.searchParams.set('select', 'id,email,user_id,status,ai_requests_per_day');
@@ -539,6 +551,9 @@ async function ensureActiveTester(user) {
   const email = String(user.email || '').trim().toLowerCase();
   const confirmed = !!(user.email_confirmed_at || user.confirmed_at);
   if (!confirmed) throw Object.assign(new Error('Confirm your email address before accessing the test programme.'), { statusCode: 403 });
+  if (!(await ibsUserHasPassword(user.id))) {
+    throw Object.assign(new Error('Set a password before accessing the IBS workspace.'), { statusCode: 403 });
+  }
 
   let account = await testerAccountForUser(user.id);
   if (account && account.status === 'active') return account;
@@ -638,6 +653,9 @@ const server = http.createServer(async (req, res) => {
       const auth = await verifySupabaseRequestUser(req);
       if (auth.error) return send(res, auth.status || 401, { error: auth.error });
       const accountBootstrapPath = url.pathname === '/api/account/activate' || url.pathname === '/api/admin/status';
+      if (url.pathname !== '/api/admin/status' && !(await ibsUserHasPassword(auth.user.id))) {
+        return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
+      }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
         try {
           await ensureActiveTester(auth.user);
@@ -1187,7 +1205,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/admin/status') {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
-    return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user) });
+    try {
+      const hasPassword = await ibsUserHasPassword(auth.user.id);
+      return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), hasPassword });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Account password status could not be verified.' });
+    }
   }
 
   if (req.method === 'GET' && url.pathname === '/api/admin/access-requests') {

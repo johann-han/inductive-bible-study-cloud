@@ -101,7 +101,7 @@ Official configuration references:
 5. Accept the invitation, confirm email, set a password of at least 10 characters and sign in through Account & Registration.
 6. Verify that OTP, magic-link and invitation sessions cannot access workspace APIs; after creating or resetting a password, the user must sign in with that password before the workspace opens.
 7. Verify account activation, password reset and sign-out.
-7. Submit feedback; verify it is saved with user ID, category, app version, page and timestamp.
-8. Verify that a second test user cannot read another user's study data or feedback.
-9. Exercise the AI endpoint; verify per-user daily limits, shared daily budget, failure quota release and daily reset.
-10. Confirm that production settings and feedback are never exposed to PR previews.
+8. Submit feedback; verify it is saved with user ID, category, app version, page and timestamp.
+9. Verify that a second test user cannot read another user's study data or feedback.
+10. Exercise the AI endpoint; verify per-user daily limits, shared daily budget, failure quota release and daily reset.
+11. Confirm that production settings and feedback are never exposed to PR previews.

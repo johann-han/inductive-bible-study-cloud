@@ -12,7 +12,7 @@ type Props = {
   drafts: PreviewDrafts;
   wordStudies: WordStudyRecord[];
   initialTranslation: BibleTranslation;
-  onOpenVerse: (book: string, chapter: number, verse: number) => void;
+  onOpenVerse: (book: string, chapter: number, verse: number, translation: 'BSB' | 'KJV') => void;
   onOpenStudy: (book: string, chapter: number, stage: 'observe' | 'interpret' | 'doctrine' | 'apply') => void;
 };
 
@@ -197,7 +197,7 @@ export default function GlobalSearchPage({
           {bibleResponse.results.map(result => <article className="global-search-result-card" key={result.id}>
             <div className="global-search-result-meta"><span className="global-search-kind scripture">SCRIPTURE</span><strong>{result.book} {result.chapter}:{result.verse}</strong><span>{result.testament === 'OT' ? 'Old Testament' : 'New Testament'}</span></div>
             <p>{result.excerpt}</p>
-            <div className="global-search-result-actions"><button type="button" className="text-button" onClick={() => onOpenVerse(result.book, result.chapter, result.verse)}>Open in Bible reader →</button></div>
+            <div className="global-search-result-actions"><button type="button" className="text-button" onClick={() => onOpenVerse(result.book, result.chapter, result.verse, searchTranslation)}>Open in Bible reader →</button></div>
           </article>)}
         </div>
         {bibleResponse.truncated && <p className="global-search-more">Showing the first 100 matches. Narrow the search by testament or use a more specific phrase.</p>}
@@ -220,7 +220,7 @@ export default function GlobalSearchPage({
           {wordStudyResults.map(record => <article className="global-search-result-card" key={record.id}>
             <div className="global-search-result-meta"><span className="global-search-kind words">WORD STUDY</span><strong>{record.lemma} · {record.strongsId}</strong><span>{record.reference.book} {record.reference.chapter}:{record.reference.verse}</span></div>
             <p>{record.gloss || record.englishWord || record.notes || 'Saved word-study entry'}</p>
-            <div className="global-search-result-actions"><button type="button" className="text-button" onClick={() => onOpenVerse(record.reference.book, record.reference.chapter, record.reference.verse)}>Open verse →</button></div>
+            <div className="global-search-result-actions"><button type="button" className="text-button" onClick={() => onOpenVerse(record.reference.book, record.reference.chapter, record.reference.verse, searchTranslation)}>Open verse →</button></div>
           </article>)}
         </div>
       </section>}

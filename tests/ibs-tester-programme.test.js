@@ -144,10 +144,14 @@ test('published new IBS APIs require an authenticated approved tester or configu
 
 test('password recovery URL is captured before Supabase session initialisation and opens the password form', () => {
   const gate = app.slice(app.indexOf('function IbsAccessGate'));
-  const hashCapture = gate.indexOf("new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type')");
+  const hashCapture = gate.indexOf("new URLSearchParams(window.location.hash.replace(/^#/, ''))");
+  const queryCapture = gate.indexOf("new URLSearchParams(window.location.search)");
   const sessionRead = gate.indexOf('supabase.auth.getSession()');
   const listener = gate.indexOf('supabase.auth.onAuthStateChange');
-  assert.ok(hashCapture >= 0 && hashCapture < sessionRead, 'access gate must capture recovery type before getSession');
+  assert.ok(hashCapture >= 0 && hashCapture < sessionRead, 'access gate must capture hash recovery type before getSession');
+  assert.ok(queryCapture >= 0 && queryCapture < sessionRead, 'access gate must capture invitation PKCE marker before getSession');
+  assert.match(gate, /queryParams\.get\('ibs_auth'\)/);
+  assert.match(server, /redirectUrl\.searchParams\.set\('ibs_auth', 'invite'\)/);
   assert.ok(listener >= 0 && listener < sessionRead, 'access gate must subscribe before getSession');
   assert.match(gate, /initialRecoveryPurpose=\{recoveryPurpose\}/);
   assert.match(account, /initialRecoveryPurpose\?: 'invite' \| 'reset'/);

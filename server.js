@@ -513,7 +513,7 @@ async function reserveTesterSeat(email) {
 
 async function activateExistingTesterAccount(email, userId) {
   if (!email || !userId) throw Object.assign(new Error('The existing account could not be linked to the tester place.'), { statusCode: 502 });
-  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
   url.searchParams.set('email', 'eq.' + String(email).trim().toLowerCase());
   url.searchParams.set('status', 'eq.invited');
   const rows = await supabaseServiceRequest(url.pathname + url.search, {

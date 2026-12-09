@@ -2649,8 +2649,10 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
     let unsubscribe: (() => void) | undefined;
     // Capture the recovery type before Supabase processes the one-time URL
     // and removes its hash fragment from the browser address.
-    const initialAuthType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
-    const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : initialAuthType === 'recovery' ? 'reset' : null;
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const queryParams = new URLSearchParams(window.location.search);
+    const initialAuthType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
+    const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : ['recovery', 'reset'].includes(initialAuthType || '') ? 'reset' : null;
     const recoveryLinkDetected = initialRecoveryPurpose !== null;
     if (initialRecoveryPurpose) {
       setRecoveryPurpose(initialRecoveryPurpose || 'reset');

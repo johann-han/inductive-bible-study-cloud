@@ -94,8 +94,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     let unsubscribe: (() => void) | null = null;
     // The outer access gate may already have consumed Supabase's URL hash,
     // so accept the recovery purpose explicitly from that gate as well.
-    const authType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
-    const detectedRecoveryPurpose = initialRecoveryPurpose || (authType === 'invite' ? 'invite' : authType === 'recovery' ? 'reset' : null);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const queryParams = new URLSearchParams(window.location.search);
+    const authType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
+    const detectedRecoveryPurpose = initialRecoveryPurpose || (authType === 'invite' ? 'invite' : ['recovery', 'reset'].includes(authType || '') ? 'reset' : null);
     if (detectedRecoveryPurpose) {
       setMode('recovery');
       setRecoveryPurpose(detectedRecoveryPurpose);
@@ -223,7 +225,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     if (!client || !email.trim()) return;
     setWorking(true); setError(''); setNotice('');
     try {
-      const result = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + window.location.pathname });
+      const redirectTo = new URL(window.location.origin + window.location.pathname);
+      redirectTo.searchParams.set('ibs_auth', 'reset');
+      const result = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirectTo.toString() });
       if (result.error) throw new Error(result.error.message);
       setNotice('Password reset instructions have been sent, if the account exists.');
     } catch (reason) {

@@ -422,6 +422,9 @@ async function sendIbsInvitation(email, serviceKey) {
   let redirectUrl;
   try {
     redirectUrl = new URL(redirectTo);
+    // Preserve the invitation intent through Supabase PKCE callbacks. The
+    // callback code is returned in the query string, not necessarily the hash.
+    redirectUrl.searchParams.set('ibs_auth', 'invite');
   } catch (_) {
     return { ok: false, status: 503, error: 'The invitation redirect URL is not valid.' };
   }

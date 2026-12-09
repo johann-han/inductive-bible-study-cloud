@@ -153,8 +153,14 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     let cancelled = false;
     const loadAccount = async () => {
       try {
-        const admin = await apiRequest<{ isAdmin: boolean }>('/api/admin/status', session.access_token);
+        const admin = await apiRequest<{ isAdmin: boolean; hasPassword: boolean }>('/api/admin/status', session.access_token);
         if (cancelled) return;
+        if (!admin.hasPassword) {
+          setIsAdmin(admin.isAdmin);
+          setMode('recovery');
+          setRecoveryPurpose(initialRecoveryPurpose === 'invite' ? 'invite' : 'setup');
+          return;
+        }
         setIsAdmin(admin.isAdmin);
         if (!admin.isAdmin) {
           await apiRequest('/api/account/activate', session.access_token, { method: 'POST', body: '{}' });

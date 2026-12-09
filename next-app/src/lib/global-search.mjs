@@ -70,6 +70,7 @@ export function buildBibleSearchIndex(payload) {
   }
 
   const records = [];
+  const canonicalOrder = new Map(BIBLE_BOOKS.map((book, index) => [book.name, index + 1]));
   payload.books.forEach((bookRow, bookIndex) => {
     if (!bookRow || typeof bookRow !== 'object') return;
     const bookName = String(bookRow.commonName || bookRow.name || '').trim();
@@ -91,7 +92,7 @@ export function buildBibleSearchIndex(payload) {
           book: canonicalBook.name,
           bookId: String(bookRow.id || canonicalBook.helloAoId),
           testament: canonicalBook.testament,
-          bookOrder: canonicalBook.order || bookIndex + 1,
+          bookOrder: canonicalOrder.get(canonicalBook.name) || bookIndex + 1,
           chapter: chapterNumber,
           verse: verseNumber,
           text

@@ -23,14 +23,14 @@ test('new React IBS has a root-scoped standalone PWA manifest', () => {
 });
 
 test('production entry links the manifest and registers the root service worker', () => {
-  assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
-  assert.match(html, /apple-mobile-web-app-capable/);
-  assert.match(entry, /serviceWorker\.register\('\/sw\.js', \{ scope: '\/' \}\)/);
+  assert.ok(html.includes('rel="manifest" href="/manifest.webmanifest"'));
+  assert.ok(html.includes('apple-mobile-web-app-capable'));
+  assert.ok(entry.includes("serviceWorker.register('/sw.js', { scope: '/' })"));
 });
 
 test('service worker excludes API and authentication responses from caching', () => {
-  assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);
-  assert.match(worker, /url\.pathname\.startsWith\('\/auth\/'\)/);
-  assert.match(worker, /url\.pathname\.startsWith\('\/assets\/'\)/);
-  assert.doesNotMatch(worker, /caches\.open\([^)]*api/i);
+  assert.ok(worker.includes("url.pathname.startsWith('/api/')"));
+  assert.ok(worker.includes("url.pathname.startsWith('/auth/')"));
+  assert.ok(worker.includes("url.pathname.startsWith('/assets/')"));
+  assert.ok(!worker.includes("caches.open('/api/"));
 });

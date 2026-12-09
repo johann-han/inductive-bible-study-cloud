@@ -342,7 +342,7 @@ async function verifySupabaseRequestUser(req, authConfig = {}) {
     if (!response.ok) return { error: 'Your sign-in session is invalid or has expired.', status: 401 };
     const user = await response.json().catch(() => ({}));
     if (!user || !user.id || !user.email) return { error: 'Could not verify your account.', status: 401 };
-    return { user, accessToken: match[1] };
+    return { user, passwordAuthenticated: hasPasswordAuthMethod(match[1], user.id) };
   } catch (_) {
     return { error: 'Could not verify your sign-in session right now.', status: 503 };
   }
@@ -524,32 +524,18 @@ async function revokeTesterReservation(email) {
   }
 }
 
-async function ibsUserHasPassword(userId, accessToken) {
-  const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const anonKey = String(process.env.SUPABASE_ANON_KEY || '').trim();
-  if (!supabaseUrl || !anonKey || !accessToken || !userId) {
-    throw Object.assign(new Error('The account password status could not be verified.'), { statusCode: 503 });
+function hasPasswordAuthMethod(accessToken, userId) {
+  // verifySupabaseRequestUser calls Supabase Auth's /user endpoint before this
+  // claim is inspected, so the token signature and user identity are verified.
+  try {
+    const parts = String(accessToken || '').split('.');
+    if (parts.length !== 3) return false;
+    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (claims.sub !== userId || claims.role !== 'authenticated') return false;
+    return Array.isArray(claims.amr) && claims.amr.some(method => method && method.method === 'password');
+  } catch (_) {
+    return false;
   }
-  const response = await fetch(supabaseUrl + '/rest/v1/rpc/ibs_user_has_password', {
-    method: 'POST',
-    headers: {
-      apikey: anonKey,
-      Authorization: 'Bearer ' + accessToken,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ p_user_id: userId }),
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) {
-    throw Object.assign(new Error('The account password status could not be verified.'), {
-      statusCode: response.status === 401 ? 401 : 503
-    });
-  }
-  const result = await response.json().catch(() => null);
-  if (typeof result !== 'boolean') {
-    throw Object.assign(new Error('The account password status could not be verified.'), { statusCode: 503 });
-  }
-  return result;
 }
 
 async function testerAccountForUser(userId) {
@@ -561,13 +547,13 @@ async function testerAccountForUser(userId) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
-async function ensureActiveTester(user, accessToken) {
+async function ensureActiveTester(user, passwordAuthenticated) {
   const serviceKey = getSupabaseServiceKey();
   if (!serviceKey) throw Object.assign(new Error('The production tester service is not configured.'), { statusCode: 503 });
   const email = String(user.email || '').trim().toLowerCase();
   const confirmed = !!(user.email_confirmed_at || user.confirmed_at);
   if (!confirmed) throw Object.assign(new Error('Confirm your email address before accessing the test programme.'), { statusCode: 403 });
-  if (!(await ibsUserHasPassword(user.id, accessToken))) {
+  if (!passwordAuthenticated) {
     throw Object.assign(new Error('Set a password before accessing the IBS workspace.'), { statusCode: 403 });
   }
 
@@ -669,12 +655,12 @@ const server = http.createServer(async (req, res) => {
       const auth = await verifySupabaseRequestUser(req);
       if (auth.error) return send(res, auth.status || 401, { error: auth.error });
       const accountBootstrapPath = url.pathname === '/api/account/activate' || url.pathname === '/api/admin/status';
-      if (url.pathname !== '/api/admin/status' && !(await ibsUserHasPassword(auth.user.id, auth.accessToken))) {
+      if (url.pathname !== '/api/admin/status' && !(await !auth.passwordAuthenticated)) {
         return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
       }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
         try {
-          await ensureActiveTester(auth.user, auth.accessToken);
+          await ensureActiveTester(auth.user, auth.passwordAuthenticated);
         } catch (error) {
           return send(res, error.statusCode || 403, { error: error.message || 'An approved IBS test account is required.' });
         }
@@ -1032,7 +1018,7 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      const account = await ensureActiveTester(auth.user, auth.accessToken);
+      const account = await ensureActiveTester(auth.user, auth.passwordAuthenticated);
       return send(res, 200, {
         ok: true,
         account: { email: account.email, status: account.status, aiRequestsPerDay: account.ai_requests_per_day }
@@ -1047,7 +1033,7 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      await ensureActiveTester(auth.user, auth.accessToken);
+      await ensureActiveTester(auth.user, auth.passwordAuthenticated);
       const quota = await getTesterQuota(auth.user.id);
       return send(res, 200, { quota });
     } catch (error) {
@@ -1060,7 +1046,7 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      await ensureActiveTester(auth.user, auth.accessToken);
+      await ensureActiveTester(auth.user, auth.passwordAuthenticated);
       if (!consumeTesterFeedbackLimit(auth.user.id)) {
         return send(res, 429, { error: 'The feedback submission limit has been reached. Please try again later.' });
       }
@@ -1222,8 +1208,8 @@ const server = http.createServer(async (req, res) => {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     try {
-      const hasPassword = await ibsUserHasPassword(auth.user.id, auth.accessToken);
-      return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), hasPassword });
+      const hasPassword = await !auth.passwordAuthenticated;
+      return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), passwordAuthenticated: auth.passwordAuthenticated });
     } catch (error) {
       return send(res, error.statusCode || 503, { error: error.message || 'Account password status could not be verified.' });
     }
@@ -1549,7 +1535,7 @@ const server = http.createServer(async (req, res) => {
     let quotaReservation = null;
     let reservedNeurons = 0;
     try {
-      await ensureActiveTester(auth.user, auth.accessToken);
+      await ensureActiveTester(auth.user, auth.passwordAuthenticated);
       const body = await readJson(req, 48000);
       const question = String(body.question || '').trim().slice(0, 5000);
       if (!question) return send(res, 400, { error: 'Enter a question for the AI study guide.' });

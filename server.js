@@ -11,6 +11,7 @@ const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response');
 const { applyIbsProductionSecurityHeaders } = require('./lib/http-security-headers');
+const { hasPasswordAuthMethod } = require('./lib/supabase-auth-method');
 
 let azureSqlStore = null;
 
@@ -521,26 +522,6 @@ async function revokeTesterReservation(email) {
     });
   } catch (error) {
     console.error('IBS tester reservation rollback failed:', error.message || error);
-  }
-}
-
-function hasPasswordAuthMethod(accessToken, userId) {
-  // verifySupabaseRequestUser calls Supabase Auth's /user endpoint before this
-  // claim is inspected, so the token signature and user identity are verified.
-  try {
-    const parts = String(accessToken || '').split('.');
-    if (parts.length !== 3) return false;
-    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    if (claims.sub !== userId || claims.role !== 'authenticated' || !Array.isArray(claims.amr)) return false;
-    const methods = claims.amr.map(entry => entry && entry.method).filter(method => typeof method === 'string');
-    const passwordIndex = methods.indexOf('password');
-    if (passwordIndex < 0) return false;
-    // Supabase orders AMR entries newest first. Allow token refresh and MFA
-    // factors after password, but reject a later passwordless primary sign-in.
-    const allowedAfterPassword = new Set(['token_refresh', 'totp', 'mfa/totp', 'mfa/phone', 'mfa/webauthn', 'mfa/recovery_code']);
-    return methods.slice(0, passwordIndex).every(method => allowedAfterPassword.has(method));
-  } catch (_) {
-    return false;
   }
 }
 

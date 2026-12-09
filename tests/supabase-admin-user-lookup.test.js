@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { findSupabaseAuthUserByEmail } = require('../lib/supabase-admin-user-lookup');
 
 function jsonResponse(payload, ok = true, status = 200) {

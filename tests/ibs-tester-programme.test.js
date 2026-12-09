@@ -36,7 +36,7 @@ test('tester invitations reserve a database-controlled seat before an invitation
   assert.match(migration, /reserve_ibs_tester_invite/);
   assert.match(migration, /for update/);
   assert.match(migration, /status in \('invited', 'active', 'suspended'\)/);
-  assert.match(server, /const reservation = await reserveTesterSeat\(String\(request\.email/);
+  assert.match(server, /const reservation = await reserveTesterSeat\(email\)/);
   assert.match(server, /const reservation = await reserveTesterSeat\(email\)/);
   assert.match(server, /The approved tester cohort is full/);
 });

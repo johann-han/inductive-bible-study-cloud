@@ -2599,7 +2599,7 @@ function WorkspaceApp() {
 function IbsAccessGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'unavailable'>('checking');
   const [message, setMessage] = useState('');
-  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
+  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset' | 'setup'>('reset');
   // Supabase may refresh its access token while the user is working. Keep an
   // already-approved workspace mounted during that routine recheck so its
   // reader state and other in-memory UI state are not destroyed.
@@ -2615,6 +2615,12 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       });
       if (!adminResponse.ok) throw new Error('Your sign-in session could not be verified. Please sign in again.');
       const admin = await adminResponse.json();
+      if (admin.hasPassword === false) {
+        hasVerifiedAccessRef.current = false;
+        setRecoveryPurpose('setup');
+        setStatus('recovery');
+        return;
+      }
       if (admin.isAdmin === true) {
         hasVerifiedAccessRef.current = true;
         setStatus('approved');
@@ -2652,7 +2658,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const queryParams = new URLSearchParams(window.location.search);
     const initialAuthType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
-    const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : ['recovery', 'reset'].includes(initialAuthType || '') ? 'reset' : null;
+    const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : initialAuthType === 'setup' ? 'setup' : ['recovery', 'reset'].includes(initialAuthType || '') ? 'reset' : null;
     const recoveryLinkDetected = initialRecoveryPurpose !== null;
     if (initialRecoveryPurpose) {
       setRecoveryPurpose(initialRecoveryPurpose || 'reset');

@@ -148,7 +148,10 @@ test('IBS requires a password credential before granting tester or administrator
   assert.ok(passwordGateMigration.includes('encrypted_password'));
   assert.ok(passwordGateMigration.includes('security definer'));
   assert.ok(passwordGateMigration.includes('revoke all on function public.ibs_user_has_password(uuid) from public, anon, authenticated'));
-  assert.ok(passwordGateMigration.includes('auth.uid() = p_user_id') && passwordGateMigration.includes('grant execute on function public.ibs_user_has_password(uuid) to authenticated'));
+  assert.ok(passwordGateMigration.includes('auth.uid() is not null and auth.uid() = p_user_id'));
+  assert.ok(passwordGateMigration.includes('grant execute on function public.ibs_user_has_password(uuid) to authenticated'));
+  assert.ok(server.includes('return { user, accessToken: match[1] }'));
+  assert.ok(server.includes("Authorization: 'Bearer ' + accessToken"));
   assert.ok(server.includes('async function ibsUserHasPassword(userId, accessToken)'));
   const testerActivation = server.slice(server.indexOf('async function ensureActiveTester'), server.indexOf('async function getTesterQuota'));
   assert.ok(testerActivation.includes('ibsUserHasPassword(user.id, accessToken)'));

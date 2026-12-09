@@ -48,7 +48,7 @@ type AiQuota = {
   neurons_remaining: number;
 };
 
-type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset' | 'setup' };
+type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset' };
 
 async function apiRequest<T>(url: string, token?: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -69,7 +69,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<SupabaseSession | null>(null);
   const [mode, setMode] = useState<'login' | 'request' | 'reset' | 'recovery'>(initialRecoveryPurpose ? 'recovery' : 'login');
-  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset' | 'setup'>(initialRecoveryPurpose || 'reset');
+  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>(initialRecoveryPurpose || 'reset');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -97,7 +97,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const queryParams = new URLSearchParams(window.location.search);
     const authType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
-    const detectedRecoveryPurpose = initialRecoveryPurpose || (authType === 'invite' ? 'invite' : authType === 'setup' ? 'setup' : ['recovery', 'reset'].includes(authType || '') ? 'reset' : null);
+    const detectedRecoveryPurpose = initialRecoveryPurpose || (authType === 'invite' ? 'invite' : ['recovery', 'reset'].includes(authType || '') ? 'reset' : null);
     if (detectedRecoveryPurpose) {
       setMode('recovery');
       setRecoveryPurpose(detectedRecoveryPurpose);
@@ -153,15 +153,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     let cancelled = false;
     const loadAccount = async () => {
       try {
-        const admin = await apiRequest<{ isAdmin: boolean; hasPassword: boolean }>('/api/admin/status', session.access_token);
+        const admin = await apiRequest<{ isAdmin: boolean; passwordAuthenticated: boolean }>('/api/admin/status', session.access_token);
         if (cancelled) return;
-        if (!admin.hasPassword) {
-          setIsAdmin(admin.isAdmin);
-          setMode('recovery');
-          setRecoveryPurpose(initialRecoveryPurpose === 'invite' ? 'invite' : 'setup');
-          return;
-        }
         setIsAdmin(admin.isAdmin);
+        if (!admin.passwordAuthenticated) return;
         if (!admin.isAdmin) {
           await apiRequest('/api/account/activate', session.access_token, { method: 'POST', body: '{}' });
           const limits = await apiRequest<{ quota: AiQuota }>('/api/account/limits', session.access_token);
@@ -250,9 +245,12 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     try {
       const result = await client.auth.updateUser({ password: newPassword });
       if (result.error) throw new Error(result.error.message);
+      const signOutResult = await client.auth.signOut();
       setNewPassword('');
       setMode('login');
-      setNotice('Your password has been updated. You can continue using the IBS.');
+      setNotice(signOutResult.error
+        ? 'Your password has been saved. Sign out, then sign in with your email and new password to continue.'
+        : 'Your password has been saved. Sign in with your email and new password to continue.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Password could not be updated.');
     } finally { setWorking(false); }
@@ -357,10 +355,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     {notice && <p className="release-alert release-alert-success" role="status">{notice}</p>}
     {mode === 'recovery' ? <section className="release-card account-auth-card">
       <div className="release-form">
-        <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : recoveryPurpose === 'setup' ? 'Set a password to continue' : 'Choose a new password'}</h2>
+        <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
         <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>
         <label>New password<input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password"/></label>
-        <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose !== 'reset' ? 'Create account password' : 'Update password'}</button>
+        <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose === 'invite' ? 'Create account password' : 'Update password'}</button>
       </div>
     </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">

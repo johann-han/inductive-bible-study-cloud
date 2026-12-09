@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261206183433_ibs_test_user_programme.sql'), 'utf8');
+const passwordGateMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20261209082000_ibs_password_required_access.sql'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'next-app/src/App.tsx'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(root, 'next-app/src/CloudSyncPanel.tsx'), 'utf8');
@@ -140,6 +141,27 @@ test('published new IBS APIs require an authenticated approved tester or configu
   assert.match(server, /verifySupabaseRequestUser\(req\)/);
   assert.match(server, /if \(!accountBootstrapPath && !isConfiguredIbsAdmin\(auth\.user\)\)/);
   assert.match(server, /await ensureActiveTester\(auth\.user\)/);
+});
+
+test('IBS requires a password credential before granting tester or administrator access', () => {
+  assert.match(passwordGateMigration, /auth\\.users/);
+  assert.match(passwordGateMigration, /encrypted_password/);
+  assert.match(passwordGateMigration, /security definer/);
+  assert.match(passwordGateMigration, /revoke all on function public\\.ibs_user_has_password\\(uuid\\) from public, anon, authenticated/);
+  assert.match(passwordGateMigration, /grant execute on function public\\.ibs_user_has_password\\(uuid\\) to service_role/);
+  assert.match(server, /async function ibsUserHasPassword\\(userId\\)/);
+  const testerActivation = server.slice(server.indexOf('async function ensureActiveTester'), server.indexOf('async function getTesterQuota'));
+  assert.match(testerActivation, /ibsUserHasPassword\\(user\\.id\\)/);
+  assert.match(testerActivation, /Set a password before accessing the IBS workspace/);
+  const globalGate = server.slice(server.indexOf('// In the published new IBS service'), server.indexOf('if (IS_PULL_REQUEST_PREVIEW'));
+  assert.match(globalGate, /url\\.pathname !== '\/api\/admin\/status' && !\\(await ibsUserHasPassword\\(auth\\.user\\.id\\)\\)/);
+  const adminStatus = server.slice(server.indexOf("if (req.method === 'GET' && url.pathname === '/api/admin/status')"));
+  assert.match(adminStatus, /hasPassword/);
+  assert.match(app, /admin\\.hasPassword === false/);
+  assert.match(app, /setRecoveryPurpose\\('setup'\\)/);
+  assert.match(account, /initialRecoveryPurpose\\?: 'invite' \\| 'reset' \\| 'setup'/);
+  assert.match(account, /Set a password to continue/);
+  assert.match(account, /newPassword\\.length < 10/);
 });
 
 test('password recovery URL is captured before Supabase session initialisation and opens the password form', () => {

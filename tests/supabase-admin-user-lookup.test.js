@@ -102,3 +102,30 @@ test('existing-account lookup validates email and required server configuration'
     error => error.statusCode === 503
   );
 });
+
+test('administrator approval links confirmed existing accounts instead of sending a duplicate invite', () => {
+  const server = fs.readFileSync(require.resolve('../server'), 'utf8');
+  const actionStart = server.indexOf('const accessRequestAction');
+  const actionEnd = server.indexOf("if (req.method === 'GET' && url.pathname === '/api/config')", actionStart);
+  const action = server.slice(actionStart, actionEnd);
+  assert.match(server, /findSupabaseAuthUserByEmail/);
+  assert.match(server, /activateExistingTesterAccount\(email, existingUser\.id\)/);
+  assert.match(action, /existingUser && !\(existingUser\.email_confirmed_at \|\| existingUser\.confirmed_at\)/);
+  assert.match(action, /if \(existingUser\)[\s\S]*?activateExistingTesterAccount/);
+  assert.match(action, /else \{[\s\S]*?sendIbsInvitation\(email, serviceKey\)/);
+  assert.match(action, /existingAccountLinked\s*\?\s*\{ status: 'approved'/);
+  assert.match(action, /The existing account for ' \+ request\.email \+ ' has been approved and linked/);
+});
+
+test('existing-account tester linking only activates the reserved invitation row and binds its Auth user id', () => {
+  const server = fs.readFileSync(require.resolve('../server'), 'utf8');
+  const start = server.indexOf('async function activateExistingTesterAccount');
+  const end = server.indexOf('async function revokeTesterReservation', start);
+  const linker = server.slice(start, end);
+  assert.match(linker, /email', 'eq\.' \+ String\(email\)\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(linker, /status', 'eq\.invited/);
+  assert.match(linker, /user_id: userId/);
+  assert.match(linker, /status: 'active'/);
+  assert.match(linker, /activated_at: new Date\(\)\.toISOString\(\)/);
+  assert.match(linker, /if \(!account \|\| account\.user_id !== userId \|\| account\.status !== 'active'\)/);
+});

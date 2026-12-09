@@ -39,7 +39,7 @@ Configure the following variables on the **separate published new IBS service**:
 
 Do not put service keys or Cloudflare tokens in Vite variables, browser configuration, source control, or the client bundle.
 
-Supabase Auth must have email confirmation enabled, a verified SMTP sender configured, and the final new IBS URL added to its allowed redirect URLs. Public self-registration remains disabled: the public form only creates an access request. The administrator invitation endpoint sends the actual Supabase Auth invite only after a database seat has been reserved.
+Supabase Auth must have email confirmation enabled, a verified SMTP sender configured, and the final new IBS URL added to its allowed redirect URLs. The Auth minimum password length is 10 characters. Every account, including administrators, must have a non-empty Supabase Auth password credential before the server grants access to IBS APIs or mounts the study workspace. The check reads `auth.users.encrypted_password` through a narrowly scoped `SECURITY DEFINER` RPC whose execute privilege is granted only to `service_role`; passwordless magic-link/OTP sessions are not sufficient. Users without a password are routed to the mandatory password-setup form. Public self-registration remains disabled: the public form only creates an access request. The administrator invitation endpoint sends the actual Supabase Auth invite only after a database seat has been reserved.
 
 ## Database migration
 
@@ -52,7 +52,7 @@ For a **fresh project**, apply the corresponding repository migration files in o
 
 The published new IBS uses the existing production Supabase `study_records` table for cloud study data. The new Node storage adapter sends the verified user's access token to PostgREST, forces the owner ID from the verified session and relies on the existing owner-scoped RLS policies. This keeps the Azure SQL evaluation database out of production.
 
-**Applied on 6 December 2026** to the production Supabase project `oepxacbujcyecslsodak` (the project named “johann-han's Inductive Study App”). The migration is recorded as `ibs_test_user_programme` at version `20261206183433`, matching the repository filename `supabase/migrations/20261206183433_ibs_test_user_programme.sql`. The SQL stored in the production migration history was verified to be byte-for-byte identical to that file. Post-migration checks confirmed all four new tables exist with RLS enabled, neither `anon` nor `authenticated` has table privileges or RPC execution rights, and only `service_role` has the required permissions. The default settings row was verified as 10 places, five AI requests per user per day and a 10,000-neuron shared daily budget.
+**Applied on 6 December 2026** to the production Supabase project `oepxacbujcyecslsodak` (the project named “johann-han's Inductive Study App”). The migration is recorded as `ibs_test_user_programme` at version `20261206183433`, matching the repository filename `supabase/migrations/20261206183433_ibs_test_user_programme.sql`. The SQL stored in the production migration history was verified to be byte-for-byte identical to that file. The subsequent password gate migration `20261209082000_ibs_password_required_access` must also be applied to this production project before deploying the corresponding server code; it has not yet been applied. Post-migration checks confirmed all four new tables exist with RLS enabled, neither `anon` nor `authenticated` has table privileges or RPC execution rights, and only `service_role` has the required permissions. The default settings row was verified as 10 places, five AI requests per user per day and a 10,000-neuron shared daily budget.
 
 The migration was applied to the **production Supabase project used by the published new IBS**, not the Azure SQL evaluation database. The pre-existing `ibs_access_requests` table and owner-scoped `study_records` RLS policies were also verified before application. No full schema import was run over existing production data.
 
@@ -72,7 +72,8 @@ The production tester tables and grants are installed, but Supabase Auth deliver
 2. Enable email confirmations in **Authentication → Providers → Email**.
 3. Configure a verified custom SMTP sender in **Authentication → SMTP Settings** and use a sender on a trusted domain. The custom SMTP service must be able to deliver invitation and password-recovery messages.
 4. Add the exact deployed new IBS origin to **Authentication → URL Configuration → Redirect URLs** and set the Site URL appropriately. Set the Render variable `IBS_INVITE_REDIRECT_URL` to the same final new-IBS URL. Access-request notification emails derive their `/admin` link from this configured origin; when it is absent or invalid, the existing `https://study.woordvanlewe.co.za/admin` fallback is used.
-5. The initial administrator is `ibs-admin@woordvanlewe.co.za`. Create/invite this account in production Supabase Auth, ensure the user accepts the invitation and confirms the email, and verify the address matches `IBS_ADMIN_EMAILS`.
+5. Apply `supabase/migrations/20261209082000_ibs_password_required_access.sql` to the intended production project and verify the function is executable by `service_role` only. Do not deploy the server-side password gate before this migration is installed.
+6. The initial administrator is `ibs-admin@woordvanlewe.co.za`. Create/invite this account in production Supabase Auth, ensure the user accepts the invitation and confirms the email, and verify the address matches `IBS_ADMIN_EMAILS`.
 
 The production Security Advisor currently reports **Leaked Password Protection Disabled**. Supabase documentation says checking new passwords against HaveIBeenPwned is available on the Pro plan and above. Enable it in the Auth password settings if the project plan supports it. Until then, keep the app's 10-character minimum and configure the strongest password requirements available in Auth settings. This is a hardening warning, not evidence of unauthorised access or a failure of the database RLS checks.
 
@@ -98,8 +99,9 @@ Official configuration references:
 2. Configure production SMTP, redirect URLs, administrator email and all server secrets.
 3. Submit an access request; verify that it appears only in the administrator queue.
 4. Approve a request; verify a single seat is reserved and the invitation goes to the new IBS URL.
-5. Accept the invitation, confirm email and sign in through Account & Registration.
-6. Verify account activation, password reset and sign-out.
+5. Accept the invitation, confirm email, set a password of at least 10 characters and sign in through Account & Registration.
+6. Verify that a passwordless Auth session is blocked at the password-setup screen and cannot access workspace APIs, while a password-backed session can activate the approved tester.
+7. Verify account activation, password reset and sign-out.
 7. Submit feedback; verify it is saved with user ID, category, app version, page and timestamp.
 8. Verify that a second test user cannot read another user's study data or feedback.
 9. Exercise the AI endpoint; verify per-user daily limits, shared daily budget, failure quota release and daily reset.

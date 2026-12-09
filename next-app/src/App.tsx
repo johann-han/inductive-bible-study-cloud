@@ -2689,12 +2689,10 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           }
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) {
-            if (skipInitialRecoverySession) {
-              skipInitialRecoverySession = false;
-              return;
-            }
+            if (skipInitialRecoverySession) return;
             void verifyAccess(session.access_token);
           } else {
+            skipInitialRecoverySession = false;
             hasVerifiedAccessRef.current = false;
             setStatus('signed_out');
             setMessage('');

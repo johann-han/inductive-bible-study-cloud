@@ -161,6 +161,8 @@ test('IBS requires a password credential before granting tester or administrator
   assert.ok(app.includes("setRecoveryPurpose('setup')"));
   assert.ok(account.includes("initialRecoveryPurpose?: 'invite' | 'reset' | 'setup'"));
   assert.ok(account.includes('Set a password to continue'));
+  assert.ok(account.includes('if (!admin.hasPassword)'));
+  assert.ok(account.includes("setRecoveryPurpose(initialRecoveryPurpose === 'invite' ? 'invite' : 'setup')"));
   assert.ok(account.includes('newPassword.length < 10'));
 });
 

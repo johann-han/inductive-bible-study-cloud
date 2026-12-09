@@ -655,7 +655,7 @@ const server = http.createServer(async (req, res) => {
       const auth = await verifySupabaseRequestUser(req);
       if (auth.error) return send(res, auth.status || 401, { error: auth.error });
       const accountBootstrapPath = url.pathname === '/api/account/activate' || url.pathname === '/api/admin/status';
-      if (url.pathname !== '/api/admin/status' && !(await !auth.passwordAuthenticated)) {
+      if (url.pathname !== '/api/admin/status' && !auth.passwordAuthenticated) {
         return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
       }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
@@ -1207,12 +1207,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/admin/status') {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
-    try {
-      const hasPassword = await !auth.passwordAuthenticated;
-      return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), passwordAuthenticated: auth.passwordAuthenticated });
-    } catch (error) {
-      return send(res, error.statusCode || 503, { error: error.message || 'Account password status could not be verified.' });
-    }
+    return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), passwordAuthenticated: auth.passwordAuthenticated });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/admin/access-requests') {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { BIBLE_BOOKS } from './lib/bible.mjs';
 import type { BibleTranslation, PreviewDrafts } from './lib/bible.mjs';
 import type { WordStudyRecord } from './lib/word-studies.mjs';
@@ -79,7 +80,7 @@ export default function GlobalSearchPage({
     searchesWordStudies && submittedQuery ? searchWordStudies(wordStudies, submittedQuery).slice(0, 50) : []
   ), [wordStudies, searchesWordStudies, submittedQuery]);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const value = query.trim();
     if (value.replace(/^"|"$/g, '').trim().length < 2) {
@@ -104,7 +105,7 @@ export default function GlobalSearchPage({
   const isLoading = searchesScripture && scriptureStatus === 'loading';
   const isReadyForEmptyState = submittedQuery && !isLoading &&
     (!searchesScripture || scriptureStatus === 'ready' || scriptureStatus === 'error') &&
-    !hasStudyResults && !hasWordStudyResults && !hasScriptureResults;
+    !hasStudyResults && !hasWordStudyResults && !hasScriptureResults && !scriptureError;
 
   return <section className="global-search-page">
     <div className="global-search-heading">

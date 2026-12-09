@@ -124,7 +124,9 @@ test('only an approved administrator can view and review access requests', () =>
   assert.match(server, /url\.pathname === '\/api\/admin\/access-requests'/);
   assert.match(server, /isConfiguredIbsAdmin\(auth\.user\)/);
   assert.match(server, /accessRequestAction/);
-  assert.match(server, /sendIbsInvitation\(String\(request\.email/);
+  assert.match(server, /findSupabaseAuthUserByEmail/);
+  assert.match(server, /sendIbsInvitation\(email, serviceKey\)/);
+  assert.match(server, /activateExistingTesterAccount\(email, existingUser\.id\)/);
   assert.match(server, /status: 'invited'/);
   assert.match(server, /status: 'declined'/);
 });

@@ -76,9 +76,17 @@ export default function GlobalSearchPage({
     searchesStudies && submittedQuery ? searchStudyNotes(drafts, submittedQuery, { limit: 100 }) : []
   ), [drafts, searchesStudies, submittedQuery]);
 
-  const wordStudyResults = useMemo(() => (
-    searchesWordStudies && submittedQuery ? searchWordStudies(wordStudies, submittedQuery).slice(0, 50) : []
-  ), [wordStudies, searchesWordStudies, submittedQuery]);
+  const wordStudyResults = useMemo(() => {
+    if (!searchesWordStudies || !submittedQuery) return [];
+    const quotedPhrase = submittedQuery.length >= 2 &&
+      submittedQuery.startsWith('"') && submittedQuery.endsWith('"');
+    if (quotedPhrase) return searchWordStudies(wordStudies, submittedQuery.slice(1, -1)).slice(0, 50);
+    const terms = submittedQuery.trim().toLocaleLowerCase().split(/\\s+/).filter(Boolean);
+    return terms.reduce(
+      (records, term) => searchWordStudies(records, term),
+      wordStudies
+    ).slice(0, 50);
+  }, [wordStudies, searchesWordStudies, submittedQuery]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

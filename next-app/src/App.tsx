@@ -1608,11 +1608,12 @@ function WorkspaceApp() {
         drafts={draftsByPassage}
         wordStudies={wordStudies}
         initialTranslation={translation}
-        onOpenVerse={(targetBook, targetChapter, targetVerse) => {
-          if (targetBook !== book || targetChapter !== chapter) {
+        onOpenVerse={(targetBook, targetChapter, targetVerse, targetTranslation) => {
+          if (targetBook !== book || targetChapter !== chapter || targetTranslation !== translation) {
             referenceNavigationRef.current = { book: targetBook, chapter: targetChapter, start: targetVerse, end: targetVerse };
             setBook(targetBook);
             setChapter(targetChapter);
+            setTranslation(targetTranslation);
           } else {
             setSelectedVerseNumbers([targetVerse]);
           }

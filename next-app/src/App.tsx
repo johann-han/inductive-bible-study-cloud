@@ -1510,27 +1510,7 @@ function WorkspaceApp() {
         <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'search' ? 'Search' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'account' ? 'Account & registration' : view === 'feedback' ? 'Test-user feedback' : view === 'ai' ? 'AI Study Guide' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
         <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
       </header>
-      {view === 'search' ? <GlobalSearchPage
-        drafts={draftsByPassage}
-        wordStudies={wordStudies}
-        initialTranslation={translation}
-        onOpenVerse={(targetBook, targetChapter, targetVerse) => {
-          if (targetBook !== book || targetChapter !== chapter) {
-            referenceNavigationRef.current = { book: targetBook, chapter: targetChapter, start: targetVerse, end: targetVerse };
-            setBook(targetBook);
-            setChapter(targetChapter);
-          } else {
-            setSelectedVerseNumbers([targetVerse]);
-          }
-          setView('reader');
-        }}
-        onOpenStudy={(targetBook, targetChapter, targetStage) => {
-          setBook(targetBook);
-          setChapter(targetChapter);
-          setStage(targetStage);
-          setView('study');
-        }}
-      /> : view === 'archive' ? <section className="archive-workspace">
+      {view === 'archive' ? <section className="archive-workspace">
         <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export or restore a saved IBS workspace archive. No data changes until you explicitly restore.</p></div>
         <section className="archive-card">
           <div><h2>Full workspace backup</h2><p>Studies and notes, Scripture and word markups, saved word studies, user cross-references, evidence, claim synthesis, doctrine reviews, theological tensions and dossier history.</p></div>
@@ -1624,7 +1604,27 @@ function WorkspaceApp() {
           </div>}
         </section>
         <p className="dashboard-preview-note"><strong>Study storage:</strong> {storageCopy.dashboardNote}</p>
-      </section> : view === 'library' ? <section className="library-view">
+      </section> : view === 'search' ? <GlobalSearchPage
+        drafts={draftsByPassage}
+        wordStudies={wordStudies}
+        initialTranslation={translation}
+        onOpenVerse={(targetBook, targetChapter, targetVerse) => {
+          if (targetBook !== book || targetChapter !== chapter) {
+            referenceNavigationRef.current = { book: targetBook, chapter: targetChapter, start: targetVerse, end: targetVerse };
+            setBook(targetBook);
+            setChapter(targetChapter);
+          } else {
+            setSelectedVerseNumbers([targetVerse]);
+          }
+          setView('reader');
+        }}
+        onOpenStudy={(targetBook, targetChapter, targetStage) => {
+          setBook(targetBook);
+          setChapter(targetChapter);
+          setStage(targetStage);
+          setView('study');
+        }}
+      /> : view === 'library' ? <section className="library-view">
         <div className="library-header"><div><div className="eyebrow">{storageCopy.sectionEyebrow}</div><h1>Study library</h1><p>{storageCopy.libraryDescription}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Return to Scripture</button></div>
         <div className="library-recovery-tabs" role="tablist" aria-label="Study library sections">
           <button type="button" role="tab" aria-selected={librarySection === 'active'} className={librarySection === 'active' ? 'active' : ''} onClick={() => {setLibrarySection('active');setLibraryNotice('');}}>Active studies <span>{allPreviewLibraryEntries.length}</span></button>

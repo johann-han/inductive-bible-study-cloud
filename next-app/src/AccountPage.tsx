@@ -94,7 +94,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     let unsubscribe: (() => void) | null = null;
     // The outer access gate may already have consumed Supabase's URL hash,
     // so accept the recovery purpose explicitly from that gate as well.
-    const authType = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('type');
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const queryParams = new URLSearchParams(window.location.search);
+    const authType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
     const detectedRecoveryPurpose = initialRecoveryPurpose || (authType === 'invite' ? 'invite' : authType === 'recovery' ? 'reset' : null);
     if (detectedRecoveryPurpose) {
       setMode('recovery');

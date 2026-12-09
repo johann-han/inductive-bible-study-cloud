@@ -15,6 +15,7 @@ const feedback = fs.readFileSync(path.join(root, 'next-app/src/FeedbackPage.tsx'
 const supabaseStore = fs.readFileSync(path.join(root, 'lib/supabase-study-store.js'), 'utf8');
 const productionSchema = fs.readFileSync(path.join(root, 'supabase_schema.sql'), 'utf8');
 const { extractCloudflareAssistantText } = require('../lib/cloudflare-ai-response');
+const { hasPasswordAuthMethod } = require('../lib/supabase-auth-method');
 
 test('tester programme starts with a controlled ten-seat cohort and bounded AI defaults', () => {
   assert.match(migration, /values \(1, 10, 5, 10000\)/);
@@ -142,11 +143,27 @@ test('published new IBS APIs require an authenticated approved tester or configu
   assert.match(server, /await ensureActiveTester\(auth\.user, auth\.passwordAuthenticated\)/);
 });
 
+test('Supabase password authentication requires password as the latest primary method', () => {
+  const makeToken = claims => {
+    const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    return encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode(claims) + '.verified-signature';
+  };
+  const claims = amr => ({ sub: 'user-123', role: 'authenticated', amr });
+  const entry = method => ({ method, timestamp: 100 });
+  assert.equal(hasPasswordAuthMethod(makeToken(claims([entry('password')])), 'user-123'), true);
+  assert.equal(hasPasswordAuthMethod(makeToken(claims([entry('token_refresh'), entry('password')])), 'user-123'), true);
+  assert.equal(hasPasswordAuthMethod(makeToken(claims([entry('totp'), entry('password')])), 'user-123'), true);
+  assert.equal(hasPasswordAuthMethod(makeToken(claims([entry('otp'), entry('password')])), 'user-123'), false);
+  assert.equal(hasPasswordAuthMethod(makeToken(claims([entry('magiclink'), entry('password')])), 'user-123'), false);
+  assert.equal(hasPasswordAuthMethod(makeToken(claims([entry('invite')])), 'user-123'), false);
+  assert.equal(hasPasswordAuthMethod(makeToken(claims([entry('oauth')])), 'user-123'), false);
+  assert.equal(hasPasswordAuthMethod(makeToken({ ...claims([entry('password')]), sub: 'other-user' }), 'user-123'), false);
+  assert.equal(hasPasswordAuthMethod(makeToken({ ...claims([entry('password')]), role: 'anon' }), 'user-123'), false);
+  assert.equal(hasPasswordAuthMethod('not-a-jwt', 'user-123'), false);
+});
+
 test('IBS workspace and APIs require a Supabase password-authenticated session', () => {
-  assert.ok(server.includes('function hasPasswordAuthMethod(accessToken, userId)'));
-  assert.ok(server.includes("methods.indexOf('password')"));
-  assert.ok(server.includes("allowedAfterPassword.has(method)"));
-  assert.ok(server.includes("method.method === 'password'"));
+  assert.ok(server.includes("require('./lib/supabase-auth-method')"));
   assert.ok(server.includes('passwordAuthenticated: hasPasswordAuthMethod(match[1], user.id)'));
   const testerActivation = server.slice(server.indexOf('async function ensureActiveTester'), server.indexOf('async function getTesterQuota'));
   assert.ok(testerActivation.includes('if (!passwordAuthenticated)'));

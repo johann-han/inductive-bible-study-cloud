@@ -9,7 +9,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select auth.uid() = p_user_id and exists (
+  select auth.uid() is not null and auth.uid() = p_user_id and exists (
     select 1
     from auth.users u
     where u.id = p_user_id

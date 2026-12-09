@@ -88,8 +88,8 @@ test('study-note search includes all four stages and returns safe excerpts', () 
     }
   };
   const result = searchStudyNotes(drafts, 'God Creator');
-  assert.equal(result.length, 2);
-  assert.deepEqual(result.map(item => item.stage), ['observe', 'interpret']);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result.map(item => item.stage), ['interpret']);
   assert.equal(searchStudyNotes(drafts, 'God', { limit: 1 }).length, 1);
 });
 

@@ -2706,7 +2706,6 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
         if (result.error) throw new Error(result.error.message);
         if (cancelled) return;
         if (recoveryLinkDetected) {
-          if (result.data.session?.access_token) skipInitialRecoverySession = false;
           setRecoveryPurpose(initialRecoveryPurpose);
           setStatus('recovery');
         } else if (result.data.session?.access_token) {

@@ -531,8 +531,14 @@ function hasPasswordAuthMethod(accessToken, userId) {
     const parts = String(accessToken || '').split('.');
     if (parts.length !== 3) return false;
     const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    if (claims.sub !== userId || claims.role !== 'authenticated') return false;
-    return Array.isArray(claims.amr) && claims.amr.some(method => method && method.method === 'password');
+    if (claims.sub !== userId || claims.role !== 'authenticated' || !Array.isArray(claims.amr)) return false;
+    const methods = claims.amr.map(entry => entry && entry.method).filter(method => typeof method === 'string');
+    const passwordIndex = methods.indexOf('password');
+    if (passwordIndex < 0) return false;
+    // Supabase orders AMR entries newest first. Allow token refresh and MFA
+    // factors after password, but reject a later passwordless primary sign-in.
+    const allowedAfterPassword = new Set(['token_refresh', 'totp', 'mfa/totp', 'mfa/phone', 'mfa/webauthn', 'mfa/recovery_code']);
+    return methods.slice(0, passwordIndex).every(method => allowedAfterPassword.has(method));
   } catch (_) {
     return false;
   }

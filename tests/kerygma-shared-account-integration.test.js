@@ -1,0 +1,45 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+
+const ibsApp = read('next-app/src/App.tsx');
+const ibsAuth = read('next-app/src/lib/ibs-auth.ts');
+const kerygmaApp = read('sermon-preview/app.js');
+
+test('IBS provides direct navigation to Kerygma from both its sidebar and top bar', () => {
+  assert.match(ibsApp, /href="\/sermon-preview\/index\.html"/);
+  assert.match(ibsApp, /window\.location\.assign\('\/sermon-preview\/index\.html'\)/);
+});
+
+test('Kerygma provides a direct return link to the IBS workspace', () => {
+  assert.match(kerygmaApp, /makeButton\('IBS Workspace ↗'[\s\S]*?window\.location\.assign\('\/'\)/);
+});
+
+test('IBS and Kerygma explicitly use the same Supabase auth storage key', () => {
+  const storageKeyExpression = /storageKey:\s*'sb-'\s*\+\s*projectRef\s*\+\s*'-auth-token'/;
+  assert.match(ibsAuth, storageKeyExpression);
+  assert.match(kerygmaApp, storageKeyExpression);
+  assert.match(ibsAuth, /new URL\(url\)\.hostname\.split\('\.'\)\[0\]/);
+  assert.match(kerygmaApp, /new URL\(config\.supabaseUrl\)\.hostname\.split\('\.'\)\[0\]/);
+});
+
+test('Kerygma reads the shared IBS session on startup but does not sync cloud sermons automatically', () => {
+  const startupStart = kerygmaApp.indexOf('// Kerygma and IBS are served from the same origin.');
+  const startupEnd = kerygmaApp.indexOf('window.KerygmaRebuild =', startupStart);
+  assert.ok(startupStart >= 0 && startupEnd > startupStart);
+  const startup = kerygmaApp.slice(startupStart, startupEnd);
+  assert.match(startup, /auth\.getSession\(\)/);
+  assert.doesNotMatch(startup, /previewCloudSermons|syncCloudSermons|confirmSync/);
+  assert.match(kerygmaApp, /Confirm and sync sermons/);
+});
+
+test('Kerygma sign-out explains that the shared session applies to both applications', () => {
+  assert.match(kerygmaApp, /Sign out of both apps/);
+  assert.match(kerygmaApp, /Sign out of both IBS and Kerygma on this browser/);
+});

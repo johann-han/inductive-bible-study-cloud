@@ -2304,7 +2304,7 @@
       'Source: ' + source.source,
       'Retrieved at: ' + source.retrievedAt,
       source.modified ? 'The text was manually edited after retrieval; do not describe it as an unchanged source extract.' : 'The supplied text matches the text captured at retrieval.'
-    ].join('\\n');
+    ].join('\n');
   }
 
   function generationPrompt(profile, sermon) {
@@ -2312,17 +2312,17 @@
     const prompts = {
       exegesis: {
         system: common + ' Analyse wording, connectives, grammar and syntax only when supported by the supplied text, literary structure, immediate and wider context, and historical background only when established. Acknowledge the imported Observe and Interpretation work instead of repeating a generic worksheet. Return JSON with context and keywords.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nExisting context:\n' + sermon.context + '\nExisting keyword notes:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nExisting context:\n' + sermon.context + '\nExisting keyword notes:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'OBJECT', properties: { context: { type: 'STRING' }, keywords: { type: 'STRING' } }, propertyOrdering: ['context', 'keywords'] }
       },
       bigIdea: {
         system: common + ' Use the established interpretation and doctrinal conclusions to formulate the exegetical subject, exegetical complement, one memorable homiletical Big Idea and a clear sermon aim. Distinguish the ancient-text idea from the contemporary proposition. Return only the requested JSON.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nContext:\n' + sermon.context + '\nKeywords:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nContext:\n' + sermon.context + '\nKeywords:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'OBJECT', properties: { exeSubject: { type: 'STRING' }, exeComplement: { type: 'STRING' }, bigIdea: { type: 'STRING' }, aim: { type: 'STRING' } }, propertyOrdering: ['exeSubject', 'exeComplement', 'bigIdea', 'aim'] }
       },
       outline: {
         system: common + ' Create a structured 3–4 point homiletical outline grounded in the passage divisions. Use the imported IBS passage outline and verse maps to preserve textual boundaries, but do not assume the literary outline is automatically the sermon outline. Each point needs a precise reference, clear homiletical statement and explanatory notes tied to the text. Return only a JSON array.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nApproved Big Idea: ' + sermon.bigIdea + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nApproved Big Idea: ' + sermon.bigIdea + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'ARRAY', items: { type: 'OBJECT', properties: { reference: { type: 'STRING' }, statement: { type: 'STRING' }, notes: { type: 'STRING' } }, propertyOrdering: ['reference', 'statement', 'notes'] } }
       },
       applications: {

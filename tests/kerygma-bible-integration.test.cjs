@@ -171,6 +171,6 @@ test('Kerygma administrator status, Bible retrieval and protected assets use pre
   assert.match(server, /url\.pathname !== '\/api\/admin\/status'[\s\S]*url\.pathname !== '\/api\/kerygma\/bible-passage'/);
   assert.match(server, /url\.pathname === '\/api\/admin\/status'[\s\S]*verifySupabaseRequestUser\(req, IS_PULL_REQUEST_PREVIEW \?/);
   assert.match(server, /url\.pathname === '\/api\/kerygma\/bible-passage'[\s\S]*verifySupabaseRequestUser\(req, IS_PULL_REQUEST_PREVIEW \?/);
-  assert.match(server, /staticRoute\.requiresKerygmaAdmin && \(IS_NEXT_PRODUCTION \|\| IS_PULL_REQUEST_PREVIEW\)/);
+  assert.match(server, /staticRoute\.requiresKerygmaAdmin && \(IS_NEXT_APP_PRODUCTION \|\| IS_PULL_REQUEST_PREVIEW\)/);
   assert.match(server, /Kerygma preview access requires isolated preview credentials/);
 });

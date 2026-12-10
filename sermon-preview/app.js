@@ -1997,7 +1997,7 @@
     const ownerNote = el('p', 'import-warning');
     ownerNote.hidden = !ownerMismatch;
     ownerNote.textContent = ownerMismatch
-      ? 'This backup belongs to a different signed-in account. Restore is blocked to prevent mixing one account’s sermon records with another account’s local workspace. Open the Current Studio with the matching account first.'
+      ? 'This backup belongs to a different signed-in account. Restore is blocked to prevent mixing one account’s sermon records with another account’s local workspace. Open Kerygma from the IBS Workspace with the matching account first.'
       : '';
     dialog.appendChild(ownerNote);
 
@@ -2150,7 +2150,7 @@
       throw new Error('Kerygma could not read the IBS sign-in session. Open Account & Sync, sign in with your invited IBS account, and retry the AI action. Details: ' + detail);
     }
     const token = result.data?.session?.access_token;
-    if (!token) throw new Error('You are not signed in to IBS on this Kerygma preview. Open Account & Sync and sign in with your invited IBS account. Signing in does not start cloud synchronisation.');
+    if (!token) throw new Error('You are not signed in to IBS on this browser. Open Account & Sync or switch to IBS Workspace and sign in. The session is shared by both apps; signing in does not start cloud synchronisation.');
     return token;
   }
 
@@ -2693,7 +2693,7 @@
           });
           previewDetails.appendChild(localList);
         } else if (!previewResult.accountSwitch) {
-          previewDetails.appendChild(el('p', 'cloud-account-preview-line', 'No local sermons are stored in this preview browser.'));
+          previewDetails.appendChild(el('p', 'cloud-account-preview-line', 'No local sermons are stored for Kerygma on this browser.'));
         }
 
         if (previewResult.cloudSermonPreviews.length) {
@@ -2842,7 +2842,7 @@
       try {
         const result = await supabaseClient.auth.signOut();
         if (result.error) throw result.error;
-        state.cloudStatus = 'Signed out — local preview copy retained';
+        state.cloudStatus = 'Signed out of IBS and Kerygma · local sermon copy retained';
         state.cloudTone = 'warning';
         modal.remove();
         render();

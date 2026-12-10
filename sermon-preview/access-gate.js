@@ -4,7 +4,8 @@
   const root = document.getElementById('kerygma-rebuild-root');
   const APP_SCRIPTS = [
     '/sermon-preview/cloud-sync.js?v=admin-gated-20261210',
-    '/sermon-preview/data.js?v=admin-gated-20261210',
+    '/sermon-preview/data.js?v=bible-integration-20261210',
+    '/sermon-preview/bible-integration.js?v=bible-integration-20261210',
     '/sermon-preview/archive.js?v=admin-gated-20261210',
     '/sermon-preview/claim-review.js?v=admin-gated-20261210',
     '/sermon-preview/cloud-adapter.js?v=admin-gated-20261210',

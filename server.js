@@ -669,6 +669,9 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname !== '/api/admin/status' && !auth.passwordAuthenticated) {
         return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
       }
+      if (url.pathname === '/api/kerygma/sermon-ai' && !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
+      }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
         try {
           await ensureActiveTester(auth.user, auth.passwordAuthenticated);
@@ -1452,7 +1455,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/healthz') {
     return send(res, 200, { status: 'ok' });
   }
-  if (req.method === 'POST' && url.pathname === '/api/sermon-ai') {
+  if (req.method === 'POST' && (url.pathname === '/api/sermon-ai' || url.pathname === '/api/kerygma/sermon-ai')) {
     const hasGemini = Boolean(process.env.GEMINI_API_KEY);
     const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY);
     if (!hasGemini && !hasOpenRouter) {

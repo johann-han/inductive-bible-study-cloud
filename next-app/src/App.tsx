@@ -2312,6 +2312,32 @@ function WorkspaceApp() {
             <div className="reader-footer"><span>Text source: {bible?.source || 'Bible text provider'} · Strong’s annotations are {showStrongs ? 'on' : 'off'}.</span></div>
               </div>
             </div>
+            {selectedTextMarkup && <div className="selected-text-markup-dock" role="region" aria-label="Quick markup for selected Scripture text">
+              <div className="selected-text-markup-heading">
+                <div className="selected-text-markup-context">
+                  <span className="eyebrow">SELECTED TEXT · {book} {chapter}:{selectedTextMarkup.verse}</span>
+                  <strong>“{selectedTextMarkup.text}”</strong>
+                  <small>Choose a category to mark these words without leaving the passage.</small>
+                </div>
+                <button type="button" className="selected-text-markup-clear" onClick={() => { setSelectedTextMarkup(null); window.getSelection()?.removeAllRanges(); }} aria-label="Clear selected text">Clear ×</button>
+              </div>
+              <div className="selected-text-markup-options" role="toolbar" aria-label="Observation markup categories">
+                {observationMarkupTypes.map(type => {
+                  const active = (previewWordMarkup[passageDraftKey]?.[String(selectedTextMarkup.verse)] || []).some(range =>
+                    range.start === selectedTextMarkup.start && range.end === selectedTextMarkup.end && range.tags.includes(type.id)
+                  );
+                  return <button key={type.id} type="button"
+                    className={active ? 'selected-text-markup-chip active' : 'selected-text-markup-chip'}
+                    aria-pressed={active}
+                    title={type.label + (active ? ' · remove from selected text' : ' · apply to selected text')}
+                    onClick={() => setPreviewWordMarkup(previous =>
+                      toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)
+                    )}>
+                    <span className="markup-symbol">{type.symbol}</span>{type.label}
+                  </button>;
+                })}
+              </div>
+            </div>}
             {selectedMorphology || lexiconLoading || lexiconError || lexicon ? <section className={lexiconExpanded ? 'lexicon-panel word-study-sheet expanded' : 'lexicon-panel word-study-sheet'} aria-live="polite" aria-label="Strong's lexicon entry">
               <button type="button" className="word-study-handle" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}><span aria-hidden="true"/><span>{lexiconExpanded ? 'Show less' : 'Expand word study'}</span></button>
               <div className="lexicon-heading"><div><span className="eyebrow">WORD STUDY · {lexicon?.id || 'LOADING'}</span><h3>{lexiconWord}</h3></div><div className="word-study-heading-actions"><button className="word-study-expand-button" type="button" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}>{lexiconExpanded ? 'Collapse' : 'Expand'}</button><button className="tool-button" type="button" onClick={() => { lexiconRequestRef.current += 1; setLexicon(null); setSelectedMorphology(null); setLexiconError(''); setLexiconWord(''); setLexiconLoading(false); setLexiconExpanded(false); }} aria-label="Close lexicon entry">×</button></div></div>

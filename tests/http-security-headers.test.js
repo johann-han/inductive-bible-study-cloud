@@ -38,7 +38,8 @@ test('only the shared-origin Kerygma page receives permission for its Supabase c
   }, kerygmaResponse, true);
   const kerygmaCsp = kerygmaResponse.headers.get('content-security-policy');
   assert.equal(kerygmaCsp, IBS_KERYGMA_CONTENT_SECURITY_POLICY);
-  assert.match(kerygmaCsp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
+  const kerygmaScriptDirective = kerygmaCsp.split(';').map(item => item.trim()).find(item => item.startsWith('script-src '));
+  assert.equal(kerygmaScriptDirective, "script-src 'self' https://cdn.jsdelivr.net");
 
   const ibsResponse = makeResponse();
   applyIbsProductionSecurityHeaders({
@@ -47,7 +48,8 @@ test('only the shared-origin Kerygma page receives permission for its Supabase c
   }, ibsResponse, true);
   const ibsCsp = ibsResponse.headers.get('content-security-policy');
   assert.equal(ibsCsp, IBS_PRODUCTION_CONTENT_SECURITY_POLICY);
-  assert.doesNotMatch(ibsCsp, /cdn\.jsdelivr\.net/);
+  const ibsScriptDirective = ibsCsp.split(';').map(item => item.trim()).find(item => item.startsWith('script-src '));
+  assert.equal(ibsScriptDirective, "script-src 'self'");
 });
 
 test('HSTS is not set on requests that the hosting platform did not identify as HTTPS', () => {

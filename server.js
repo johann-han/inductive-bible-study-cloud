@@ -14,6 +14,7 @@ const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response
 const { applyIbsProductionSecurityHeaders } = require('./lib/http-security-headers');
 const { hasPasswordAuthMethod } = require('./lib/supabase-auth-method');
 const { findSupabaseAuthUserByEmail } = require('./lib/supabase-admin-user-lookup');
+const KerygmaBibleIntegration = require('./sermon-preview/bible-integration');
 
 let azureSqlStore = null;
 
@@ -669,7 +670,7 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname !== '/api/admin/status' && !auth.passwordAuthenticated) {
         return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
       }
-      if (url.pathname === '/api/kerygma/sermon-ai' && !isConfiguredIbsAdmin(auth.user)) {
+      if ((url.pathname === '/api/kerygma/sermon-ai' || url.pathname === '/api/kerygma/bible-passage') && !isConfiguredIbsAdmin(auth.user)) {
         return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
       }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
@@ -1454,6 +1455,36 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/healthz') {
     return send(res, 200, { status: 'ok' });
+  }
+  if (url.pathname === '/api/kerygma/bible-passage') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST to retrieve a Bible passage.' });
+    }
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Kerygma Bible retrieval is restricted to the configured IBS administrator.' });
+    }
+    try {
+      const body = await readJson(req, 4096);
+      const bible = await import('./next-app/src/lib/bible.mjs');
+      const passage = await KerygmaBibleIntegration.loadBiblePassage({
+        reference: String(body.reference || '').slice(0, 160),
+        translation: String(body.translation || '').slice(0, 12),
+        getBibleBook: bible.getBibleBook,
+        translations: bible.BIBLE_TRANSLATIONS,
+        fetchBibleChapter: bible.fetchBibleChapter
+      });
+      return send(res, 200, passage);
+    } catch (error) {
+      const message = String(error && error.message || 'The Bible passage could not be retrieved.');
+      const invalidRequest = /Enter a passage|Choose a book|has \\d+ chapters|valid verse range|supported Bible translation|complete requested verse range/.test(message);
+      console.error('Kerygma Bible passage retrieval failed:', message.slice(0, 240));
+      return send(res, invalidRequest ? 400 : 502, {
+        error: invalidRequest ? message : 'The selected Bible source is temporarily unavailable. No substitute translation was used.'
+      });
+    }
   }
   if (req.method === 'POST' && (url.pathname === '/api/sermon-ai' || url.pathname === '/api/kerygma/sermon-ai')) {
     const hasGemini = Boolean(process.env.GEMINI_API_KEY);

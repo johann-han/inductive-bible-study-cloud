@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   IBS_PRODUCTION_CONTENT_SECURITY_POLICY,
+  IBS_KERYGMA_CONTENT_SECURITY_POLICY,
   applyIbsProductionSecurityHeaders
 } = require('../lib/http-security-headers');
 
@@ -27,6 +28,28 @@ test('new IBS production responses receive browser security headers', () => {
   assert.equal(response.headers.get('x-permitted-cross-domain-policies'), 'none');
   assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000');
   assert.equal(response.headers.get('content-security-policy'), IBS_PRODUCTION_CONTENT_SECURITY_POLICY);
+});
+
+test('only the shared-origin Kerygma page receives permission for its Supabase client CDN script', () => {
+  const kerygmaResponse = makeResponse();
+  applyIbsProductionSecurityHeaders({
+    url: '/sermon-preview/index.html',
+    headers: { 'x-forwarded-proto': 'https' }
+  }, kerygmaResponse, true);
+  const kerygmaCsp = kerygmaResponse.headers.get('content-security-policy');
+  assert.equal(kerygmaCsp, IBS_KERYGMA_CONTENT_SECURITY_POLICY);
+  const kerygmaScriptDirective = kerygmaCsp.split(';').map(item => item.trim()).find(item => item.startsWith('script-src '));
+  assert.equal(kerygmaScriptDirective, "script-src 'self' https://cdn.jsdelivr.net");
+
+  const ibsResponse = makeResponse();
+  applyIbsProductionSecurityHeaders({
+    url: '/',
+    headers: { 'x-forwarded-proto': 'https' }
+  }, ibsResponse, true);
+  const ibsCsp = ibsResponse.headers.get('content-security-policy');
+  assert.equal(ibsCsp, IBS_PRODUCTION_CONTENT_SECURITY_POLICY);
+  const ibsScriptDirective = ibsCsp.split(';').map(item => item.trim()).find(item => item.startsWith('script-src '));
+  assert.equal(ibsScriptDirective, "script-src 'self'");
 });
 
 test('HSTS is not set on requests that the hosting platform did not identify as HTTPS', () => {

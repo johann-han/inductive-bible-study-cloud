@@ -14,8 +14,14 @@ export function getIbsSupabaseClient(url: string, anonKey: string): SupabaseBrow
   const projectKey = url.replace(/\/+$/, '') + '|' + anonKey;
   if (cachedClient && cachedProject === projectKey) return cachedClient;
 
+  const projectRef = new URL(url).hostname.split('.')[0];
   cachedClient = createClient(url, anonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    auth: {
+      storageKey: 'sb-' + projectRef + '-auth-token',
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
   });
   cachedProject = projectKey;
   return cachedClient;

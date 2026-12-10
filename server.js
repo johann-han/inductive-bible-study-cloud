@@ -670,7 +670,10 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname !== '/api/admin/status' && !auth.passwordAuthenticated) {
         return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
       }
-      if ((url.pathname === '/api/kerygma/sermon-ai' || url.pathname === '/api/kerygma/bible-passage') && !isConfiguredIbsAdmin(auth.user)) {
+      if (url.pathname === '/api/kerygma/sermon-ai' && !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
+      }
+      if (url.pathname === '/api/kerygma/bible-passage' && !isConfiguredIbsAdmin(auth.user)) {
         return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
       }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {

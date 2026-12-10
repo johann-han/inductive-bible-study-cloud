@@ -1494,6 +1494,9 @@ function WorkspaceApp() {
       <button className={view === 'reader' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('reader')}><Icon name="book"/>Bible reader</button>
       <button className={view === 'study' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('study')}><Icon name="library"/>Active study</button>
       <div className="sidebar-divider"/>
+      <div className="workspace-label">APPLICATIONS</div>
+      <a className="nav-item kerygma-app-link" href="/sermon-preview/index.html"><Icon name="file-text"/>Kerygma · Sermon Studio</a>
+      <div className="sidebar-divider"/>
       <div className="workspace-label">RESEARCH</div>
       <button className={view === 'word-studies' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('word-studies')}><Icon name="search"/>Word studies<span className="nav-count">{wordStudies.length}</span></button>
       <button className={view === 'references' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('references')}><Icon name="panel"/>Cross-references<span className="nav-count">{previewCrossReferences.length}</span></button>

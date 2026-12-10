@@ -70,6 +70,17 @@
       title: asText(record.title) || 'Untitled sermon',
       passage: asText(record.passage),
       text: asText(record.text),
+      translation: asText(record.translation),
+      bibleTextSource: hasObject(record.bibleTextSource) ? {
+        reference: clip(asText(record.bibleTextSource.reference), 160),
+        translation: clip(asText(record.bibleTextSource.translation), 12),
+        source: clip(asText(record.bibleTextSource.source), 240),
+        retrievedAt: clip(asText(record.bibleTextSource.retrievedAt), 80),
+        originalText: clip(asText(record.bibleTextSource.originalText), 150000),
+        modified: record.bibleTextSource.modified === true,
+        startVerse: Number.isInteger(record.bibleTextSource.startVerse) ? record.bibleTextSource.startVerse : null,
+        endVerse: Number.isInteger(record.bibleTextSource.endVerse) ? record.bibleTextSource.endVerse : null
+      } : null,
       context: asText(record.context),
       keywords: asText(record.keywords),
       exeSubject: asText(record.exeSubject),

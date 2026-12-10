@@ -39,7 +39,8 @@
     const verses = available.filter(verse => verse.number >= parsed.startVerse &&
       (parsed.endVerse === null || verse.number <= parsed.endVerse));
     if (!verses.length || verses[0].number !== parsed.startVerse ||
-        (parsed.endVerse !== null && verses[verses.length - 1].number !== parsed.endVerse)) {
+        (parsed.endVerse !== null && (verses[verses.length - 1].number !== parsed.endVerse || verses.length !== parsed.endVerse - parsed.startVerse + 1)) ||
+        verses.some((verse, index) => index > 0 && verse.number !== verses[index - 1].number + 1)) {
       throw new Error('The source did not return the complete requested verse range. No partial passage was imported.');
     }
     const text = verses.map(verse => verse.number + ' ' + verse.text).join('\n');

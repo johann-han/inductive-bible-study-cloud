@@ -8,23 +8,36 @@ const { resolveStaticFilePath } = require('../lib/static-route-resolver');
 const rootDir = path.resolve(__dirname, '..');
 const staticRoot = path.join(rootDir, 'next-app-dist');
 
-test('serves the rebuilt Kerygma index and assets from the shared IBS origin', () => {
+test('serves the Kerygma entry page and access gate without exposing application modules', () => {
   const index = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/' });
-  const app = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/app.js' });
+  const gate = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/access-gate.js' });
   const styles = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/styles.css' });
+  const app = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/app.js' });
 
   assert.equal(index.filePath, path.join(rootDir, 'sermon-preview', 'index.html'));
-  assert.equal(app.filePath, path.join(rootDir, 'sermon-preview', 'app.js'));
+  assert.equal(gate.filePath, path.join(rootDir, 'sermon-preview', 'access-gate.js'));
   assert.equal(styles.filePath, path.join(rootDir, 'sermon-preview', 'styles.css'));
-  assert.equal(index.route, 'kerygma-preview');
+  assert.equal(app.filePath, path.join(rootDir, 'sermon-preview', 'app.js'));
+  assert.equal(index.requiresKerygmaAdmin, false);
+  assert.equal(gate.requiresKerygmaAdmin, false);
+  assert.equal(styles.requiresKerygmaAdmin, false);
+  assert.equal(app.requiresKerygmaAdmin, true);
   assert.equal(app.isKerygmaAsset, true);
 });
 
-test('serves the existing Kerygma cloud-sync adapter from its shared-origin path', () => {
+test('protects the shared Kerygma cloud adapter through a dedicated route', () => {
+  const result = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/cloud-sync.js' });
+  assert.equal(result.filePath, path.join(rootDir, 'sermon', 'cloud-sync.js'));
+  assert.equal(result.route, 'kerygma-preview');
+  assert.equal(result.requiresKerygmaAdmin, true);
+  assert.equal(result.isKerygmaAsset, true);
+});
+
+test('leaves the legacy Kerygma cloud-sync path available to the legacy application', () => {
   const result = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon/cloud-sync.js' });
   assert.equal(result.filePath, path.join(rootDir, 'sermon', 'cloud-sync.js'));
-  assert.equal(result.route, 'kerygma-cloud-sync');
-  assert.equal(result.isKerygmaAsset, true);
+  assert.equal(result.route, 'legacy-kerygma-cloud-sync');
+  assert.equal(result.requiresKerygmaAdmin, false);
 });
 
 test('leaves ordinary IBS assets rooted in the production frontend build', () => {
@@ -32,6 +45,7 @@ test('leaves ordinary IBS assets rooted in the production frontend build', () =>
   assert.equal(result.filePath, path.join(staticRoot, 'assets', 'index.js'));
   assert.equal(result.route, 'application');
   assert.equal(result.isKerygmaAsset, false);
+  assert.equal(result.requiresKerygmaAdmin, false);
 });
 
 test('rejects traversal attempts within the Kerygma static route', () => {
@@ -44,7 +58,7 @@ test('rejects traversal attempts within the Kerygma static route', () => {
   assert.equal(result.filePath, undefined);
 });
 
-test('rejects traversal attempts within the shared Kerygma sync script route', () => {
+test('rejects descendant paths beneath the legacy cloud-sync script route', () => {
   const result = resolveStaticFilePath({
     rootDir,
     staticRoot,

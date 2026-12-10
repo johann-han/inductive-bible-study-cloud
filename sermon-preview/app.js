@@ -2,11 +2,12 @@
   'use strict';
 
   const Data = window.KerygmaRebuildData;
+  const BibleIntegration = window.KerygmaBibleIntegration;
   const ClaimReview = window.KerygmaClaimReview;
   const Cloud = window.KerygmaCloudAdapter;
   const Archive = window.KerygmaArchive;
   const root = document.getElementById('kerygma-rebuild-root');
-  if (!Data || !ClaimReview || !Cloud || !Archive || !root) return;
+  if (!Data || !BibleIntegration || !ClaimReview || !Cloud || !Archive || !root) return;
 
   const CONTRAST_PREFERENCE_KEY = 'kerygma_workspace_contrast_v1';
   let highContrastEnabled = false;
@@ -28,6 +29,8 @@
     savingAI: '',
     aiError: '',
     aiRequiresSignIn: false,
+    bibleLoading: false,
+    bibleError: '',
     sourcePacketToImport: null,
     pendingArchiveRestore: null,
     guideOpen: false,
@@ -752,8 +755,31 @@
     wrap.appendChild(titlePanel);
 
     const row = el('div', 'stage-two-column');
-    const scripture = panel('Scripture text', 'Paste the translation and passage you intend to expound.');
-    scripture.appendChild(field('Biblical text', sermon.text, { name: 'text', multiline: true, rows: 17, wide: true, placeholder: 'Paste the selected Scripture text here…', help: 'The text is retained with this sermon. The AI does not fetch or verify a translation automatically.' }));
+    const scripture = panel('Scripture text', 'Retrieve the selected passage from the same Bible service used by IBS, or paste your own text.');
+    const retrieval = el('div', 'field-grid field-grid-two');
+    const translationField = el('label', 'field');
+    translationField.appendChild(el('span', 'field-label', 'Bible translation'));
+    const translationSelect = el('select', 'field-control');
+    translationSelect.setAttribute('data-bible-translation', '');
+    ['KJV', 'BSB', 'ASV', 'WEB', 'BBE'].forEach(code => {
+      const option = el('option', '', code);
+      option.value = code;
+      translationSelect.appendChild(option);
+    });
+    translationSelect.value = sermon.bibleTextSource?.translation || sermon.translation || 'BSB';
+    translationField.appendChild(translationSelect);
+    const retrievalAction = el('div', 'field');
+    retrievalAction.appendChild(el('span', 'field-label', 'Retrieve passage'));
+    retrievalAction.appendChild(makeButton(state.bibleLoading ? 'Loading Scripture…' : 'Load Bible passage ' + icon('download'), 'outline-button', loadSermonBiblePassage, 'Retrieve the exact reference and translation entered above.'));
+    retrieval.append(translationField, retrievalAction);
+    scripture.appendChild(retrieval);
+    if (state.bibleError) scripture.appendChild(el('p', 'inline-error', state.bibleError));
+    if (sermon.bibleTextSource) {
+      scripture.appendChild(el('p', 'field-help', 'Retrieved ' + sermon.bibleTextSource.reference + ' · ' +
+        sermon.bibleTextSource.translation + ' · ' + sermon.bibleTextSource.source +
+        ' · ' + new Date(sermon.bibleTextSource.retrievedAt).toLocaleString()));
+    }
+    scripture.appendChild(field('Biblical text', sermon.text, { name: 'text', multiline: true, rows: 17, wide: true, placeholder: 'Retrieved Scripture text will appear here, or paste your selected text…', help: 'Retrieved text retains its translation and source metadata. Manually edited text should be checked against the published Bible edition.' }));
     row.appendChild(scripture);
 
     const context = panel('Context & observations', 'Record what you have established from the text and its setting.');
@@ -2152,6 +2178,64 @@
     const token = result.data?.session?.access_token;
     if (!token) throw new Error('You are not signed in to IBS on this browser. Open Account & Sync or switch to IBS Workspace and sign in. The session is shared by both apps; signing in does not start cloud synchronisation.');
     return token;
+  }
+
+  async function getKerygmaAccessToken() {
+    await ensureAppSupabaseClient();
+    const result = await supabaseClient.auth.getSession();
+    if (result.error) throw new Error('The IBS sign-in session could not be read. Sign in again and retry.');
+    const token = result.data?.session?.access_token;
+    if (!token) throw new Error('Sign in to the shared IBS account before retrieving Scripture.');
+    return token;
+  }
+
+  async function loadSermonBiblePassage() {
+    const sermon = currentSermon();
+    if (!sermon || state.bibleLoading) return;
+    const referenceField = $('[data-field="passage"]');
+    const translationField = $('[data-bible-translation]');
+    const reference = referenceField ? referenceField.value.trim() : sermon.passage;
+    const translation = translationField ? translationField.value : 'BSB';
+    if (!reference) {
+      state.bibleError = 'Enter a Scripture reference before retrieving the passage.';
+      render();
+      return;
+    }
+    if (sermon.text && !window.confirm('Replace the existing biblical text with the retrieved ' + translation + ' passage?')) return;
+    state.bibleLoading = true;
+    state.bibleError = '';
+    render();
+    try {
+      const token = await getKerygmaAccessToken();
+      const response = await fetch('/api/kerygma/bible-passage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ reference, translation })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The Bible passage could not be retrieved.');
+      const current = currentSermon();
+      if (!current || current.id !== sermon.id) return;
+      current.passage = result.reference;
+      current.translation = result.translation;
+      current.text = result.text;
+      current.bibleTextSource = {
+        reference: result.reference,
+        translation: result.translation,
+        source: result.source,
+        retrievedAt: result.retrievedAt,
+        startVerse: result.startVerse,
+        endVerse: result.endVerse
+      };
+      state.bibleLoading = false;
+      state.bibleError = '';
+      saveNow();
+      render();
+    } catch (error) {
+      state.bibleLoading = false;
+      state.bibleError = error instanceof Error ? error.message : 'The Bible passage could not be retrieved.';
+      render();
+    }
   }
 
   async function callAI(systemPrompt, userQuery, responseSchema = null, maxOutputTokens = null) {

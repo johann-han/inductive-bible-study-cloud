@@ -32,15 +32,32 @@
   }
 
   async function loadScript(src, accessToken) {
-    const response = await fetch(src, {
-      cache: 'no-store',
-      headers: { Authorization: 'Bearer ' + accessToken }
-    });
-    if (!response.ok) {
+    let response = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        response = await fetch(src, {
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + accessToken }
+        });
+      } catch (error) {
+        if (attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+          continue;
+        }
+        throw new Error('Could not reach Kerygma component ' + src + '. Check the preview service and try again.');
+      }
+      if (response.ok) break;
+      if (attempt === 0 && [502, 503, 504].includes(response.status)) {
+        await new Promise(resolve => setTimeout(resolve, 400));
+        continue;
+      }
       if (response.status === 401 || response.status === 403) {
         throw new Error('Kerygma application assets are restricted to the configured IBS administrator.');
       }
-      throw new Error('A required Kerygma component could not be loaded (' + response.status + ').');
+      throw new Error('Kerygma component ' + src + ' could not be loaded (HTTP ' + response.status + ').');
+    }
+    if (!response || !response.ok) {
+      throw new Error('Kerygma component ' + src + ' could not be loaded.');
     }
     const source = await response.text();
     const objectUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
@@ -54,7 +71,7 @@
       };
       script.onerror = () => {
         URL.revokeObjectURL(objectUrl);
-        reject(new Error('A required Kerygma component could not be loaded.'));
+        reject(new Error('Kerygma component ' + src + ' was downloaded but could not be executed.'));
       };
       document.body.appendChild(script);
     });

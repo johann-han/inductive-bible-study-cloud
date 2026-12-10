@@ -243,12 +243,27 @@
     if (countNode) countNode.textContent = count + ' of 5 stages recorded';
   }
 
+  function updateBibleProvenanceStatus(sermon) {
+    const source = sermon && sermon.bibleTextSource;
+    const status = root.querySelector('[data-bible-provenance]');
+    if (!source || !status) return;
+    status.textContent = 'Retrieved ' + source.reference + ' · ' +
+      source.translation + ' · ' + source.source + ' · ' +
+      (source.modified ? 'Text manually edited since retrieval' : 'Retrieved text unchanged') +
+      ' · ' + new Date(source.retrievedAt).toLocaleString();
+    status.classList.toggle('source-modified', Boolean(source.modified));
+    status.setAttribute('aria-label', source.modified
+      ? 'Bible text manually edited since retrieval'
+      : 'Retrieved Bible text unchanged');
+  }
+
   function setFieldValue(name, value) {
     const sermon = currentSermon();
     if (!sermon || !name) return;
     sermon[name] = value;
     if (name === 'text' && sermon.bibleTextSource) {
       sermon.bibleTextSource.modified = value !== sermon.bibleTextSource.originalText;
+      updateBibleProvenanceStatus(sermon);
     }
     persistSoon();
   }
@@ -778,10 +793,14 @@
     scripture.appendChild(retrieval);
     if (state.bibleError) scripture.appendChild(el('p', 'inline-error', state.bibleError));
     if (sermon.bibleTextSource) {
-      scripture.appendChild(el('p', 'field-help', 'Retrieved ' + sermon.bibleTextSource.reference + ' · ' +
+      const provenanceStatus = el('p', 'field-help', 'Retrieved ' + sermon.bibleTextSource.reference + ' · ' +
         sermon.bibleTextSource.translation + ' · ' + sermon.bibleTextSource.source +
         ' · ' + (sermon.bibleTextSource.modified ? 'Text manually edited since retrieval' : 'Retrieved text unchanged') +
-        ' · ' + new Date(sermon.bibleTextSource.retrievedAt).toLocaleString()));
+        ' · ' + new Date(sermon.bibleTextSource.retrievedAt).toLocaleString());
+      provenanceStatus.setAttribute('data-bible-provenance', '');
+      provenanceStatus.setAttribute('role', 'status');
+      provenanceStatus.setAttribute('aria-live', 'polite');
+      scripture.appendChild(provenanceStatus);
     }
     scripture.appendChild(field('Biblical text', sermon.text, { name: 'text', multiline: true, rows: 17, wide: true, placeholder: 'Retrieved Scripture text will appear here, or paste your selected text…', help: 'Retrieved text retains its translation and source metadata. Manually edited text should be checked against the published Bible edition.' }));
     row.appendChild(scripture);

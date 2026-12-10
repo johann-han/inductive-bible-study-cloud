@@ -6,6 +6,7 @@ const net = require('node:net');
 const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
+const { resolveStaticFilePath } = require('./lib/static-route-resolver');
 const { createAzureSqlStore } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
@@ -1753,12 +1754,13 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/') pathname = '/index.html';
   if (!isNextProduction && (pathname === '/admin' || pathname === '/admin/')) pathname = '/index.html';
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
-  const filePath = path.resolve(staticRoot, '.' + pathname);
-  if (!filePath.startsWith(staticRoot + path.sep)) return send(res, 403, { error: 'Forbidden.' });
+  const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });
+  if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
+  const filePath = staticRoute.filePath;
   fs.readFile(filePath, (err, data) => {
     if (err) return send(res, 404, { error: 'Not found.' });
     const type = getStaticContentType(filePath);
-    const cacheControl = ['index.html', 'sw.js', 'manifest.webmanifest', 'cloud-sync.js'].includes(path.basename(filePath)) ? 'no-cache' : 'public, max-age=3600';
+    const cacheControl = staticRoute.isKerygmaAsset || ['index.html', 'sw.js', 'manifest.webmanifest', 'cloud-sync.js'].includes(path.basename(filePath)) ? 'no-cache' : 'public, max-age=3600';
     res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' });
     res.end(data);
   });

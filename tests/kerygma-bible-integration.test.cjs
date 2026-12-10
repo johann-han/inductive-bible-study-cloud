@@ -111,6 +111,9 @@ test('Kerygma Bible retrieval endpoint and UI remain administrator-only and prov
   assert.match(app, /fetch\('\/api\/kerygma\/bible-passage'/);
   assert.match(app, /scriptureSourcePromptContext\(sermon\)/);
   assert.match(app, /Text manually edited since retrieval/);
+  assert.match(app, /data-bible-provenance/);
+  assert.match(app, /updateBibleProvenanceStatus\(sermon\)/);
+  assert.match(app, /aria-live', 'polite'/);
   assert.match(app, /'Translation: ' \+ \(sermon\.bibleTextSource\?\.translation/);
   assert.match(gate, /sermon-preview\/bible-integration\.js/);
   new vm.Script(server);

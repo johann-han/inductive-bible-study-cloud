@@ -96,12 +96,14 @@ test('preview API rejects missing dedicated credentials instead of falling back 
   assert.equal(getPreviewApiConfiguration(withoutPreviewSql).enabled, false);
 });
 
-test('preview API is restricted to config and the two storage endpoints', () => {
+test('preview API allows isolated admin status and Bible retrieval alongside storage', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), false);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/bible-passage'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/sermon-ai'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
   assert.equal(isPreviewApiPathAllowed('/api/sermon-ai'), false);
@@ -174,7 +176,7 @@ test('production account, feedback and Cloudflare AI routes remain unavailable i
     '/api/account/activate',
     '/api/account/limits',
     '/api/tester/feedback',
-    '/api/admin/status',
+    '/api/admin/invite',
     '/api/admin/tester-dashboard',
     '/api/admin/tester-settings',
     '/api/admin/tester-feedback',
@@ -184,9 +186,12 @@ test('production account, feedback and Cloudflare AI routes remain unavailable i
   }
 });
 
-test('the isolated PR preview only exposes its explicit Azure study storage routes', () => {
+test('the isolated PR preview exposes only explicit storage and administrator Bible routes', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/bible-passage'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/sermon-ai'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
 });

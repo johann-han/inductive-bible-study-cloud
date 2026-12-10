@@ -53,7 +53,8 @@ test('the Kerygma direct URL loads application code only after the shared IBS ad
   assert.match(gate, /adminStatus\.isAdmin !== true/);
   assert.match(gate, /adminStatus\.passwordAuthenticated !== true/);
   assert.match(gate, /for \(const src of APP_SCRIPTS\) await loadScript\(src, session\.access_token\)/);
-  assert.match(gate, /fetch\(src,[\\s\\S]*?Authorization: 'Bearer ' \+ accessToken/);
+  assert.ok(gate.includes('const response = await fetch(src, {'));
+  assert.ok(gate.includes("headers: { Authorization: 'Bearer ' + accessToken }"));
   assert.match(gate, /URL\.createObjectURL/);
   assert.match(gate, /\/sermon-preview\/cloud-sync\.js/);
   assert.match(kerygmaApp, /fetch\('\/api\/config'/);

@@ -39,6 +39,19 @@ test('Kerygma reads the shared IBS session on startup but does not sync cloud se
   assert.match(kerygmaApp, /Confirm and sync sermons/);
 });
 
+
+test('the shared Kerygma route uses the existing IBS configuration, AI endpoint and cloud adapter', () => {
+  const html = read('sermon-preview/index.html');
+  const server = read('server.js');
+  assert.match(html, /src="\/sermon\/cloud-sync\.js/);
+  assert.match(html, /src="\/sermon-preview\/cloud-adapter\.js/);
+  assert.match(kerygmaApp, /fetch\('\/api\/config'/);
+  assert.match(kerygmaApp, /fetch\('\/api\/sermon-ai'/);
+  assert.match(server, /url\.pathname === '\/api\/config'/);
+  assert.match(server, /url\.pathname === '\/api\/sermon-ai'/);
+  assert.match(server, /resolveStaticFilePath\(\{ rootDir: __dirname, staticRoot, pathname \}\)/);
+});
+
 test('Kerygma sign-out explains that the shared session applies to both applications', () => {
   assert.match(kerygmaApp, /Sign out of both apps/);
   assert.match(kerygmaApp, /Sign out of both IBS and Kerygma on this browser/);

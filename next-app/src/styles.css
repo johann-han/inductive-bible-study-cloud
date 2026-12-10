@@ -655,6 +655,13 @@
   cursor:pointer;
   list-style-position:inside;
 }
+.study-prompt-hint{
+  margin:0;
+  padding:0 11px 8px;
+  color:#718176;
+  font-size:10px;
+  line-height:1.5;
+}
 .study-prompt-options{
   display:flex;
   flex-wrap:wrap;

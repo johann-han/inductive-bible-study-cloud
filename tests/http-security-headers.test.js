@@ -39,7 +39,7 @@ test('only the shared-origin Kerygma page receives permission for its Supabase c
   const kerygmaCsp = kerygmaResponse.headers.get('content-security-policy');
   assert.equal(kerygmaCsp, IBS_KERYGMA_CONTENT_SECURITY_POLICY);
   const kerygmaScriptDirective = kerygmaCsp.split(';').map(item => item.trim()).find(item => item.startsWith('script-src '));
-  assert.equal(kerygmaScriptDirective, "script-src 'self' https://cdn.jsdelivr.net");
+  assert.equal(kerygmaScriptDirective, "script-src 'self' https://cdn.jsdelivr.net blob:");
 
   const ibsResponse = makeResponse();
   applyIbsProductionSecurityHeaders({

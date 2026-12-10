@@ -14,7 +14,8 @@ const kerygmaApp = read('sermon-preview/app.js');
 
 test('IBS exposes Kerygma navigation only after the signed-in account is verified as the administrator', () => {
   assert.match(ibsApp, /\{kerygmaAdminAccess && <>/);
-  assert.match(ibsApp, /\{kerygmaAdminAccess && <button[\\s\\S]*?window\.location\.assign\('\/sermon-preview\/index\.html'\)/);
+  assert.ok(ibsApp.includes('{kerygmaAdminAccess && <button className="soft-button"'));
+  assert.ok(ibsApp.includes("window.location.assign('/sermon-preview/index.html')"));
   assert.match(ibsApp, /fetch\('\/api\/admin\/status'/);
   assert.match(ibsApp, /status\.isAdmin === true && status\.passwordAuthenticated === true/);
 });

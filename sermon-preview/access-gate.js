@@ -3,7 +3,7 @@
 
   const root = document.getElementById('kerygma-rebuild-root');
   const APP_SCRIPTS = [
-    '/sermon/cloud-sync.js?v=admin-gated-20261210',
+    '/sermon-preview/cloud-sync.js?v=admin-gated-20261210',
     '/sermon-preview/data.js?v=admin-gated-20261210',
     '/sermon-preview/archive.js?v=admin-gated-20261210',
     '/sermon-preview/claim-review.js?v=admin-gated-20261210',
@@ -30,13 +30,31 @@
     root.replaceChildren(main);
   }
 
-  function loadScript(src) {
+  async function loadScript(src, accessToken) {
+    const response = await fetch(src, {
+      cache: 'no-store',
+      headers: { Authorization: 'Bearer ' + accessToken }
+    });
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        throw new Error('Kerygma application assets are restricted to the configured IBS administrator.');
+      }
+      throw new Error('A required Kerygma component could not be loaded (' + response.status + ').');
+    }
+    const source = await response.text();
+    const objectUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = src;
+      script.src = objectUrl;
       script.async = false;
-      script.onload = resolve;
-      script.onerror = () => reject(new Error('A required Kerygma component could not be loaded.'));
+      script.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve();
+      };
+      script.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('A required Kerygma component could not be loaded.'));
+      };
       document.body.appendChild(script);
     });
   }
@@ -86,7 +104,7 @@
         return;
       }
 
-      for (const src of APP_SCRIPTS) await loadScript(src);
+      for (const src of APP_SCRIPTS) await loadScript(src, session.access_token);
     } catch (error) {
       showAccessScreen(
         'Kerygma could not be opened',

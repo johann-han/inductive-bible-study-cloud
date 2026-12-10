@@ -4,18 +4,28 @@ on:
   pull_request:
     paths:
       - "index.html"
-      - "sermon/index.html"
+      - "sermon/**"
+      - "sermon-preview/**"
       - "server.js"
+      - "lib/preview-api-policy.js"
+      - "lib/static-route-resolver.js"
       - "tests/*.test.cjs"
+      - "tests/*.test.js"
       - ".github/workflows/kerygma-source-ai-tests.yml"
   push:
     branches:
       - main
+      - "feat/**"
+      - "fix/**"
     paths:
       - "index.html"
-      - "sermon/index.html"
+      - "sermon/**"
+      - "sermon-preview/**"
       - "server.js"
+      - "lib/preview-api-policy.js"
+      - "lib/static-route-resolver.js"
       - "tests/*.test.cjs"
+      - "tests/*.test.js"
       - ".github/workflows/kerygma-source-ai-tests.yml"
   workflow_dispatch:
 

@@ -25,6 +25,15 @@ test('serves the Kerygma entry page and access gate without exposing application
   assert.equal(app.isKerygmaAsset, true);
 });
 
+test('does not treat nested paths with a public asset filename as public entry resources', () => {
+  const result = resolveStaticFilePath({
+    rootDir,
+    staticRoot,
+    pathname: '/sermon-preview/nested/access-gate.js'
+  });
+  assert.equal(result.requiresKerygmaAdmin, true);
+});
+
 test('protects the shared Kerygma cloud adapter through a dedicated route', () => {
   const result = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/cloud-sync.js' });
   assert.equal(result.filePath, path.join(rootDir, 'sermon', 'cloud-sync.js'));

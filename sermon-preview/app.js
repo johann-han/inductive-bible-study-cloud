@@ -2158,7 +2158,7 @@
     const token = await getAIClientToken();
     const body = { systemPrompt, userQuery, responseSchema };
     if (Number.isInteger(maxOutputTokens)) body.maxOutputTokens = maxOutputTokens;
-    const response = await fetch('/api/sermon-ai', {
+    const response = await fetch('/api/kerygma/sermon-ai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify(body)

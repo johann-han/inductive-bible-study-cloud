@@ -52,12 +52,20 @@ test('the Kerygma direct URL loads application code only after the shared IBS ad
   assert.match(gate, /fetch\('\/api\/admin\/status'/);
   assert.match(gate, /adminStatus\.isAdmin !== true/);
   assert.match(gate, /adminStatus\.passwordAuthenticated !== true/);
-  assert.match(gate, /for \(const src of APP_SCRIPTS\) await loadScript\(src\)/);
+  assert.match(gate, /for \(const src of APP_SCRIPTS\) await loadScript\(src, session\.access_token\)/);
+  assert.match(gate, /fetch\(src,[\\s\\S]*?Authorization: 'Bearer ' \+ accessToken/);
+  assert.match(gate, /URL\.createObjectURL/);
+  assert.match(gate, /\/sermon-preview\/cloud-sync\.js/);
   assert.match(kerygmaApp, /fetch\('\/api\/config'/);
   assert.match(kerygmaApp, /fetch\('\/api\/kerygma\/sermon-ai'/);
   assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai' && !isConfiguredIbsAdmin\(auth\.user\)/);
   assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai'/);
   assert.match(server, /resolveStaticFilePath\(\{ rootDir: __dirname, staticRoot, pathname \}\)/);
+  const staticRoutePosition = server.indexOf('const staticRoute = resolveStaticFilePath');
+  const protectedAssetCheck = server.indexOf('if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION', staticRoutePosition);
+  const staticFileRead = server.indexOf('fs.readFile(filePath', staticRoutePosition);
+  assert.ok(staticRoutePosition >= 0 && protectedAssetCheck > staticRoutePosition && staticFileRead > protectedAssetCheck);
+  assert.match(server, /if \(!auth\.passwordAuthenticated \|\| !isConfiguredIbsAdmin\(auth\.user\)\)/);
 });
 
 test('Kerygma sign-out explains that the shared session applies to both applications', () => {

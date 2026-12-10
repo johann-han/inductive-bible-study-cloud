@@ -1796,7 +1796,9 @@ const server = http.createServer(async (req, res) => {
   } catch (_) {
     return send(res, 400, { error: 'Invalid URL path encoding.' });
   }
-  if (pathname === '/') pathname = '/index.html';
+  // In the isolated PR preview, the workspace entry must open the new Next/Vite build,
+  // not the legacy root index.html. Production routing remains unchanged.
+  if (pathname === '/') pathname = IS_PULL_REQUEST_PREVIEW ? '/next-preview/index.html' : '/index.html';
   if (!isNextProduction && (pathname === '/admin' || pathname === '/admin/')) pathname = '/index.html';
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
   const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });

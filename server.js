@@ -1803,7 +1803,7 @@ const server = http.createServer(async (req, res) => {
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
   const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });
   if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
-  if (staticRoute.requiresKerygmaAdmin && (IS_NEXT_PRODUCTION || IS_PULL_REQUEST_PREVIEW)) {
+  if (staticRoute.requiresKerygmaAdmin && (IS_NEXT_APP_PRODUCTION || IS_PULL_REQUEST_PREVIEW)) {
     if (IS_PULL_REQUEST_PREVIEW && (!previewConfig || !previewConfig.enabled)) {
       return send(res, 503, { error: 'Kerygma preview access requires isolated preview credentials and the approved Azure evaluation database.' });
     }

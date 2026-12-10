@@ -73,3 +73,11 @@ test('Kerygma sign-out explains that the shared session applies to both applicat
   assert.match(kerygmaApp, /Sign out of both apps/);
   assert.match(kerygmaApp, /Sign out of both IBS and Kerygma on this browser/);
 });
+
+
+test('Kerygma asset loader retries transient gateway failures and identifies the failing component', () => {
+  const gate = fs.readFileSync(path.join(__dirname, '..', 'sermon-preview', 'access-gate.js'), 'utf8');
+  assert.match(gate, /\[502, 503, 504\]\.includes\(response\.status\)/);
+  assert.match(gate, /Kerygma component ' \+ src \+ ' could not be loaded \(HTTP '/);
+  assert.match(gate, /Could not reach Kerygma component ' \+ src/);
+});

@@ -39,6 +39,6 @@ test('the production IBS CSP remains limited to bundled scripts while Kerygma ha
   assert.equal(scriptDirective(IBS_PRODUCTION_CONTENT_SECURITY_POLICY), "script-src 'self'");
   assert.equal(
     scriptDirective(IBS_KERYGMA_CONTENT_SECURITY_POLICY),
-    "script-src 'self' https://cdn.jsdelivr.net"
+    "script-src 'self' https://cdn.jsdelivr.net blob:"
   );
 });

@@ -1759,6 +1759,13 @@ const server = http.createServer(async (req, res) => {
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
   const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });
   if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
+  if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION && !IS_PULL_REQUEST_PREVIEW) {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
+    }
+  }
   const filePath = staticRoute.filePath;
   fs.readFile(filePath, (err, data) => {
     if (err) return send(res, 404, { error: 'Not found.' });

@@ -114,7 +114,7 @@ test('imported cross-reference panels render readable verse references instead o
 test('browser-side Gemini key handling has not returned', () => {
   assert.ok(!html.includes('generativelanguage.googleapis.com'));
   assert.ok(!html.includes('kerygma_gemini_api_key'));
-  assert.ok(html.includes("fetch('/api/kerygma/sermon-ai'"));
+  assert.ok(html.includes("fetch('/api/sermon-ai'"));
 });
 
 

@@ -2327,7 +2327,7 @@
       },
       applications: {
         system: common + ' Suggest illustrations and contextual applications for seekers, believers and suffering hearers. Use Doctrine notes as theological guardrails and Discipleship as a foundation for lived response, not as if they were already three audience-specific lists. Avoid invented factual stories, prosperity claims, or implying suffering proves divine punishment. Return only requested JSON.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nApproved Big Idea: ' + sermon.bigIdea + '\nAim: ' + sermon.aim + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nApproved Big Idea: ' + sermon.bigIdea + '\nAim: ' + sermon.aim + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'OBJECT', properties: { illustrations: { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: { type: 'STRING' }, content: { type: 'STRING' } }, propertyOrdering: ['title', 'content'] } }, appSeekers: { type: 'STRING' }, appBelievers: { type: 'STRING' }, appSuffering: { type: 'STRING' } }, propertyOrdering: ['illustrations', 'appSeekers', 'appBelievers', 'appSuffering'] }
       },
       manuscript: {

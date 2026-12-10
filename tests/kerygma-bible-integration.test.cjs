@@ -51,7 +51,7 @@ test('Bible passage retrieval preserves translation, source and complete numbere
   assert.equal(result.reference, 'Romans 2:1–3');
   assert.equal(result.translation, 'BSB');
   assert.equal(result.source, 'Free Use Bible API');
-  assert.equal(result.text, '1 Verse one.\\n2 Verse two.\\n3 Verse three.');
+  assert.equal(result.text, '1 Verse one.\n2 Verse two.\n3 Verse three.');
   assert.equal(result.verses.length, 3);
   assert.ok(Number.isFinite(Date.parse(result.retrievedAt)));
 });
@@ -102,7 +102,9 @@ test('Kerygma Bible retrieval endpoint and UI remain administrator-only and prov
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, '..', 'sermon-preview', 'app.js'), 'utf8');
   const gate = fs.readFileSync(path.join(__dirname, '..', 'sermon-preview', 'access-gate.js'), 'utf8');
-  assert.match(server, /url\.pathname === '\/api\/kerygma\/bible-passage'.*?isConfiguredIbsAdmin/s);
+  assert.match(server, /url\.pathname === '\/api\/kerygma\/bible-passage'/);
+  assert.match(server, /Kerygma Bible retrieval is restricted to the configured IBS administrator/);
+  assert.match(server, /!auth\.passwordAuthenticated \|\| !isConfiguredIbsAdmin\(auth\.user\)/);
   assert.match(server, /KerygmaBibleIntegration\.loadBiblePassage/);
   assert.match(server, /import\('\.\/next-app\/src\/lib\/bible\.mjs'\)/);
   assert.match(app, /fetch\('\/api\/kerygma\/bible-passage'/);

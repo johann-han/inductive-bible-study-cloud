@@ -482,7 +482,7 @@
     left.append(menu, crumbs);
 
     const actions = el('div', 'topbar-actions');
-    const legacy = makeButton('Current Studio ↗', 'topbar-button topbar-quiet', () => window.open('/sermon/index.html', '_blank', 'noopener'));
+    const ibsWorkspace = makeButton('IBS Workspace ↗', 'topbar-button topbar-quiet', () => window.location.assign('/'));
     const account = makeButton('Account & Sync', 'topbar-button topbar-quiet', openCloudAccountDialog);
     const contrast = makeButton(highContrastEnabled ? 'Standard contrast' : 'High contrast', 'topbar-button topbar-quiet contrast-toggle', toggleWorkspaceContrast);
     contrast.setAttribute('data-contrast-toggle', '');
@@ -513,7 +513,7 @@
     const backupButton = makeButton(icon('download') + ' Backup', 'topbar-button topbar-quiet', backupWorkspace);
     const restoreButton = makeButton(icon('import') + ' Restore', 'topbar-button topbar-quiet', openWorkspaceRestorePicker);
     const newButton = makeButton(icon('plus') + ' New Sermon', 'topbar-button topbar-primary', createNewSermon);
-    actions.append(legacy, account, contrast, cloudStatus, syncMeta, retry, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
+    actions.append(ibsWorkspace, account, contrast, cloudStatus, syncMeta, retry, save, guide, importButton, exportButton, backupButton, restoreButton, newButton);
     bar.append(left, actions);
     return bar;
   }
@@ -2116,9 +2116,17 @@
         const config = await response.json();
         if (!config.supabaseUrl || !config.supabaseAnonKey) throw new Error('The sign-in service is not configured.');
         if (!window.supabase || typeof window.supabase.createClient !== 'function') throw new Error('The Supabase client library did not load.');
-        if (!supabaseClient) supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-        });
+        if (!supabaseClient) {
+          const projectRef = new URL(config.supabaseUrl).hostname.split('.')[0];
+          supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
+            auth: {
+              storageKey: 'sb-' + projectRef + '-auth-token',
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: true
+            }
+          });
+        }
         supabaseConfig = config;
         return config;
       }).catch(error => { configPromise = null; supabaseConfig = null; throw error; });
@@ -2829,8 +2837,8 @@
         syncButton.textContent = 'Try sync again';
       }
     });
-    const signOut = makeButton('Sign out on this preview', 'outline-button cloud-account-action', async () => {
-      if (!window.confirm('Sign out of the Kerygma preview? Your local sermon copy will remain in this browser. This does not sign you out of the main IBS site.')) return;
+    const signOut = makeButton('Sign out of both apps', 'outline-button cloud-account-action', async () => {
+      if (!window.confirm('Sign out of both IBS and Kerygma on this browser? Your local sermon copy will remain saved.')) return;
       try {
         const result = await supabaseClient.auth.signOut();
         if (result.error) throw result.error;
@@ -2848,7 +2856,7 @@
     dialog.appendChild(controls);
 
     dialog.appendChild(el('p', 'cloud-account-footnote',
-      'Signing in establishes an account session on this separate preview origin. The read-only preview then reads the local and cloud sermon records to calculate the merge; it does not write or change records. Sermon changes are uploaded only after you confirm a sync. AI features use the same signed-in session.'));
+      'IBS and Kerygma share the same sign-in session on this website. Opening either app does not require a second login. The read-only preview checks local and cloud sermon records to calculate the merge; it does not write or change cloud records. Sermon changes are uploaded only after you review and confirm a sync.'));
     modal.appendChild(dialog);
     modal.addEventListener('click', event => { if (event.target === modal) modal.remove(); });
     modal.addEventListener('keydown', event => { if (event.key === 'Escape') modal.remove(); });
@@ -2861,7 +2869,7 @@
         if (result.error) throw result.error;
         const session = result.data?.session;
         if (!session?.user) {
-          status.textContent = 'Sign in with the same invited IBS account used for your studies. Signing in does not start cloud sync.';
+          status.textContent = 'You are signed out of IBS on this browser. Sign in here or switch to IBS Workspace and sign in there; the account session is shared by both apps. Signing in does not start cloud sync.';
           form.hidden = false;
           controls.hidden = true;
           accountDetails.hidden = true;
@@ -2871,14 +2879,14 @@
         const emailText = session.user.email || 'Signed-in IBS account';
         accountDetails.hidden = false;
         accountDetails.replaceChildren(
-          el('span', 'cloud-account-label', 'CURRENT PREVIEW ACCOUNT'),
+          el('span', 'cloud-account-label', 'SHARED IBS ACCOUNT'),
           el('strong', 'cloud-account-email', emailText),
           el('span', 'cloud-account-label', cloudAdapter.cloudSyncReady && cloudAdapter.cloudUserId === session.user.id
             ? 'Cloud sync is active in this session'
             : 'Cloud sync not active in this session')
         );
         status.textContent = cloudAdapter.cloudSyncReady && cloudAdapter.cloudUserId === session.user.id
-          ? 'This preview is connected to the Kerygma cloud vault.'
+          ? 'Kerygma cloud sync is active for this IBS account.'
           : 'Account connected. Cloud preview is read-only. Review the merge summary, then confirm a sync to load the latest cloud records in this session.';
         form.hidden = true;
         controls.hidden = false;
@@ -2976,9 +2984,23 @@
   });
 
   render();
-  // The preview uses a separate Render origin. Cloud access is available only after a user signs in
-  // on this origin and explicitly confirms the first sync in Account & Sync.
-  setCloudStatus('Cloud sync not connected · open Account & Sync to sign in', 'warning');
+  // Kerygma and IBS are served from the same origin. Read the shared IBS session
+  // locally, but do not read cloud sermon rows or start synchronisation here.
+  (async () => {
+    try {
+      await ensureAppSupabaseClient();
+      const result = await supabaseClient.auth.getSession();
+      if (result.error) throw result.error;
+      setCloudStatus(
+        result.data?.session?.user
+          ? 'IBS account connected · sermon cloud sync requires confirmation'
+          : 'Not signed in · sign in to IBS to use the same account in both apps',
+        'warning'
+      );
+    } catch (_) {
+      setCloudStatus('IBS account status unavailable · open Account & Sync to check', 'warning');
+    }
+  })();
 
   // Expose only the small public surface needed by keyboard shortcuts and automated acceptance.
   window.KerygmaRebuild = {

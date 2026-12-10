@@ -290,6 +290,7 @@ function WorkspaceApp() {
   };
   const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(window.localStorage); } catch { return []; } });
   const [cloudSyncStatus, setCloudSyncStatus] = useState('Checking cloud storage…');
+  const [kerygmaAdminAccess, setKerygmaAdminAccess] = useState(false);
   const [cloudWorkspaceBound, setCloudWorkspaceBound] = useState(() => {
     try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(window.localStorage); } catch { return false; }
   });
@@ -306,6 +307,61 @@ function WorkspaceApp() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
+  useEffect(() => {
+    let cancelled = false;
+    let requestVersion = 0;
+    let unsubscribe: (() => void) | null = null;
+
+    const checkKerygmaAdminAccess = async (accessToken: string | null) => {
+      const version = ++requestVersion;
+      if (!accessToken) {
+        if (!cancelled) setKerygmaAdminAccess(false);
+        return;
+      }
+      try {
+        const response = await fetch('/api/admin/status', {
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + accessToken }
+        });
+        const status = await response.json().catch(() => ({}));
+        if (cancelled || version !== requestVersion) return;
+        setKerygmaAdminAccess(
+          response.ok && status.isAdmin === true && status.passwordAuthenticated === true
+        );
+      } catch {
+        if (!cancelled && version === requestVersion) setKerygmaAdminAccess(false);
+      }
+    };
+
+    const initialiseKerygmaAccess = async () => {
+      try {
+        const response = await fetch('/api/config', { cache: 'no-store' });
+        const config = await response.json().catch(() => ({}));
+        if (!response.ok || !config.supabaseUrl || !config.supabaseAnonKey) {
+          throw new Error('Account configuration unavailable');
+        }
+        if (cancelled) return;
+        const client = getIbsSupabaseClient(config.supabaseUrl, config.supabaseAnonKey);
+        const listener = client.auth.onAuthStateChange((_event, session) => {
+          void checkKerygmaAdminAccess(session?.access_token || null);
+        });
+        unsubscribe = () => listener.data.subscription.unsubscribe();
+        const session = await client.auth.getSession();
+        if (session.error) throw session.error;
+        await checkKerygmaAdminAccess(session.data.session?.access_token || null);
+      } catch {
+        if (!cancelled) setKerygmaAdminAccess(false);
+      }
+    };
+
+    void initialiseKerygmaAccess();
+    return () => {
+      cancelled = true;
+      requestVersion += 1;
+      unsubscribe?.();
+    };
+  }, []);
+
   const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(window.localStorage); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
   const [librarySection, setLibrarySection] = useState<'active' | 'deleted'>('active');
   const [libraryAudit, setLibraryAudit] = useState<ReturnType<typeof auditStudyRecoveryState> | null>(null);
@@ -1493,9 +1549,11 @@ function WorkspaceApp() {
       <button className={view === 'search' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('search')}><Icon name="search"/>Search</button>
       <button className={view === 'reader' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('reader')}><Icon name="book"/>Bible reader</button>
       <button className={view === 'study' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('study')}><Icon name="library"/>Active study</button>
-      <div className="sidebar-divider"/>
-      <div className="workspace-label">APPLICATIONS</div>
-      <a className="nav-item kerygma-app-link" href="/sermon-preview/index.html"><Icon name="file-text"/>Kerygma · Sermon Studio</a>
+      {kerygmaAdminAccess && <>
+        <div className="sidebar-divider"/>
+        <div className="workspace-label">ADMINISTRATOR APPLICATIONS</div>
+        <a className="nav-item kerygma-app-link" href="/sermon-preview/index.html"><Icon name="file-text"/>Kerygma · Sermon Studio</a>
+      </>}
       <div className="sidebar-divider"/>
       <div className="workspace-label">RESEARCH</div>
       <button className={view === 'word-studies' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('word-studies')}><Icon name="search"/>Word studies<span className="nav-count">{wordStudies.length}</span></button>
@@ -1514,7 +1572,7 @@ function WorkspaceApp() {
       <header className="topbar">
         {view !== 'overview' && <button className="back-home-button" type="button" onClick={() => setView('overview')} aria-label="Back to start screen" title="Back to start screen"><Icon name="back"/><span>Home</span></button>}
         <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'search' ? 'Search' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'account' ? 'Account & registration' : view === 'feedback' ? 'Test-user feedback' : view === 'ai' ? 'AI Study Guide' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
-        <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button><button className="soft-button" type="button" onClick={() => window.location.assign('/sermon-preview/index.html')} title="Open Kerygma Expository Sermon Studio"><Icon name="file-text"/> Kerygma</button><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
+        <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button>{kerygmaAdminAccess && <button className="soft-button" type="button" onClick={() => window.location.assign('/sermon-preview/index.html')} title="Open Kerygma Expository Sermon Studio"><Icon name="file-text"/> Kerygma</button>}<CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
       </header>
       {view === 'archive' ? <section className="archive-workspace">
         <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export or restore a saved IBS workspace archive. No data changes until you explicitly restore.</p></div>

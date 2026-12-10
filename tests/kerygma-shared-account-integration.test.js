@@ -12,9 +12,11 @@ const ibsApp = read('next-app/src/App.tsx');
 const ibsAuth = read('next-app/src/lib/ibs-auth.ts');
 const kerygmaApp = read('sermon-preview/app.js');
 
-test('IBS provides direct navigation to Kerygma from both its sidebar and top bar', () => {
-  assert.match(ibsApp, /href="\/sermon-preview\/index\.html"/);
-  assert.match(ibsApp, /window\.location\.assign\('\/sermon-preview\/index\.html'\)/);
+test('IBS exposes Kerygma navigation only after the signed-in account is verified as the administrator', () => {
+  assert.match(ibsApp, /\{kerygmaAdminAccess && <>/);
+  assert.match(ibsApp, /\{kerygmaAdminAccess && <button[\\s\\S]*?window\.location\.assign\('\/sermon-preview\/index\.html'\)/);
+  assert.match(ibsApp, /fetch\('\/api\/admin\/status'/);
+  assert.match(ibsApp, /status\.isAdmin === true && status\.passwordAuthenticated === true/);
 });
 
 test('Kerygma provides a direct return link to the IBS workspace', () => {
@@ -40,15 +42,20 @@ test('Kerygma reads the shared IBS session on startup but does not sync cloud se
 });
 
 
-test('the shared Kerygma route uses the existing IBS configuration, AI endpoint and cloud adapter', () => {
+test('the Kerygma direct URL loads application code only after the shared IBS administrator check succeeds', () => {
   const html = read('sermon-preview/index.html');
+  const gate = read('sermon-preview/access-gate.js');
   const server = read('server.js');
-  assert.match(html, /src="\/sermon\/cloud-sync\.js/);
-  assert.match(html, /src="\/sermon-preview\/cloud-adapter\.js/);
+  assert.match(html, /src="\/sermon-preview\/access-gate\.js/);
+  assert.doesNotMatch(html, /src="\/sermon-preview\/(?:data|archive|claim-review|cloud-adapter|app)\.js/);
+  assert.match(gate, /fetch\('\/api\/admin\/status'/);
+  assert.match(gate, /adminStatus\.isAdmin !== true/);
+  assert.match(gate, /adminStatus\.passwordAuthenticated !== true/);
+  assert.match(gate, /for \(const src of APP_SCRIPTS\) await loadScript\(src\)/);
   assert.match(kerygmaApp, /fetch\('\/api\/config'/);
-  assert.match(kerygmaApp, /fetch\('\/api\/sermon-ai'/);
-  assert.match(server, /url\.pathname === '\/api\/config'/);
-  assert.match(server, /url\.pathname === '\/api\/sermon-ai'/);
+  assert.match(kerygmaApp, /fetch\('\/api\/kerygma\/sermon-ai'/);
+  assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai' && !isConfiguredIbsAdmin\(auth\.user\)/);
+  assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai'/);
   assert.match(server, /resolveStaticFilePath\(\{ rootDir: __dirname, staticRoot, pathname \}\)/);
 });
 

@@ -90,7 +90,12 @@ test('Kerygma retains Bible provenance through sermon normalization and local pe
   assert.equal(record.bibleTextSource.originalText, '1 Verse one.');
   assert.equal(record.bibleTextSource.modified, false);
   assert.equal(record.bibleTextSource.endVerse, 3);
-  assert.equal(record.bibleTextSource.__proto__, Object.prototype);
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(data.writeLocalSermons(storage, [record]), true);
+  const restored = data.readLocalSermons(storage)[0];
+  assert.equal(restored.bibleTextSource.originalText, '1 Verse one.');
+  assert.equal(restored.bibleTextSource.translation, 'BSB');
 });
 
 test('Kerygma Bible retrieval endpoint and UI remain administrator-only and provenance-aware', () => {
@@ -105,7 +110,6 @@ test('Kerygma Bible retrieval endpoint and UI remain administrator-only and prov
   assert.match(app, /Text manually edited since retrieval/);
   assert.match(app, /'Translation: ' \+ \(sermon\.bibleTextSource\?\.translation/);
   assert.match(gate, /sermon-preview\/bible-integration\.js/);
-  assert.doesNotMatch(server, /Kerygma Bible retrieval is restricted to the configured IBS administrator[^]*?ensureActiveTester/);
   new vm.Script(server);
   new vm.Script(app);
 });

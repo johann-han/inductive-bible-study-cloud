@@ -692,7 +692,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return send(res, 200, previewConfig.clientConfig);
     }
-    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' && url.pathname !== '/api/storage/diagnostics') {
+    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' &&
+        url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/admin/status' &&
+        url.pathname !== '/api/kerygma/bible-passage') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
   }
@@ -1223,7 +1225,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/admin/status') {
-    const auth = await verifySupabaseRequestUser(req);
+    const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {});
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), passwordAuthenticated: auth.passwordAuthenticated });
   }
@@ -1464,7 +1469,10 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Allow', 'POST');
       return send(res, 405, { error: 'Use POST to retrieve a Bible passage.' });
     }
-    const auth = await verifySupabaseRequestUser(req);
+    const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {});
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
       return send(res, 403, { error: 'Kerygma Bible retrieval is restricted to the configured IBS administrator.' });
@@ -1793,8 +1801,14 @@ const server = http.createServer(async (req, res) => {
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
   const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });
   if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
-  if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION && !IS_PULL_REQUEST_PREVIEW) {
-    const auth = await verifySupabaseRequestUser(req);
+  if (staticRoute.requiresKerygmaAdmin && (IS_NEXT_PRODUCTION || IS_PULL_REQUEST_PREVIEW)) {
+    if (IS_PULL_REQUEST_PREVIEW && (!previewConfig || !previewConfig.enabled)) {
+      return send(res, 503, { error: 'Kerygma preview access requires isolated preview credentials and the approved Azure evaluation database.' });
+    }
+    const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {});
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
       return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });

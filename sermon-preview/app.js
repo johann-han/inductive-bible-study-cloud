@@ -2,11 +2,12 @@
   'use strict';
 
   const Data = window.KerygmaRebuildData;
+  const BibleIntegration = window.KerygmaBibleIntegration;
   const ClaimReview = window.KerygmaClaimReview;
   const Cloud = window.KerygmaCloudAdapter;
   const Archive = window.KerygmaArchive;
   const root = document.getElementById('kerygma-rebuild-root');
-  if (!Data || !ClaimReview || !Cloud || !Archive || !root) return;
+  if (!Data || !BibleIntegration || !ClaimReview || !Cloud || !Archive || !root) return;
 
   const CONTRAST_PREFERENCE_KEY = 'kerygma_workspace_contrast_v1';
   let highContrastEnabled = false;
@@ -28,6 +29,8 @@
     savingAI: '',
     aiError: '',
     aiRequiresSignIn: false,
+    bibleLoading: false,
+    bibleError: '',
     sourcePacketToImport: null,
     pendingArchiveRestore: null,
     guideOpen: false,
@@ -240,10 +243,28 @@
     if (countNode) countNode.textContent = count + ' of 5 stages recorded';
   }
 
+  function updateBibleProvenanceStatus(sermon) {
+    const source = sermon && sermon.bibleTextSource;
+    const status = root.querySelector('[data-bible-provenance]');
+    if (!source || !status) return;
+    status.textContent = 'Retrieved ' + source.reference + ' · ' +
+      source.translation + ' · ' + source.source + ' · ' +
+      (source.modified ? 'Text manually edited since retrieval' : 'Retrieved text unchanged') +
+      ' · ' + new Date(source.retrievedAt).toLocaleString();
+    status.classList.toggle('source-modified', Boolean(source.modified));
+    status.setAttribute('aria-label', source.modified
+      ? 'Bible text manually edited since retrieval'
+      : 'Retrieved Bible text unchanged');
+  }
+
   function setFieldValue(name, value) {
     const sermon = currentSermon();
     if (!sermon || !name) return;
     sermon[name] = value;
+    if (name === 'text' && sermon.bibleTextSource) {
+      sermon.bibleTextSource.modified = value !== sermon.bibleTextSource.originalText;
+      updateBibleProvenanceStatus(sermon);
+    }
     persistSoon();
   }
 
@@ -752,8 +773,36 @@
     wrap.appendChild(titlePanel);
 
     const row = el('div', 'stage-two-column');
-    const scripture = panel('Scripture text', 'Paste the translation and passage you intend to expound.');
-    scripture.appendChild(field('Biblical text', sermon.text, { name: 'text', multiline: true, rows: 17, wide: true, placeholder: 'Paste the selected Scripture text here…', help: 'The text is retained with this sermon. The AI does not fetch or verify a translation automatically.' }));
+    const scripture = panel('Scripture text', 'Retrieve the selected passage from the same Bible service used by IBS, or paste your own text.');
+    const retrieval = el('div', 'field-grid field-grid-two');
+    const translationField = el('label', 'field');
+    translationField.appendChild(el('span', 'field-label', 'Bible translation'));
+    const translationSelect = el('select', 'field-control');
+    translationSelect.setAttribute('data-bible-translation', '');
+    ['KJV', 'BSB', 'ASV', 'WEB', 'BBE'].forEach(code => {
+      const option = el('option', '', code);
+      option.value = code;
+      translationSelect.appendChild(option);
+    });
+    translationSelect.value = sermon.bibleTextSource?.translation || sermon.translation || 'BSB';
+    translationField.appendChild(translationSelect);
+    const retrievalAction = el('div', 'field');
+    retrievalAction.appendChild(el('span', 'field-label', 'Retrieve passage'));
+    retrievalAction.appendChild(makeButton(state.bibleLoading ? 'Loading Scripture…' : 'Load Bible passage ' + icon('download'), 'outline-button', loadSermonBiblePassage, 'Retrieve the exact reference and translation entered above.'));
+    retrieval.append(translationField, retrievalAction);
+    scripture.appendChild(retrieval);
+    if (state.bibleError) scripture.appendChild(el('p', 'inline-error', state.bibleError));
+    if (sermon.bibleTextSource) {
+      const provenanceStatus = el('p', 'field-help', 'Retrieved ' + sermon.bibleTextSource.reference + ' · ' +
+        sermon.bibleTextSource.translation + ' · ' + sermon.bibleTextSource.source +
+        ' · ' + (sermon.bibleTextSource.modified ? 'Text manually edited since retrieval' : 'Retrieved text unchanged') +
+        ' · ' + new Date(sermon.bibleTextSource.retrievedAt).toLocaleString());
+      provenanceStatus.setAttribute('data-bible-provenance', '');
+      provenanceStatus.setAttribute('role', 'status');
+      provenanceStatus.setAttribute('aria-live', 'polite');
+      scripture.appendChild(provenanceStatus);
+    }
+    scripture.appendChild(field('Biblical text', sermon.text, { name: 'text', multiline: true, rows: 17, wide: true, placeholder: 'Retrieved Scripture text will appear here, or paste your selected text…', help: 'Retrieved text retains its translation and source metadata. Manually edited text should be checked against the published Bible edition.' }));
     row.appendChild(scripture);
 
     const context = panel('Context & observations', 'Record what you have established from the text and its setting.');
@@ -1834,6 +1883,9 @@
       'PASSAGE: ' + (sermon.passage || ''),
       '',
       'SCRIPTURE TEXT',
+      'Translation: ' + (sermon.bibleTextSource?.translation || sermon.translation || 'Not recorded'),
+      'Source: ' + (sermon.bibleTextSource?.source || 'User-provided / not recorded'),
+      'Retrieved: ' + (sermon.bibleTextSource?.retrievedAt || 'Not recorded'),
       sermon.text || '[Not recorded]',
       '',
       'CONTEXT',
@@ -2154,6 +2206,66 @@
     return token;
   }
 
+  async function getKerygmaAccessToken() {
+    await ensureAppSupabaseClient();
+    const result = await supabaseClient.auth.getSession();
+    if (result.error) throw new Error('The IBS sign-in session could not be read. Sign in again and retry.');
+    const token = result.data?.session?.access_token;
+    if (!token) throw new Error('Sign in to the shared IBS account before retrieving Scripture.');
+    return token;
+  }
+
+  async function loadSermonBiblePassage() {
+    const sermon = currentSermon();
+    if (!sermon || state.bibleLoading) return;
+    const referenceField = $('[data-field="passage"]');
+    const translationField = $('[data-bible-translation]');
+    const reference = referenceField ? referenceField.value.trim() : sermon.passage;
+    const translation = translationField ? translationField.value : 'BSB';
+    if (!reference) {
+      state.bibleError = 'Enter a Scripture reference before retrieving the passage.';
+      render();
+      return;
+    }
+    if (sermon.text && !window.confirm('Replace the existing biblical text with the retrieved ' + translation + ' passage?')) return;
+    state.bibleLoading = true;
+    state.bibleError = '';
+    render();
+    try {
+      const token = await getKerygmaAccessToken();
+      const response = await fetch('/api/kerygma/bible-passage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ reference, translation })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The Bible passage could not be retrieved.');
+      const current = currentSermon();
+      if (!current || current.id !== sermon.id) return;
+      current.passage = result.reference;
+      current.translation = result.translation;
+      current.text = result.text;
+      current.bibleTextSource = {
+        reference: result.reference,
+        translation: result.translation,
+        source: result.source,
+        retrievedAt: result.retrievedAt,
+        originalText: result.text,
+        modified: false,
+        startVerse: result.startVerse,
+        endVerse: result.endVerse
+      };
+      state.bibleLoading = false;
+      state.bibleError = '';
+      saveNow();
+      render();
+    } catch (error) {
+      state.bibleLoading = false;
+      state.bibleError = error instanceof Error ? error.message : 'The Bible passage could not be retrieved.';
+      render();
+    }
+  }
+
   async function callAI(systemPrompt, userQuery, responseSchema = null, maxOutputTokens = null) {
     const token = await getAIClientToken();
     const body = { systemPrompt, userQuery, responseSchema };
@@ -2167,6 +2279,42 @@
     if (!response.ok) throw new Error(result.error || ('Sermon AI request failed with HTTP ' + response.status + '.'));
     if (typeof result.answer !== 'string' || !result.answer.trim()) throw new Error('The AI service returned no text response.');
     return result.answer.trim();
+  }
+
+  function formatStructuredSourceEvidence(packet, profile) {
+    if (!packet || !['exegesis', 'bigIdea', 'outline', 'manuscript'].includes(profile)) return '';
+    const blocks = [];
+    const boundedJson = (value, limit) => {
+      try { return JSON.stringify(value).slice(0, limit); }
+      catch (_) { return '[Structured source data could not be serialized]'; }
+    };
+    const verseMaps = packet.verseMaps && typeof packet.verseMaps === 'object' ? Object.entries(packet.verseMaps) : [];
+    if (verseMaps.length && ['exegesis', 'bigIdea', 'manuscript'].includes(profile)) {
+      blocks.push('IBS VERSE MAPS AND WORD-STUDY RECORDS — PRESERVE RECORDED STRONG’S, LEMMA, MORPHOLOGY, GLOSS AND SOURCE FIELDS; DO NOT ADD UNSUPPORTED LEXICAL CLAIMS:\n' +
+        boundedJson(verseMaps.slice(0, 40), 14000));
+    }
+    const markups = Array.isArray(packet.scriptureMarkups) ? packet.scriptureMarkups : [];
+    if (markups.length) {
+      blocks.push('IBS SCRIPTURE MARKUPS — OBSERVATION CUES, NOT INDEPENDENT PROOF OF INTERPRETATION:\n' +
+        boundedJson(markups.slice(0, 60), 7000));
+    }
+    if (['exegesis', 'bigIdea', 'manuscript'].includes(profile)) {
+      const personal = Array.isArray(packet.customCrossReferences) ? packet.customCrossReferences : [];
+      const related = Array.isArray(packet.relatedPassages) ? packet.relatedPassages : [];
+      const standard = packet.standardCrossReferences && typeof packet.standardCrossReferences === 'object'
+        ? packet.standardCrossReferences : {};
+      if (personal.length) blocks.push('IBS PERSONAL CROSS-REFERENCES — VERIFY EACH REFERENCE IN ITS CONTEXT:\n' + boundedJson(personal.slice(0, 35), 5000));
+      if (related.length) blocks.push('IBS RELATED PASSAGES — SUPPORTING CONTEXT, NOT AUTOMATICALLY EQUIVALENT PASSAGES:\n' + boundedJson(related.slice(0, 20), 4000));
+      if (standard.available && Array.isArray(standard.entries) && standard.entries.length) {
+        blocks.push('IBS STANDARD CROSS-REFERENCES · DATASET: ' + (standard.dataset || 'not recorded') +
+          ' · LICENCE: ' + (standard.license || 'not recorded') + '\n' +
+          boundedJson(standard.entries.slice(0, 25), 4000));
+      }
+    }
+    if (profile === 'exegesis' && Array.isArray(packet.selectedVerses) && packet.selectedVerses.length) {
+      blocks.push('IBS SELECTED VERSES:\n' + packet.selectedVerses.slice(0, 60).join(', '));
+    }
+    return blocks.join('\n\n');
   }
 
   function sourcePromptContext(sermon, profile) {
@@ -2198,7 +2346,22 @@
       const related = Array.isArray(packet.relatedPassages) ? packet.relatedPassages.slice(0, 20) : [];
       blocks.push('IBS RELATED PASSAGES: ' + JSON.stringify(related));
     }
+    const structuredEvidence = formatStructuredSourceEvidence(packet, profile);
+    if (structuredEvidence) blocks.push(structuredEvidence);
     return blocks.join('\n\n');
+  }
+
+  function scriptureSourcePromptContext(sermon) {
+    const source = sermon.bibleTextSource;
+    if (!source) return 'SCRIPTURE PROVENANCE: No retrieval metadata is recorded. Treat the supplied text as user-provided and do not claim to have verified its edition.';
+    return [
+      'SCRIPTURE PROVENANCE:',
+      'Reference: ' + source.reference,
+      'Translation: ' + source.translation,
+      'Source: ' + source.source,
+      'Retrieved at: ' + source.retrievedAt,
+      source.modified ? 'The text was manually edited after retrieval; do not describe it as an unchanged source extract.' : 'The supplied text matches the text captured at retrieval.'
+    ].join('\n');
   }
 
   function generationPrompt(profile, sermon) {
@@ -2206,27 +2369,27 @@
     const prompts = {
       exegesis: {
         system: common + ' Analyse wording, connectives, grammar and syntax only when supported by the supplied text, literary structure, immediate and wider context, and historical background only when established. Acknowledge the imported Observe and Interpretation work instead of repeating a generic worksheet. Return JSON with context and keywords.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nExisting context:\n' + sermon.context + '\nExisting keyword notes:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nExisting context:\n' + sermon.context + '\nExisting keyword notes:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'OBJECT', properties: { context: { type: 'STRING' }, keywords: { type: 'STRING' } }, propertyOrdering: ['context', 'keywords'] }
       },
       bigIdea: {
         system: common + ' Use the established interpretation and doctrinal conclusions to formulate the exegetical subject, exegetical complement, one memorable homiletical Big Idea and a clear sermon aim. Distinguish the ancient-text idea from the contemporary proposition. Return only the requested JSON.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nContext:\n' + sermon.context + '\nKeywords:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nContext:\n' + sermon.context + '\nKeywords:\n' + sermon.keywords + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'OBJECT', properties: { exeSubject: { type: 'STRING' }, exeComplement: { type: 'STRING' }, bigIdea: { type: 'STRING' }, aim: { type: 'STRING' } }, propertyOrdering: ['exeSubject', 'exeComplement', 'bigIdea', 'aim'] }
       },
       outline: {
         system: common + ' Create a structured 3–4 point homiletical outline grounded in the passage divisions. Use the imported IBS passage outline and verse maps to preserve textual boundaries, but do not assume the literary outline is automatically the sermon outline. Each point needs a precise reference, clear homiletical statement and explanatory notes tied to the text. Return only a JSON array.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nApproved Big Idea: ' + sermon.bigIdea + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nApproved Big Idea: ' + sermon.bigIdea + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'ARRAY', items: { type: 'OBJECT', properties: { reference: { type: 'STRING' }, statement: { type: 'STRING' }, notes: { type: 'STRING' } }, propertyOrdering: ['reference', 'statement', 'notes'] } }
       },
       applications: {
         system: common + ' Suggest illustrations and contextual applications for seekers, believers and suffering hearers. Use Doctrine notes as theological guardrails and Discipleship as a foundation for lived response, not as if they were already three audience-specific lists. Avoid invented factual stories, prosperity claims, or implying suffering proves divine punishment. Return only requested JSON.',
-        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\nApproved Big Idea: ' + sermon.bigIdea + '\nAim: ' + sermon.aim + '\n\n' + sourcePromptContext(sermon, profile),
+        query: 'Passage: ' + sermon.passage + '\nText:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nApproved Big Idea: ' + sermon.bigIdea + '\nAim: ' + sermon.aim + '\n\n' + sourcePromptContext(sermon, profile),
         schema: { type: 'OBJECT', properties: { illustrations: { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: { type: 'STRING' }, content: { type: 'STRING' } }, propertyOrdering: ['title', 'content'] } }, appSeekers: { type: 'STRING' }, appBelievers: { type: 'STRING' }, appSuffering: { type: 'STRING' } }, propertyOrdering: ['illustrations', 'appSeekers', 'appBelievers', 'appSuffering'] }
       },
       manuscript: {
         system: common + ' You are a manuscript preparation coach, not a sermon writer. Do not write, draft, compose, paraphrase, or supply any sermon introduction, exposition, point paragraphs, transitions, illustrations, applications, conclusion, prayer, invitation, or sample pulpit wording. Do not write in a preacher speaking to a congregation. Never produce prose that could be delivered as the sermon. Your task is to help the user prepare to write the sermon themselves. Return ONLY the structured JSON requested by the schema. Provide concise passage-movement labels, textual evidence to examine, questions for the preacher, outline checks, and research gaps. For existing manuscript wording, quote only a short exact excerpt and frame it as a claim to verify; never rewrite it. Use only the supplied passage, existing user-authored outline, and imported IBS evidence. Do not invent new outline points or add unsupported verse references. If source material is missing, identify the gap rather than filling it with invented content. The guide is advisory only and must never be inserted into or treated as a replacement for the manuscript.',
-        query: 'SERMON: ' + sermon.title + '\nPASSAGE: ' + sermon.passage + '\nSCRIPTURE TEXT:\n' + sermon.text + '\nAPPROVED BIG IDEA (review only; do not replace): ' + sermon.bigIdea + '\nAIM (review only): ' + sermon.aim + '\nEXISTING APPROVED OUTLINE (test each point; do not invent replacements):\n' + JSON.stringify(sermon.outline) + '\nEXISTING APPLICATION NOTES (questions for the user only; do not rewrite):\nSeekers: ' + sermon.appSeekers + '\nBelievers: ' + sermon.appBelievers + '\nSuffering: ' + sermon.appSuffering + '\nEXISTING MANUSCRIPT FOR REVIEW ONLY — DO NOT REWRITE OR REPLACE:\n' + String(sermon.manuscript || '').slice(0, 14000) + '\n\n' + sourcePromptContext(sermon, profile) + '\n\nReturn a preparation guide, not a sermon. If the existing manuscript is empty, do not create sermon wording.',
+        query: 'SERMON: ' + sermon.title + '\nPASSAGE: ' + sermon.passage + '\nSCRIPTURE TEXT:\n' + sermon.text + '\n' + scriptureSourcePromptContext(sermon) + '\nAPPROVED BIG IDEA (review only; do not replace): ' + sermon.bigIdea + '\nAIM (review only): ' + sermon.aim + '\nEXISTING APPROVED OUTLINE (test each point; do not invent replacements):\n' + JSON.stringify(sermon.outline) + '\nEXISTING APPLICATION NOTES (questions for the user only; do not rewrite):\nSeekers: ' + sermon.appSeekers + '\nBelievers: ' + sermon.appBelievers + '\nSuffering: ' + sermon.appSuffering + '\nEXISTING MANUSCRIPT FOR REVIEW ONLY — DO NOT REWRITE OR REPLACE:\n' + String(sermon.manuscript || '').slice(0, 14000) + '\n\n' + sourcePromptContext(sermon, profile) + '\n\nReturn a preparation guide, not a sermon. If the existing manuscript is empty, do not create sermon wording.',
         schema: {
           type: 'OBJECT',
           properties: {

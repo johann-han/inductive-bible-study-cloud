@@ -53,7 +53,7 @@ test('the Kerygma direct URL loads application code only after the shared IBS ad
   assert.match(gate, /adminStatus\.isAdmin !== true/);
   assert.match(gate, /adminStatus\.passwordAuthenticated !== true/);
   assert.match(gate, /for \(const src of APP_SCRIPTS\) await loadScript\(src, session\.access_token\)/);
-  assert.ok(gate.includes('const response = await fetch(src, {'));
+  assert.ok(gate.includes('response = await fetch(src, {'));
   assert.ok(gate.includes("headers: { Authorization: 'Bearer ' + accessToken }"));
   assert.match(gate, /URL\.createObjectURL/);
   assert.match(gate, /\/sermon-preview\/cloud-sync\.js/);
@@ -63,7 +63,7 @@ test('the Kerygma direct URL loads application code only after the shared IBS ad
   assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai'/);
   assert.match(server, /resolveStaticFilePath\(\{ rootDir: __dirname, staticRoot, pathname \}\)/);
   const staticRoutePosition = server.indexOf('const staticRoute = resolveStaticFilePath');
-  const protectedAssetCheck = server.indexOf('if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION', staticRoutePosition);
+  const protectedAssetCheck = server.indexOf('if (staticRoute.requiresKerygmaAdmin && (IS_NEXT_APP_PRODUCTION || IS_PULL_REQUEST_PREVIEW))', staticRoutePosition);
   const staticFileRead = server.indexOf('fs.readFile(filePath', staticRoutePosition);
   assert.ok(staticRoutePosition >= 0 && protectedAssetCheck > staticRoutePosition && staticFileRead > protectedAssetCheck);
   assert.match(server, /if \(!auth\.passwordAuthenticated \|\| !isConfiguredIbsAdmin\(auth\.user\)\)/);
@@ -72,4 +72,24 @@ test('the Kerygma direct URL loads application code only after the shared IBS ad
 test('Kerygma sign-out explains that the shared session applies to both applications', () => {
   assert.match(kerygmaApp, /Sign out of both apps/);
   assert.match(kerygmaApp, /Sign out of both IBS and Kerygma on this browser/);
+});
+
+
+test('Kerygma asset loader retries transient gateway failures and identifies the failing component', () => {
+  const gate = fs.readFileSync(path.join(__dirname, '..', 'sermon-preview', 'access-gate.js'), 'utf8');
+  assert.match(gate, /\[502, 503, 504\]\.includes\(response\.status\)/);
+  assert.match(gate, /Kerygma component ' \+ src \+ ' could not be loaded \(HTTP '/);
+  assert.match(gate, /Could not reach Kerygma component ' \+ src/);
+});
+
+
+test('PR preview frontend is built during deployment rather than at server startup', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const startup = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'start.js'), 'utf8');
+  const buildScript = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-pr-preview.js'), 'utf8');
+  assert.equal(packageJson.scripts.postinstall, 'node scripts/build-pr-preview.js');
+  assert.match(startup, /Never run Vite while the web service is starting/);
+  assert.doesNotMatch(startup, /require\('vite'\)/);
+  assert.match(buildScript, /process\.env\.IS_PULL_REQUEST !== 'true'/);
+  assert.match(buildScript, /await build\(\{ configFile: viteConfig \}\)/);
 });

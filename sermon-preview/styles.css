@@ -674,3 +674,8 @@ html.high-contrast #kerygma-rebuild-root .process-number{border-color:#F0D29C!im
 @media(max-width:650px){
   html.high-contrast #kerygma-rebuild-root .contrast-toggle{min-height:34px}
 }
+
+.access-gate{max-width:720px;margin:12vh auto;padding:clamp(24px,5vw,52px);background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.access-gate h1{margin:12px 0;font:400 clamp(26px,4vw,38px) 'Libre Baskerville',Georgia,serif;color:var(--green-dark)}
+.access-gate>p:not(.eyebrow){max-width:580px;margin:0 0 24px;color:var(--muted);font-size:14px;line-height:1.75}
+.access-gate .primary-button{text-decoration:none}

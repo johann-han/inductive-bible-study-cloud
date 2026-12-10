@@ -2262,6 +2262,42 @@
     return result.answer.trim();
   }
 
+  function formatStructuredSourceEvidence(packet, profile) {
+    if (!packet || !['exegesis', 'bigIdea', 'outline', 'manuscript'].includes(profile)) return '';
+    const blocks = [];
+    const boundedJson = (value, limit) => {
+      try { return JSON.stringify(value).slice(0, limit); }
+      catch (_) { return '[Structured source data could not be serialized]'; }
+    };
+    const verseMaps = packet.verseMaps && typeof packet.verseMaps === 'object' ? Object.entries(packet.verseMaps) : [];
+    if (verseMaps.length && ['exegesis', 'bigIdea', 'manuscript'].includes(profile)) {
+      blocks.push('IBS VERSE MAPS AND WORD-STUDY RECORDS — PRESERVE RECORDED STRONG’S, LEMMA, MORPHOLOGY, GLOSS AND SOURCE FIELDS; DO NOT ADD UNSUPPORTED LEXICAL CLAIMS:\n' +
+        boundedJson(verseMaps.slice(0, 40), 14000));
+    }
+    const markups = Array.isArray(packet.scriptureMarkups) ? packet.scriptureMarkups : [];
+    if (markups.length) {
+      blocks.push('IBS SCRIPTURE MARKUPS — OBSERVATION CUES, NOT INDEPENDENT PROOF OF INTERPRETATION:\n' +
+        boundedJson(markups.slice(0, 60), 7000));
+    }
+    if (['exegesis', 'bigIdea', 'manuscript'].includes(profile)) {
+      const personal = Array.isArray(packet.customCrossReferences) ? packet.customCrossReferences : [];
+      const related = Array.isArray(packet.relatedPassages) ? packet.relatedPassages : [];
+      const standard = packet.standardCrossReferences && typeof packet.standardCrossReferences === 'object'
+        ? packet.standardCrossReferences : {};
+      if (personal.length) blocks.push('IBS PERSONAL CROSS-REFERENCES — VERIFY EACH REFERENCE IN ITS CONTEXT:\n' + boundedJson(personal.slice(0, 35), 5000));
+      if (related.length) blocks.push('IBS RELATED PASSAGES — SUPPORTING CONTEXT, NOT AUTOMATICALLY EQUIVALENT PASSAGES:\n' + boundedJson(related.slice(0, 20), 4000));
+      if (standard.available && Array.isArray(standard.entries) && standard.entries.length) {
+        blocks.push('IBS STANDARD CROSS-REFERENCES · DATASET: ' + (standard.dataset || 'not recorded') +
+          ' · LICENCE: ' + (standard.license || 'not recorded') + '\n' +
+          boundedJson(standard.entries.slice(0, 25), 4000));
+      }
+    }
+    if (profile === 'exegesis' && Array.isArray(packet.selectedVerses) && packet.selectedVerses.length) {
+      blocks.push('IBS SELECTED VERSES:\n' + packet.selectedVerses.slice(0, 60).join(', '));
+    }
+    return blocks.join('\n\n');
+  }
+
   function sourcePromptContext(sermon, profile) {
     const packet = sermon.inductiveStudySource;
     if (!packet) return 'No Inductive Bible Study source packet is attached. Do not imply that one was provided.';
@@ -2291,6 +2327,8 @@
       const related = Array.isArray(packet.relatedPassages) ? packet.relatedPassages.slice(0, 20) : [];
       blocks.push('IBS RELATED PASSAGES: ' + JSON.stringify(related));
     }
+    const structuredEvidence = formatStructuredSourceEvidence(packet, profile);
+    if (structuredEvidence) blocks.push(structuredEvidence);
     return blocks.join('\n\n');
   }
 

@@ -81,3 +81,15 @@ test('Kerygma asset loader retries transient gateway failures and identifies the
   assert.match(gate, /Kerygma component ' \+ src \+ ' could not be loaded \(HTTP '/);
   assert.match(gate, /Could not reach Kerygma component ' \+ src/);
 });
+
+
+test('PR preview frontend is built during deployment rather than at server startup', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const startup = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'start.js'), 'utf8');
+  const buildScript = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-pr-preview.js'), 'utf8');
+  assert.equal(packageJson.scripts.postinstall, 'node scripts/build-pr-preview.js');
+  assert.match(startup, /Never run Vite while the web service is starting/);
+  assert.doesNotMatch(startup, /require\('vite'\)/);
+  assert.match(buildScript, /process\.env\.IS_PULL_REQUEST !== 'true'/);
+  assert.match(buildScript, /await build\(\{ configFile: viteConfig \}\)/);
+});

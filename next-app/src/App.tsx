@@ -2330,9 +2330,14 @@ function WorkspaceApp() {
                     className={active ? 'selected-text-markup-chip active' : 'selected-text-markup-chip'}
                     aria-pressed={active}
                     title={type.label + (active ? ' · remove from selected text' : ' · apply to selected text')}
-                    onClick={() => setPreviewWordMarkup(previous =>
-                      toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)
-                    )}>
+                    onClick={() => {
+                      setPreviewWordMarkup(previous =>
+                        toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)
+                      );
+                      setReaderNotice(type.label + (active ? ' markup removed.' : ' markup applied.'));
+                      setSelectedTextMarkup(null);
+                      window.getSelection()?.removeAllRanges();
+                    }}>
                     <span className="markup-symbol">{type.symbol}</span>{type.label}
                   </button>;
                 })}

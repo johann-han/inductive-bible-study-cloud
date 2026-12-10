@@ -247,6 +247,9 @@
     const sermon = currentSermon();
     if (!sermon || !name) return;
     sermon[name] = value;
+    if (name === 'text' && sermon.bibleTextSource) {
+      sermon.bibleTextSource.modified = value !== sermon.bibleTextSource.originalText;
+    }
     persistSoon();
   }
 
@@ -777,6 +780,7 @@
     if (sermon.bibleTextSource) {
       scripture.appendChild(el('p', 'field-help', 'Retrieved ' + sermon.bibleTextSource.reference + ' · ' +
         sermon.bibleTextSource.translation + ' · ' + sermon.bibleTextSource.source +
+        ' · ' + (sermon.bibleTextSource.modified ? 'Text manually edited since retrieval' : 'Retrieved text unchanged') +
         ' · ' + new Date(sermon.bibleTextSource.retrievedAt).toLocaleString()));
     }
     scripture.appendChild(field('Biblical text', sermon.text, { name: 'text', multiline: true, rows: 17, wide: true, placeholder: 'Retrieved Scripture text will appear here, or paste your selected text…', help: 'Retrieved text retains its translation and source metadata. Manually edited text should be checked against the published Bible edition.' }));
@@ -2224,6 +2228,8 @@
         translation: result.translation,
         source: result.source,
         retrievedAt: result.retrievedAt,
+        originalText: result.text,
+        modified: false,
         startVerse: result.startVerse,
         endVerse: result.endVerse
       };
@@ -2283,6 +2289,19 @@
       blocks.push('IBS RELATED PASSAGES: ' + JSON.stringify(related));
     }
     return blocks.join('\n\n');
+  }
+
+  function scriptureSourcePromptContext(sermon) {
+    const source = sermon.bibleTextSource;
+    if (!source) return 'SCRIPTURE PROVENANCE: No retrieval metadata is recorded. Treat the supplied text as user-provided and do not claim to have verified its edition.';
+    return [
+      'SCRIPTURE PROVENANCE:',
+      'Reference: ' + source.reference,
+      'Translation: ' + source.translation,
+      'Source: ' + source.source,
+      'Retrieved at: ' + source.retrievedAt,
+      source.modified ? 'The text was manually edited after retrieval; do not describe it as an unchanged source extract.' : 'The supplied text matches the text captured at retrieval.'
+    ].join('\\n');
   }
 
   function generationPrompt(profile, sermon) {

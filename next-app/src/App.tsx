@@ -44,6 +44,7 @@ import { readWordStudies, writeWordStudies, searchWordStudies, isWordStudyRecord
 import type { WordStudyRecord } from './lib/word-studies.mjs';
 import { buildWordStudyEvidenceDraft } from './lib/word-study-evidence.mjs';
 import { appendStudyNoteVersionSnapshot, countStudyNoteVersionWords, normalizeStudyNoteVersionHistory, restoreStudyNoteVersion } from './lib/study-note-history.mjs';
+import { insertStructuredPromptAtSelection } from './lib/structured-study-prompts.mjs';
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { assertWorkspaceOwner, isWorkspaceOwnerBound, WORKSPACE_OWNER_STORAGE_KEY } from './lib/workspace-owner.mjs';
@@ -362,6 +363,8 @@ function WorkspaceApp() {
   const lexiconRequestRef = useRef(0);
   const [showGuidance, setShowGuidance] = useState(true);
   const [notesExpanded, setNotesExpanded] = useState(false);
+  const studyNoteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const studyNoteSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [showEvidence, setShowEvidence] = useState(false);
   const [evidenceRecords, setEvidenceRecords] = useState<EvidenceRecord[]>(() => typeof window === 'undefined' ? [] : readPreviewEvidence());
   const [claimSyntheses, setClaimSyntheses] = useState<Record<string, ClaimSynthesis>>(() => typeof window === 'undefined' ? {} : readClaimSynthesis());
@@ -2085,8 +2088,22 @@ function WorkspaceApp() {
               </article>;
             })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
             <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
-          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => { const existing = notesByStage[stage] || ''; const separator = existing.trim() ? (existing.endsWith('\n') ? '\n' : '\n\n') : ''; updateStudyNote(existing+separator+prompt.text); }}>{prompt.label}</button>)}</div></details>
-          <textarea id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => updateStudyNote(event.target.value)} placeholder={'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
+          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => {
+              const existing = notesByStage[stage] || '';
+              const selection = studyNoteSelectionRef.current;
+              const start = selection ? selection.start : existing.length;
+              const end = selection ? selection.end : start;
+              const insertion = insertStructuredPromptAtSelection(existing, start, end, prompt.text);
+              studyNoteSelectionRef.current = { start: insertion.caret, end: insertion.caret };
+              updateStudyNote(insertion.value);
+              window.requestAnimationFrame(() => {
+                const textarea = studyNoteTextareaRef.current;
+                if (!textarea) return;
+                textarea.focus({ preventScroll: true });
+                textarea.setSelectionRange(insertion.caret, insertion.caret);
+              });
+            }}>{prompt.label}</button>)}</div></details>
+          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
         </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>
           {bible?.verses.length ? bible.verses.map(verse => {

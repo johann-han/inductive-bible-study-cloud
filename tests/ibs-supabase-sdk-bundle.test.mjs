@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { IBS_PRODUCTION_CONTENT_SECURITY_POLICY, IBS_KERYGMA_CONTENT_SECURITY_POLICY } = require('../lib/http-security-headers.js');
 
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const html = readFileSync(new URL('../next-app/index.html', import.meta.url), 'utf8');
 const auth = readFileSync(new URL('../next-app/src/lib/ibs-auth.ts', import.meta.url), 'utf8');
-const security = readFileSync(new URL('../lib/http-security-headers.js', import.meta.url), 'utf8');
 
 test('Supabase JS is a precisely pinned application dependency', () => {
   assert.equal(packageJson.dependencies['@supabase/supabase-js'], '2.120.0');
@@ -27,11 +30,15 @@ test('new IBS HTML does not fetch Supabase JavaScript from a third-party CDN at 
   assert.ok(!html.includes('supabase-js@2'));
 });
 
-test('the production IBS CSP remains limited to bundled scripts while Kerygma has a route-specific CDN exception', () => {
-  const productionCsp = security.match(/const IBS_PRODUCTION_CONTENT_SECURITY_POLICY = \[([\s\S]*?)\]\.join\('; '\);/);
-  assert.ok(productionCsp, 'The default IBS production CSP should be declared.');
-  assert.ok(productionCsp[1].includes('"script-src \'self\'"'));
-  assert.ok(!productionCsp[1].includes('cdn.jsdelivr.net'));
-  assert.match(security, /const IBS_KERYGMA_CONTENT_SECURITY_POLICY = IBS_PRODUCTION_CONTENT_SECURITY_POLICY\.replace/);
-  assert.match(security, /script-src 'self' https:\/\/cdn\.jsdelivr\.net/);
+test('the production IBS CSP remains limited to bundled scripts while Kerygma has its own route-specific exception', () => {
+  const scriptDirective = policy => policy
+    .split(';')
+    .map(item => item.trim())
+    .find(item => item.startsWith('script-src '));
+
+  assert.equal(scriptDirective(IBS_PRODUCTION_CONTENT_SECURITY_POLICY), "script-src 'self'");
+  assert.equal(
+    scriptDirective(IBS_KERYGMA_CONTENT_SECURITY_POLICY),
+    "script-src 'self' https://cdn.jsdelivr.net"
+  );
 });

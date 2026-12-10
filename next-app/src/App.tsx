@@ -124,34 +124,34 @@ const stageMethod: Record<Stage, { title: string; steps: string[]; review: strin
 
 const stagePromptTemplates: Record<Stage, { label: string; text: string }[]> = {
   observe: [
-    { label: 'Repeated words', text: 'Repeated words and phrases:\n' },
-    { label: 'Commands', text: 'Commands and instructions:\n' },
-    { label: 'Contrasts', text: 'Contrasts and comparisons:\n' },
-    { label: 'Connections', text: 'Connecting words (therefore, for, but, so that):\n' },
-    { label: 'People and actions', text: 'People, actions and responses:\n' },
-    { label: 'Structure', text: 'Paragraph structure and flow:\n' }
+    { label: 'Repeated words', text: 'Repeated words and phrases:\nGuiding question: Which words or phrases recur, where do they recur, and what pattern or emphasis can you observe?\n\n' },
+    { label: 'Commands', text: 'Commands and instructions:\nGuiding question: Who gives each command, to whom is it directed, and what response or result does the passage record?\n\n' },
+    { label: 'Contrasts', text: 'Contrasts and comparisons:\nGuiding question: Which people, actions, ideas or outcomes are contrasted or compared, and what differences does the text state?\n\n' },
+    { label: 'Connections', text: 'Connecting words (therefore, for, but, so that):\nGuiding question: Which connecting words occur, what statements do they link, and what relationship does the wording signal?\n\n' },
+    { label: 'People and actions', text: 'People, actions and responses:\nGuiding question: Who is present, what does each person say or do, and how do others respond?\n\n' },
+    { label: 'Structure', text: 'Paragraph structure and flow:\nGuiding question: Where do the main sections begin and end, and what sequence, repeated pattern or turning point is visible?\n\n' }
   ],
   interpret: [
-    { label: 'Context', text: 'Immediate and wider context:\n' },
-    { label: 'Key words', text: 'Key words and phrases:\n' },
-    { label: 'Grammar', text: 'Grammar and sentence relationships:\n' },
-    { label: 'Author’s purpose', text: 'Author’s purpose and line of thought:\n' },
-    { label: 'Cross-references', text: 'Relevant cross-references:\n' },
-    { label: 'Meaning', text: 'Meaning supported by the text:\n' }
+    { label: 'Context', text: 'Immediate and wider context:\nGuiding question: What do the surrounding verses and the book’s setting reveal about the speaker, audience, occasion and purpose?\n\n' },
+    { label: 'Key words', text: 'Key words and phrases:\nGuiding question: What do the important words mean in this context, and how does their use in the passage help establish that meaning?\n\n' },
+    { label: 'Grammar', text: 'Grammar and sentence relationships:\nGuiding question: How do the grammatical forms, clauses and sentence relationships shape the author’s meaning?\n\n' },
+    { label: 'Author’s purpose', text: 'Author’s purpose and line of thought:\nGuiding question: What main point is the author communicating, and how does each part of the passage develop or support it?\n\n' },
+    { label: 'Cross-references', text: 'Relevant cross-references:\nGuiding question: Which other passages address this subject, and how do they clarify or qualify the meaning when read in their own contexts?\n\n' },
+    { label: 'Meaning', text: 'Meaning supported by the text:\nGuiding question: What interpretation best accounts for the whole passage in context, and what details in the text support your conclusion?\n\n' }
   ],
   doctrine: [
-    { label: 'Truth about God', text: 'What this passage reveals about God:\n' },
-    { label: 'Truth about people', text: 'What this passage teaches about humanity:\n' },
-    { label: 'Biblical principles', text: 'Biblical principles established by the passage:\n' },
-    { label: 'Supporting texts', text: 'Supporting Scripture passages:\n' },
-    { label: 'Conclusion', text: 'Doctrinal conclusion grounded in the text:\n' }
+    { label: 'Truth about God', text: 'What this passage reveals about God:\nGuiding question: What does the passage explicitly reveal about God’s character, actions or purposes?\n\n' },
+    { label: 'Truth about people', text: 'What this passage teaches about humanity:\nGuiding question: What does the passage teach about human nature, condition, responsibility or response?\n\n' },
+    { label: 'Biblical principles', text: 'Biblical principles established by the passage:\nGuiding question: What enduring theological truth follows from the meaning of this passage, and what are its textual grounds?\n\n' },
+    { label: 'Supporting texts', text: 'Supporting Scripture passages:\nGuiding question: Which passages teach or illuminate the same truth, and how does each one support or qualify the conclusion in its context?\n\n' },
+    { label: 'Conclusion', text: 'Doctrinal conclusion grounded in the text:\nGuiding question: How would you state the doctrinal conclusion clearly, and which parts are explicit teaching rather than inference?\n\n' }
   ],
   apply: [
-    { label: 'Personal response', text: 'Personal response:\n' },
-    { label: 'Obedience', text: 'A specific step of obedience:\n' },
-    { label: 'Character', text: 'Attitudes or character to cultivate or change:\n' },
-    { label: 'Relationships', text: 'Implications for relationships and community:\n' },
-    { label: 'Prayer', text: 'Prayer in response to this passage:\n' }
+    { label: 'Personal response', text: 'Personal response:\nGuiding question: In light of the passage’s meaning, what belief, attitude or decision should change in your life?\n\n' },
+    { label: 'Obedience', text: 'A specific step of obedience:\nGuiding question: What concrete action can you take in faithful response to this passage, and when will you take it?\n\n' },
+    { label: 'Character', text: 'Attitudes or character to cultivate or change:\nGuiding question: What attitude or character quality should you cultivate, correct or surrender in response to this truth?\n\n' },
+    { label: 'Relationships', text: 'Implications for relationships and community:\nGuiding question: How should the truth of this passage shape the way you treat, serve or relate to other people?\n\n' },
+    { label: 'Prayer', text: 'Prayer in response to this passage:\nGuiding question: What response of confession, thanksgiving, trust or request should you bring to God because of this passage?\n\n' }
   ]
 };
 
@@ -2085,7 +2085,7 @@ function WorkspaceApp() {
               </article>;
             })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
             <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
-          </section>}<details className="study-prompt-picker"><summary>Add a structured note heading</summary><p className="study-prompt-hint">Choose a heading to add it to the end of your notes for this stage. Your existing notes are kept; write your own observations, analysis or conclusions under each heading.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => { const existing = notesByStage[stage] || ''; const separator = existing.trim() ? (existing.endsWith('\n') ? '\n' : '\n\n') : ''; updateStudyNote(existing+separator+prompt.text); }}>{prompt.label}</button>)}</div></details>
+          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => { const existing = notesByStage[stage] || ''; const separator = existing.trim() ? (existing.endsWith('\n') ? '\n' : '\n\n') : ''; updateStudyNote(existing+separator+prompt.text); }}>{prompt.label}</button>)}</div></details>
           <textarea id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => updateStudyNote(event.target.value)} placeholder={'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
         </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>

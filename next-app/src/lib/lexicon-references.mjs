@@ -1,4 +1,4 @@
-const STRONG_REFERENCE_PATTERN = /(^|[^A-Za-z0-9])([GH])\s*0*(\d{1,5})([A-Z]?)(?=$|[^A-Za-z0-9])/gi;
+const STRONG_REFERENCE_PATTERN = /(^|[^A-Za-z0-9])([GH])\s*(\d{1,5})([A-Z]?)(?=$|[^A-Za-z0-9])/gi;
 
 function normalizeReference(prefix, digits) {
   const number = Number(digits);
@@ -79,7 +79,7 @@ export function splitLexiconDefinition(definition, currentId) {
  * inferred from dictionary prose.
  */
 export function getStepBibleStrongSearchUrl(strongsId) {
-  const match = String(strongsId || '').trim().toUpperCase().replace(/\s+/g, '').match(/^([GH])0*(\d{1,5})[A-Z]?$/);
+  const match = String(strongsId || '').trim().toUpperCase().replace(/\s+/g, '').match(/^([GH])(\d{1,5})[A-Z]?$/);
   if (!match) return null;
   const id = normalizeReference(match[1], match[2]);
   if (!id) return null;

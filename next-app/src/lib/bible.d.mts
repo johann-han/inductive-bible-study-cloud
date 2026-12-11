@@ -19,6 +19,7 @@ export interface WordAnnotation {
 export interface LexiconSense { gloss: string; definition: string; }
 export interface StrongLexiconEntry {
   id: string;
+  language: 'greek' | 'hebrew' | 'aramaic' | string;
   lemma: string;
   transliteration: string;
   partOfSpeech: string;

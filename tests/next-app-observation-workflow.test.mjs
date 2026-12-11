@@ -52,7 +52,7 @@ test('advanced evidence and claim-synthesis tools are collapsed behind a labelle
 
 test('the Observation guide and advanced tools remain responsive and keyboard-operable', () => {
   assert.match(css, /\.observation-method-steps\{display:grid/);
-  assert.match(css, /@media\(max-width:640px\)\{[\s\S]*?\.observation-method-steps\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(css, /@media\(max-width:640px\)\{[\s\S]*?\.observation-method-steps\{grid-template-columns:minmax\(0,1fr\);gap:6px\}/);
   assert.match(css, /\.advanced-study-tools>summary/);
   assert.match(css, /\.advanced-study-tools\[open\]>summary:after/);
   assert.match(css, /\.advanced-study-tools>summary::-webkit-details-marker/);

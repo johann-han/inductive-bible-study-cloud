@@ -421,6 +421,7 @@ export async function fetchStrongsLexicon(strongsId, options) {
   }).filter(Boolean)));
   return {
     id: id,
+    language: String(entry.language || senses[0].language || ''),
     lemma: String(senses[0].lemma || entry.id || id),
     transliteration: String(senses[0].transliteration || 'Not supplied by source'),
     partOfSpeech: String(senses[0].partOfSpeech || 'Not supplied by source'),

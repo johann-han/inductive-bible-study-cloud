@@ -22,7 +22,7 @@ test('serves the new React IBS preview entry page and its nested build assets', 
   assert.equal(index.isKerygmaAsset, false);
 });
 
-testInsert
+test('serves the Kerygma entry page and access gate without exposing application modules', () => {
   const index = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/' });
   const gate = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/access-gate.js' });
   const styles = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/styles.css' });

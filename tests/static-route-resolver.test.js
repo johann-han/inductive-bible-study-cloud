@@ -8,7 +8,21 @@ const { resolveStaticFilePath } = require('../lib/static-route-resolver');
 const rootDir = path.resolve(__dirname, '..');
 const staticRoot = path.join(rootDir, 'next-app-dist');
 
-test('serves the Kerygma entry page and access gate without exposing application modules', () => {
+test('serves the new React IBS preview entry page and its nested build assets', () => {
+  const index = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/next-preview/' });
+  const noSlash = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/next-preview' });
+  const asset = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/next-preview/assets/index.js' });
+
+  assert.equal(index.filePath, path.join(rootDir, 'next-preview', 'index.html'));
+  assert.equal(noSlash.filePath, path.join(rootDir, 'next-preview', 'index.html'));
+  assert.equal(asset.filePath, path.join(rootDir, 'next-preview', 'assets', 'index.js'));
+  assert.equal(index.route, 'next-generation-preview');
+  assert.equal(asset.route, 'next-generation-preview');
+  assert.equal(index.requiresKerygmaAdmin, false);
+  assert.equal(index.isKerygmaAsset, false);
+});
+
+testInsert
   const index = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/' });
   const gate = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/access-gate.js' });
   const styles = resolveStaticFilePath({ rootDir, staticRoot, pathname: '/sermon-preview/styles.css' });

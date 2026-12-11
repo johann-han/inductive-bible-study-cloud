@@ -354,6 +354,116 @@ function renderVerseWithAnnotations(
   return <>{parts}</>;
 }
 
+
+const WORKSPACE_INTRODUCTION_STEPS = [
+  {
+    label: 'WELCOME',
+    title: 'Welcome to your IBS workspace',
+    intro: 'The Inductive Bible Study workspace helps you study Scripture carefully and systematically. It brings the Bible text, your study notes and research tools together while keeping the passage itself at the centre.',
+    items: [
+      { heading: 'Begin with Scripture', text: 'Read the passage in its context before drawing conclusions. Record what the text says, examine what it means, identify its theological teaching, and consider a faithful response.' },
+      { heading: 'Work at your own pace', text: 'You can move between the Bible Reader, your active study and research tools. Return to a passage whenever you need to check an observation or interpretation.' },
+      { heading: 'Use the guide as a companion', text: 'The workspace provides prompts and study guidance. These tools support your own careful reading; they do not replace the biblical text or your responsibility to evaluate conclusions.' }
+    ],
+    tip: 'A helpful starting point is to choose a short passage and work through all four study stages.'
+  },
+  {
+    label: 'NAVIGATION',
+    title: 'Find your way around',
+    intro: 'The left-hand navigation gives access to the main workspace areas. The top toolbar provides quick access to common actions and account status.',
+    items: [
+      { heading: 'Overview', text: 'Return to the workspace starting point and see your study activity.' },
+      { heading: 'Study Library and Active Study', text: 'The Library is where you organise and reopen studies. Active Study is where you work through the current passage and its study stages.' },
+      { heading: 'Search and Bible Reader', text: 'Search helps you find Scripture and saved study material. Bible Reader is where you read a passage, select verses and use verse-level tools.' },
+      { heading: 'Research and Support', text: 'The Research area contains word studies, cross-references, theological research and dossiers. Backup & restore, AI Study Guide, feedback and account tools are also available from the navigation.' }
+    ],
+    tip: 'The Help / Introduction control in the toolbar and the Workspace Introduction item in the side navigation reopen this guide whenever you need it.'
+  },
+  {
+    label: 'STUDY METHOD',
+    title: 'Follow the four stages of inductive study',
+    intro: 'An inductive study moves from the details of the passage to its meaning, theological teaching and practical response. Keep the stages connected, but do not confuse their purposes.',
+    items: [
+      { heading: '01 · Observation — What does the text say?', text: 'Read closely. Notice people, actions, repeated words, contrasts, connecting words, structure and the details the author includes. Record what is present in the passage.' },
+      { heading: '02 · Interpretation — What does the text mean?', text: 'Use your observations, context, the author’s flow of thought, literary setting and reliable background information to establish the meaning intended in the passage.' },
+      { heading: '03 · Doctrine — What truth does the passage teach?', text: 'Form theological conclusions from the meaning established in the text. Compare relevant passages carefully and distinguish what the passage states from wider theological deductions.' },
+      { heading: '04 · Discipleship — How should I respond?', text: 'Consider how the truth should shape belief, character, relationships, worship and obedience. Make responses specific and grounded in the passage.' }
+    ],
+    tip: 'Use the guidance and review questions within each stage. They help you keep observation, interpretation, doctrine and application in their proper place.'
+  },
+  {
+    label: 'BIBLE READER',
+    title: 'Read, select and work with Bible verses',
+    intro: 'The Bible Reader is the starting point for close examination of a passage. Choose a book, chapter and available translation, then select a verse to reveal the actions available for it.',
+    items: [
+      { heading: 'Select and use verses', text: 'Select a verse to copy it, add it to a study, create a passage link or open its cross-references. A reference can take you to the related passage in the Reader.' },
+      { heading: 'Mark the text', text: 'Use the verse and word-markup tools to mark significant words, phrases and textual observations. These markings help you see patterns when you return to the passage.' },
+      { heading: 'Explore words', text: 'Word-study and Strong’s tools can help investigate original-language terms and available lexical information. Check the contextual word and the source information; a gloss alone does not establish the meaning of a passage.' },
+      { heading: 'Keep the passage in view', text: 'Use verse notes and the study actions to carry relevant textual evidence into your work. Cross-references are links for further examination, not conclusions in themselves.' }
+    ],
+    tip: 'Read the surrounding paragraph and chapter context before relying on an individual verse or word study.'
+  },
+  {
+    label: 'STUDY LIBRARY',
+    title: 'Organise and continue your studies',
+    intro: 'Your Study Library helps you keep studies organised so that you can return to your work rather than starting again each time.',
+    items: [
+      { heading: 'Create and open studies', text: 'Create a study for the passage you are examining, open an existing study and continue working in its stages. The Active Study area provides the working space for the selected study.' },
+      { heading: 'Keep your work together', text: 'Use passage references, stage notes, observations and linked research to keep the reasoning and supporting evidence together.' },
+      { heading: 'Recently Deleted', text: 'Deleted studies can be recovered from the Recently Deleted area where recovery is available. Check the study details before permanently deleting anything.' },
+      { heading: 'Workspace integrity', text: 'The Library includes an integrity check to identify damaged or incomplete study records. It is a read-only check and does not repair or change records by itself.' }
+    ],
+    tip: 'Check the cloud-sync status in the top toolbar and make sure your workspace is connected before relying on cloud-saved work.'
+  },
+  {
+    label: 'RESEARCH',
+    title: 'Use research tools to examine the evidence',
+    intro: 'Research tools help you investigate words, compare passages and organise evidence. Use them to test and support conclusions reached through the biblical text.',
+    items: [
+      { heading: 'Search and Word Studies', text: 'Search Scripture and saved study material. Word Studies lets you collect and revisit research on significant biblical words.' },
+      { heading: 'Cross-references', text: 'Examine standard Scripture links and your own passage links. Read each related passage in its context and assess how it relates to the passage under study.' },
+      { heading: 'Evidence and Theological Tensions', text: 'Record sources and evidence, assess how they relate to a claim, and examine apparent tensions between passages or theological conclusions. Distinguish supporting evidence from challenges and unresolved questions.' },
+      { heading: 'Research Dossiers', text: 'Bring related theological research together in a dossier. Saved versions and history help preserve the development of your analysis.' }
+    ],
+    tip: 'Record the source and explain how it supports, challenges or qualifies a conclusion. Do not treat a research tool or reference list as proof by itself.'
+  },
+  {
+    label: 'AI STUDY GUIDE',
+    title: 'Use AI as an assistant, not an authority',
+    intro: 'The AI Study Guide can help you ask questions about the passage and organise your thinking. It is most useful when you give it a clear question and then evaluate the response against Scripture.',
+    items: [
+      { heading: 'Ask focused questions', text: 'Ask about the passage’s structure, words, connections, context or interpretive questions. Keep the question tied to the text you are studying.' },
+      { heading: 'Continue a study conversation', text: 'Use the conversation to clarify questions and explore the evidence. Return to the passage and verify quotations, references and claims.' },
+      { heading: 'Evaluate every response', text: 'AI output may be incomplete or mistaken. Check the biblical text and reliable sources yourself. Do not accept an interpretation merely because the AI presents it confidently.' }
+    ],
+    tip: 'The final interpretation must be supported by the passage and its context, not by the AI response.'
+  },
+  {
+    label: 'SAVING & SUPPORT',
+    title: 'Save, protect and get help with your work',
+    intro: 'The workspace provides cloud-sync status, account controls and backup tools. These help you keep access to your studies and understand where your work is stored.',
+    items: [
+      { heading: 'Cloud sync and account', text: 'Use the Cloud Sync panel to connect the workspace to its configured storage. Watch the status in the top toolbar and open Account & Registration for account-related actions.' },
+      { heading: 'Export and restore', text: 'Export a workspace archive as an independent backup. The Backup & Restore area lets you inspect a supported archive before you explicitly restore it.' },
+      { heading: 'Feedback', text: 'Use Test-user Feedback to report a problem or suggest an improvement while testing the workspace.' },
+      { heading: 'Administrator applications', text: 'Some applications and administrative controls are available only to authorised administrators. If an option is not shown in your account, it may not be enabled for your role.' }
+    ],
+    tip: 'Before restoring an archive or permanently deleting research, review what will be affected. A backup is an additional safeguard, not a substitute for checking sync status.'
+  },
+  {
+    label: 'FIRST STUDY',
+    title: 'A practical way to begin',
+    intro: 'A short, focused passage is a good way to become familiar with the workspace. You do not need to use every research tool in your first session.',
+    items: [
+      { heading: '1 · Choose a passage', text: 'Open the Bible Reader, choose a book and chapter, and read the passage in its wider context.' },
+      { heading: '2 · Create or open a study', text: 'Open the Study Library and create a study for the passage, or continue an existing study.' },
+      { heading: '3 · Complete the four stages', text: 'Work through Observation, Interpretation, Doctrine and Discipleship. Use the stage guidance and record your findings with verse references.' },
+      { heading: '4 · Add evidence as needed', text: 'Use Bible Reader selections, word studies and cross-references when they help answer a specific question. Save useful research with the study.' }
+    ],
+    tip: 'You can close this guide now and reopen it at any time from Help / Introduction in the top toolbar or Workspace Introduction in the side navigation.'
+  }
+] as const;
+
 function WorkspaceApp() {
   // Read the latest persisted reading when this workspace mounts. The module may
   // remain loaded while the access gate temporarily remounts the workspace.
@@ -508,6 +618,15 @@ function WorkspaceApp() {
   const [lexiconError, setLexiconError] = useState('');
   const lexiconRequestRef = useRef(0);
   const [showGuidance, setShowGuidance] = useState(true);
+  const [showWorkspaceIntroduction, setShowWorkspaceIntroduction] = useState(() => {
+    try {
+      return typeof window !== 'undefined' &&
+        window.localStorage.getItem('ibs-workspace-introduction-completed-v1') !== 'completed';
+    } catch {
+      return false;
+    }
+  });
+  const [workspaceIntroductionStep, setWorkspaceIntroductionStep] = useState(0);
   const [notesExpanded, setNotesExpanded] = useState(false);
   const studyNoteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const studyNoteSelectionRef = useRef<{ start: number; end: number } | null>(null);
@@ -1646,6 +1765,25 @@ function WorkspaceApp() {
     }
   }, [book, chapter, translation]);
 
+  const openWorkspaceIntroduction = () => {
+    setWorkspaceIntroductionStep(0);
+    setShowWorkspaceIntroduction(true);
+  };
+  const closeWorkspaceIntroduction = () => {
+    try { window.localStorage.setItem('ibs-workspace-introduction-completed-v1', 'completed'); } catch { /* Introduction remains manually available. */ }
+    setShowWorkspaceIntroduction(false);
+  };
+  const activeWorkspaceIntroductionStep = WORKSPACE_INTRODUCTION_STEPS[workspaceIntroductionStep];
+
+  useEffect(() => {
+    if (!showWorkspaceIntroduction) return;
+    const handleIntroductionEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeWorkspaceIntroduction();
+    };
+    window.addEventListener('keydown', handleIntroductionEscape);
+    return () => window.removeEventListener('keydown', handleIntroductionEscape);
+  }, [showWorkspaceIntroduction]);
+
   const storageCopy = getWorkspaceStorageCopy(storageProvider, cloudWorkspaceBound);
 
   return <div className="app-shell">
@@ -1672,6 +1810,7 @@ function WorkspaceApp() {
       <button className={view === 'ai' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('ai')}><Icon name="spark"/>AI study guide</button>
       <div className="sidebar-divider"/>
       <div className="workspace-label">SUPPORT &amp; ACCOUNT</div>
+      <button className="nav-item workspace-intro-nav" type="button" onClick={openWorkspaceIntroduction}><Icon name="book"/>Workspace introduction</button>
       <button className={view === 'feedback' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('feedback')}><Icon name="message-square"/>Test-user feedback</button>
       <button className={view === 'account' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('account')}><Icon name="user-round"/>Account &amp; registration</button>
       <div className="sidebar-bottom"><div className="avatar">J</div><div><strong>Study workspace</strong><span>{storageProvider === 'supabase' ? 'Approved test programme' : 'Isolated preview environment'}</span></div><button className="icon-button" aria-label="Settings" type="button" disabled><Icon name="settings"/></button></div>
@@ -1680,7 +1819,7 @@ function WorkspaceApp() {
       <header className="topbar">
         {view !== 'overview' && <button className="back-home-button" type="button" onClick={() => setView('overview')} aria-label="Back to start screen" title="Back to start screen"><Icon name="back"/><span>Home</span></button>}
         <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'search' ? 'Search' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'account' ? 'Account & registration' : view === 'feedback' ? 'Test-user feedback' : view === 'ai' ? 'AI Study Guide' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
-        <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button>{kerygmaAdminAccess && <button className="soft-button" type="button" onClick={() => window.location.assign('/sermon-preview/index.html')} title="Open Kerygma Expository Sermon Studio"><Icon name="file-text"/> Kerygma</button>}<CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
+        <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button>{kerygmaAdminAccess && <button className="soft-button" type="button" onClick={() => window.location.assign('/sermon-preview/index.html')} title="Open Kerygma Expository Sermon Studio"><Icon name="file-text"/> Kerygma</button>}<CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="soft-button workspace-intro-trigger" type="button" onClick={openWorkspaceIntroduction} title="Open the IBS workspace introduction">Help / Introduction</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
       </header>
       {view === 'archive' ? <section className="archive-workspace">
         <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export or restore a saved IBS workspace archive. No data changes until you explicitly restore.</p></div>
@@ -2859,6 +2998,44 @@ function WorkspaceApp() {
             <div className="stage-footer"><button className="outline-button" type="button" onClick={()=>move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={()=>move(1)} disabled={stage==='apply'}>Continue to next stage <Icon name="chevron"/></button></div>
           </section>
         </div>
+      </div>}
+      {showWorkspaceIntroduction && <div className="ibs-intro-overlay">
+        <section className="ibs-intro-dialog" role="dialog" aria-modal="true" aria-labelledby="ibs-intro-title" aria-describedby="ibs-intro-description">
+          <header className="ibs-intro-header">
+            <div>
+              <span className="ibs-intro-kicker">INDUCTIVE BIBLE STUDY · WORKSPACE INTRODUCTION</span>
+              <div className="ibs-intro-heading-row"><span className="ibs-intro-step-count">{String(workspaceIntroductionStep + 1).padStart(2, '0')}</span><div><h1 id="ibs-intro-title">{activeWorkspaceIntroductionStep.title}</h1><p id="ibs-intro-description">{activeWorkspaceIntroductionStep.intro}</p></div></div>
+            </div>
+            <button className="ibs-intro-close" type="button" onClick={closeWorkspaceIntroduction} aria-label="Close introduction">×</button>
+          </header>
+          <div className="ibs-intro-progress" role="progressbar" aria-label="Introduction progress" aria-valuemin={1} aria-valuemax={WORKSPACE_INTRODUCTION_STEPS.length} aria-valuenow={workspaceIntroductionStep + 1}>
+            <span style={{ width: ((workspaceIntroductionStep + 1) / WORKSPACE_INTRODUCTION_STEPS.length * 100) + '%' }} />
+          </div>
+          <div className="ibs-intro-body">
+            <nav className="ibs-intro-step-selector" aria-label="Introduction sections">
+              {WORKSPACE_INTRODUCTION_STEPS.map((item, index) => <button key={item.label} type="button" className={index === workspaceIntroductionStep ? 'active' : index < workspaceIntroductionStep ? 'completed' : ''} aria-current={index === workspaceIntroductionStep ? 'step' : undefined} aria-label={'Go to section ' + (index + 1) + ': ' + item.label} onClick={() => setWorkspaceIntroductionStep(index)}><span>{String(index + 1).padStart(2, '0')}</span><small>{item.label}</small></button>)}
+            </nav>
+            <div className="ibs-intro-content">
+              <div className="ibs-intro-content-kicker">{activeWorkspaceIntroductionStep.label} · SECTION {workspaceIntroductionStep + 1} OF {WORKSPACE_INTRODUCTION_STEPS.length}</div>
+              <div className="ibs-intro-feature-grid">
+                {activeWorkspaceIntroductionStep.items.map((item, index) => <article className="ibs-intro-feature" key={item.heading}>
+                  <span className="ibs-intro-feature-number">{String(index + 1).padStart(2, '0')}</span>
+                  <div><h2>{item.heading}</h2><p>{item.text}</p></div>
+                </article>)}
+              </div>
+              <aside className="ibs-intro-tip"><strong>Helpful reminder</strong><p>{activeWorkspaceIntroductionStep.tip}</p></aside>
+            </div>
+          </div>
+          <footer className="ibs-intro-footer">
+            <button className="ibs-intro-skip" type="button" onClick={closeWorkspaceIntroduction}>Close introduction</button>
+            <div className="ibs-intro-footer-actions">
+              <button className="outline-button" type="button" onClick={() => setWorkspaceIntroductionStep(step => Math.max(0, step - 1))} disabled={workspaceIntroductionStep === 0}>Previous</button>
+              {workspaceIntroductionStep < WORKSPACE_INTRODUCTION_STEPS.length - 1
+                ? <button className="primary-button" type="button" onClick={() => setWorkspaceIntroductionStep(step => Math.min(WORKSPACE_INTRODUCTION_STEPS.length - 1, step + 1))}>Next section <Icon name="chevron"/></button>
+                : <button className="primary-button" type="button" onClick={closeWorkspaceIntroduction}>Finish introduction</button>}
+            </div>
+          </footer>
+        </section>
       </div>}
     </main>
   </div>;

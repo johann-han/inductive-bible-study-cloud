@@ -1795,3 +1795,68 @@
  .advanced-study-tools>summary{align-items:flex-start;padding:12px}
  .advanced-study-tools>summary>b{font-size:10px}
 }
+
+
+/* IBS workspace first-visit introduction */
+.ibs-intro-overlay{position:fixed;inset:0;z-index:1000;background:rgba(12,29,22,.68);backdrop-filter:blur(5px);display:grid;place-items:center;padding:24px}
+.ibs-intro-dialog{width:min(100%,980px);max-height:min(900px,calc(100vh - 48px));background:#fff;border:1px solid #dce6dc;border-radius:20px;box-shadow:0 28px 90px rgba(8,24,16,.32);display:grid;grid-template-rows:auto 4px minmax(0,1fr) auto;overflow:hidden}
+.ibs-intro-header{display:flex;align-items:flex-start;justify-content:space-between;gap:22px;padding:clamp(22px,4vw,38px) clamp(22px,4vw,42px) 25px;background:linear-gradient(135deg,#f1f6f0 0%,#fbfaf5 100%);border-bottom:1px solid #e4ebe3}
+.ibs-intro-kicker,.ibs-intro-content-kicker{display:block;font-size:10px;letter-spacing:.16em;font-weight:800;color:#64786b}
+.ibs-intro-heading-row{display:grid;grid-template-columns:46px minmax(0,1fr);align-items:start;gap:15px;margin-top:15px}
+.ibs-intro-step-count{width:44px;height:44px;border-radius:13px;background:#1e523b;color:#f1d9ae;display:grid;place-items:center;font-family:'Libre Baskerville',serif;font-size:20px}
+.ibs-intro-heading-row h1{margin:0;color:#20372b;font:700 clamp(22px,3vw,30px)/1.24 'Libre Baskerville',Georgia,serif}
+.ibs-intro-heading-row p{margin:10px 0 0;max-width:760px;color:#5f6f64;font-size:14px;line-height:1.65}
+.ibs-intro-close{flex:0 0 auto;width:36px;height:36px;border:1px solid #d8e2d8;border-radius:50%;background:#fff;color:#44564a;font-size:25px;line-height:1;display:grid;place-items:center}
+.ibs-intro-close:hover{background:#edf3ed}
+.ibs-intro-progress{height:4px;background:#e9eee8}
+.ibs-intro-progress span{display:block;height:100%;background:#b68a48;transition:width .2s ease}
+.ibs-intro-body{min-height:0;overflow:auto;display:grid;grid-template-columns:188px minmax(0,1fr)}
+.ibs-intro-step-selector{padding:22px 13px;background:#f7f9f6;border-right:1px solid #e6ece5;display:flex;flex-direction:column;gap:5px}
+.ibs-intro-step-selector button{border:0;border-radius:9px;background:transparent;color:#617166;padding:10px 11px;display:flex;align-items:center;gap:10px;text-align:left}
+.ibs-intro-step-selector button:hover{background:#edf3ed}
+.ibs-intro-step-selector button.active{background:#e2ece3;color:#1d5139;box-shadow:inset 3px 0 0 #245b45}
+.ibs-intro-step-selector button.completed{color:#32664a}
+.ibs-intro-step-selector button span{font-size:10px;font-weight:800;letter-spacing:.04em;opacity:.8}
+.ibs-intro-step-selector button small{font-size:10px;font-weight:700;letter-spacing:.06em;line-height:1.3}
+.ibs-intro-content{padding:25px clamp(20px,3.6vw,38px) 30px}
+.ibs-intro-content-kicker{margin:0 0 15px;color:#9a7846}
+.ibs-intro-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.ibs-intro-feature{min-width:0;display:grid;grid-template-columns:27px minmax(0,1fr);gap:11px;padding:16px 15px;border:1px solid #e3eae2;border-radius:12px;background:#fff}
+.ibs-intro-feature-number{width:25px;height:25px;border-radius:8px;background:#edf3ed;color:#315d43;display:grid;place-items:center;font-size:10px;font-weight:800}
+.ibs-intro-feature h2{margin:1px 0 7px;color:#2b4435;font-size:13px;line-height:1.35}
+.ibs-intro-feature p{margin:0;color:#65736a;font-size:12px;line-height:1.62}
+.ibs-intro-tip{margin-top:14px;padding:14px 16px;border:1px solid #eadfc9;border-radius:11px;background:#fbf8f0}
+.ibs-intro-tip strong{display:block;color:#7a6039;font-size:11px;letter-spacing:.04em}
+.ibs-intro-tip p{margin:5px 0 0;color:#6e6556;font-size:12px;line-height:1.6}
+.ibs-intro-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px clamp(20px,3.6vw,38px);border-top:1px solid #e5ebe4;background:#fff}
+.ibs-intro-footer-actions{display:flex;align-items:center;gap:9px}
+.ibs-intro-footer .primary-button,.ibs-intro-footer .outline-button{min-height:40px}
+.ibs-intro-footer .primary-button{display:flex;align-items:center;gap:8px}
+.ibs-intro-footer .primary-button svg{width:14px;height:14px;fill:none;stroke:currentColor}
+.ibs-intro-footer .outline-button:disabled{opacity:.45;cursor:not-allowed}
+.ibs-intro-skip{border:0;background:transparent;color:#65746a;font-size:12px;padding:9px 0}
+.ibs-intro-skip:hover{text-decoration:underline;color:#245b45}
+.workspace-intro-trigger{white-space:nowrap}
+.workspace-intro-nav{color:#e6eee8}
+@media(max-width:760px){
+ .ibs-intro-overlay{padding:10px}
+ .ibs-intro-dialog{max-height:calc(100vh - 20px);border-radius:14px}
+ .ibs-intro-header{padding:20px 18px 18px}
+ .ibs-intro-heading-row{grid-template-columns:36px minmax(0,1fr);gap:11px;margin-top:12px}
+ .ibs-intro-step-count{width:36px;height:36px;font-size:16px;border-radius:10px}
+ .ibs-intro-heading-row p{font-size:12px;line-height:1.55}
+ .ibs-intro-body{grid-template-columns:minmax(0,1fr)}
+ .ibs-intro-step-selector{padding:10px 12px;border-right:0;border-bottom:1px solid #e6ece5;flex-direction:row;overflow-x:auto;gap:4px}
+ .ibs-intro-step-selector button{flex:0 0 auto;display:grid;justify-items:center;gap:4px;min-width:68px;padding:7px 8px}
+ .ibs-intro-step-selector button.active{box-shadow:inset 0 -3px 0 #245b45}
+ .ibs-intro-step-selector button small{font-size:8px;white-space:nowrap}
+ .ibs-intro-content{padding:18px 16px 22px}
+}
+@media(max-width:520px){
+ .ibs-intro-feature-grid{grid-template-columns:minmax(0,1fr)}
+ .ibs-intro-footer{align-items:stretch;flex-direction:column;gap:8px;padding:12px 16px}
+ .ibs-intro-footer-actions{justify-content:flex-end}
+ .ibs-intro-skip{align-self:flex-start}
+ .ibs-intro-footer-actions .outline-button,.ibs-intro-footer-actions .primary-button{font-size:12px;padding:9px 12px}
+ .workspace-intro-trigger{font-size:11px;padding:8px 9px}
+}

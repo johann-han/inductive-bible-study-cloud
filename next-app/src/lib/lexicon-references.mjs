@@ -3,23 +3,30 @@ const STRONG_REFERENCE_PATTERN = /(^|[^A-Za-z0-9])([GH])\s*0*(\d{1,5})([A-Z]?)(?
 function normalizeReference(prefix, digits) {
   const number = Number(digits);
   if (!Number.isInteger(number) || number <= 0 || number > 99999) return null;
-  return prefix.toUpperCase() + String(number).padStart(4, '0');
+  // Preserve source-supplied leading zeros. STEP/STEPBible data may use
+  // five-character identifiers such as H03068; stripping zeros can make
+  // an otherwise valid source key fail to resolve.
+  return prefix.toUpperCase() + String(digits).padStart(4, '0');
 }
 
-function normalizeStrongReferenceId(value) {
+function canonicalReferenceKey(value) {
   const match = String(value || '').trim().toUpperCase().replace(/\s+/g, '').match(/^([GH])0*(\d{1,5})[A-Z]?$/);
-  return match ? normalizeReference(match[1], match[2]) : null;
+  if (!match) return null;
+  const number = Number(match[2]);
+  return Number.isInteger(number) && number > 0 && number <= 99999
+    ? match[1] + String(number).padStart(4, '0')
+    : null;
 }
 
 function collectReferenceMatches(definition, currentId) {
   const text = String(definition || '');
-  const current = normalizeStrongReferenceId(currentId);
+  const current = canonicalReferenceKey(currentId);
   const matches = [];
   STRONG_REFERENCE_PATTERN.lastIndex = 0;
   let match;
   while ((match = STRONG_REFERENCE_PATTERN.exec(text)) !== null) {
     const id = normalizeReference(match[2], match[3]);
-    if (!id || id === current) continue;
+    if (!id || canonicalReferenceKey(id) === current) continue;
     const start = match.index + match[1].length;
     const end = match.index + match[0].length;
     matches.push({ id, start, end });
@@ -72,7 +79,9 @@ export function splitLexiconDefinition(definition, currentId) {
  * inferred from dictionary prose.
  */
 export function getStepBibleStrongSearchUrl(strongsId) {
-  const id = normalizeStrongReferenceId(strongsId);
+  const match = String(strongsId || '').trim().toUpperCase().replace(/\s+/g, '').match(/^([GH])0*(\d{1,5})[A-Z]?$/);
+  if (!match) return null;
+  const id = normalizeReference(match[1], match[2]);
   if (!id) return null;
   return 'https://www.stepbible.org/?q=' + encodeURIComponent('strong=' + id) + '&skipwelcome';
 }

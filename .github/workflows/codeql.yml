@@ -6,9 +6,11 @@ on:
       - main
       - "feat/**"
       - "fix/**"
+      - ibs-preview
   pull_request:
     branches:
       - main
+      - "feat/ibs-test-user-onboarding-feedback"
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:

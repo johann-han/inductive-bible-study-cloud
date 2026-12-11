@@ -51,7 +51,7 @@ test('indexes every explicit Strong-tagged token without inferring language', ()
   assert.deepEqual(shards.get('H0').get('H0430')[0], [0, 1, 1, 0, 'אֱלֹהִים', 'elohim', 'Noun - masculine plural', 2]);
   assert.equal(shards.get('H0').get('H0431')[0][3], 3);
   assert.equal(shards.get('G3').get('G3056')[0][4], 'λόγος');
-  assert.deepEqual(shards.get('H0').get('H1254')[0].slice(0, 3), [0, 1, 2]);
+  assert.deepEqual(shards.get('H1').get('H1254')[0].slice(0, 3), [0, 1, 2]);
 });
 
 test('sorts occurrences in canonical book, chapter, verse and source position order', () => {

@@ -572,6 +572,9 @@ function WorkspaceApp() {
   const [referenceNote, setReferenceNote] = useState('');
   const [referenceNotice, setReferenceNotice] = useState('');
   const [showAddToStudy, setShowAddToStudy] = useState(false);
+  const [readerCrossReferenceRows, setReaderCrossReferenceRows] = useState<StandardCrossReferenceRow[]>([]);
+  const [readerCrossReferenceStatus, setReaderCrossReferenceStatus] = useState<'idle'|'loading'|'loaded'|'error'>('idle');
+  const [showReaderCrossReferences, setShowReaderCrossReferences] = useState(false);
   const [addToStudyTarget, setAddToStudyTarget] = useState('current');
   const [archiveFile, setArchiveFile] = useState<File | null>(null);
   const [archivePreview, setArchivePreview] = useState<ReturnType<typeof validateWorkspaceArchive> | null>(null);
@@ -1581,6 +1584,21 @@ function WorkspaceApp() {
     setView('references');
   };
 
+  const openReaderCrossReferences = async () => {
+    if (!selectedVerseRecord) return;
+    if (showReaderCrossReferences) { setShowReaderCrossReferences(false); return; }
+    setShowReaderCrossReferences(true);
+    setReaderCrossReferenceStatus('loading');
+    try {
+      const sourceTranslation = translation === 'KJV' ? 'KJV' : 'BSB';
+      const rows = await loadStandardCrossReferences(sourceTranslation, { book, chapter });
+      setReaderCrossReferenceRows(rows.filter(row => row.verse === selectedVerseRecord.number));
+      setReaderCrossReferenceStatus('loaded');
+    } catch {
+      setReaderCrossReferenceStatus('error');
+    }
+  };
+
   const copySelectedVerse = async () => {
     if (!selectedVerseRecords.length) return;
     const text = formatCopiedVerses(book, chapter, translation, selectedVerseRecords);
@@ -2477,9 +2495,28 @@ function WorkspaceApp() {
               <div className="verse-action-buttons">
                 <button type="button" className="verse-action primary" onClick={() => void copySelectedVerse()}><span aria-hidden="true">▢</span>{selectedVerseRecords.length === 1 ? "Copy verse" : "Copy verses"}</button>
                 <button type="button" className="verse-action" onClick={() => setShowAddToStudy(value => !value)} disabled={!selectedVerseRecord}><span aria-hidden="true">＋</span>Add to study</button>
+                <button type="button" className="verse-action" onClick={() => void openReaderCrossReferences()} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} aria-expanded={showReaderCrossReferences} title="Show standard Scripture references for the selected verse"><span aria-hidden="true">↔</span>Cross references</button>
                 <button type="button" className="verse-action" onClick={openVerseCrossReference} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} title={selectedVerseRecords.length > 1 ? "Link passage is available when one verse is selected." : "Link selected verse to another passage"}><span aria-hidden="true">↗</span>{selectedVerseRecords.length > 1 ? "Link one verse" : "Link passage"}</button>
                 <label className="observation-category-control">Observation type<select className="reading-select" value={observationCategory} onChange={event => setObservationCategory(event.target.value)}><option>General observation</option><option>Repeated word or phrase</option><option>Command or instruction</option><option>Promise</option><option>Contrast or comparison</option><option>Question</option><option>Cause and effect</option><option>Connecting word</option><option>Person, action or response</option><option>Structure</option></select></label><button type="button" className="verse-action" onClick={addVerseAsObservation} disabled={!selectedVerseRecord}><span aria-hidden="true">✎</span>Add observation</button>
               </div>
+              {showReaderCrossReferences && <section className="add-to-study-panel reader-cross-reference-panel" aria-label={'Cross references for '+selectedVerseCitation}>
+                <div><strong>Cross references · {selectedVerseCitation}</strong><button type="button" className="text-button" onClick={() => setShowReaderCrossReferences(false)}>Close</button></div>
+                {readerCrossReferenceStatus === 'loading' && <p role="status">Loading related Scripture passages…</p>}
+                {readerCrossReferenceStatus === 'error' && <p role="alert">Cross references could not be loaded. You can try again.</p>}
+                {readerCrossReferenceStatus === 'loaded' && (() => {
+                  const rows = readerCrossReferenceRows;
+                  const links = rows.flatMap(row => row.references.map(ref => ({row,ref})));
+                  return links.length ? <><div className="standard-reference-links">{links.map(({row,ref},index)=><button type="button" key={row.id+'-'+index} onClick={() => {
+                    if (ref.book === book && ref.chapter === chapter) {
+                      if (ref.verse !== null) { setSelectedVerseNumbers(Array.from({length:(ref.endVerse || ref.verse)-ref.verse+1},(_,i)=>ref.verse!+i)); verseSelectionAnchorRef.current=ref.verse; }
+                    } else {
+                      referenceNavigationRef.current={book:ref.book,chapter:ref.chapter,start:ref.verse || 1,end:ref.endVerse || ref.verse || 1};
+                      setBook(ref.book); setChapter(ref.chapter);
+                    }
+                    setShowReaderCrossReferences(false);
+                  }}>{ref.label}</button>)}</div><p>These are textual links, not conclusions. Read each passage in its own context.</p></> : <p>No standard cross-references are listed for this verse.</p>;
+                })()}
+              </section>}
               {showAddToStudy && <div className="add-to-study-panel">
                 <div><strong>Add {selectedVerseRecords.length === 1 ? 'verse' : selectedVerseRecords.length + ' verses'} · {selectedVerseCitation} to a study</strong><button type="button" className="text-button" onClick={() => setShowAddToStudy(false)}>Close</button></div>
                 <label htmlFor="add-verse-study-target">Choose a study</label>

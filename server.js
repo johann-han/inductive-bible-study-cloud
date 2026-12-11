@@ -688,6 +688,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return send(res, 200, previewConfig.clientConfig);
     }
+    if (req.method === 'GET' && url.pathname === '/api/admin/status') {
+      // The isolated preview must validate against its dedicated Supabase project,
+      // never the production Auth project. Expose only identity/admin status here;
+      // tester administration, invitations and account-management APIs stay blocked.
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      return send(res, 200, {
+        isAdmin: isConfiguredIbsAdmin(auth.user),
+        passwordAuthenticated: auth.passwordAuthenticated
+      });
+    }
     if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' && url.pathname !== '/api/storage/diagnostics') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }

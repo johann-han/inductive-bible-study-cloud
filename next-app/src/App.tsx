@@ -103,23 +103,113 @@ const stages: { id: Stage; number: string; label: string; question: string; hint
 const stageMethod: Record<Stage, { title: string; steps: string[]; review: string[] }> = {
   observe: {
     title: 'Read closely before explaining',
-    steps: ['Read the whole passage in its paragraph and chapter context.', 'Record what is actually present: people, actions, places, time, repeated words, contrasts and commands.', 'Notice connecting words and the relationships they signal without deciding their full meaning yet.'],
-    review: ['Can each observation be located in a specific verse?', 'Have I kept observation separate from interpretation and application?']
+    steps: [
+      'Read the whole passage in its paragraph and chapter context. Notice where the passage begins and ends, who is speaking, and who is being addressed.',
+      'Identify the details the author includes: people, groups, actions, places, time references, events, commands, promises and questions. Ask who, what, when, where and how.',
+      'Notice significant words and connections: repeated words or ideas, contrasts, comparisons, questions, and connecting words such as for, therefore, but, if and so that. Record them before explaining their meaning.',
+      'Trace the structure: changes in speaker or subject, sequence of events, paragraph divisions, repeated patterns, and how statements or actions are placed in relation to one another.',
+      'Write each observation in your own words and attach a verse reference. Describe what is present in the text; leave explanations of meaning and theological conclusions for Interpretation and Doctrine.'
+    ],
+    review: [
+      'Can I point to the verse or phrase that supports each observation?',
+      'Have I noticed the people, actions, words, connections and structure in the passage?',
+      'Have I recorded what the text says without explaining its meaning or moving into application?'
+    ]
   },
   interpret: {
     title: 'Follow the author’s line of thought',
-    steps: ['Establish the immediate context, speaker, audience, occasion and place in the book.', 'Trace the sentence and paragraph structure. Identify the main assertion and how supporting clauses develop it.', 'Examine linking words in context: “for/because” may give a reason; “therefore/so” may draw a conclusion; “but/however” may introduce contrast; “so that/in order that” may express purpose or result; “if” may introduce a condition; “then/after” may mark sequence.', 'Identify what each connector links. Do not assign a fixed meaning to a word without checking how the sentence uses it.', 'Examine key terms, grammar and relevant cross-references; explain the meaning that best accounts for the whole passage.'],
-    review: ['Have I explained how the clauses and paragraphs relate, rather than merely listing linking words?', 'Does my interpretation fit the immediate and wider context?', 'Can I show the textual reasons for each major conclusion?', 'Have I avoided moving prematurely into doctrinal conclusions or personal application?']
+    steps: [
+      'Begin with your observations. Read the passage together with the verses before and after it, and consider its place in the whole book. Identify the author, original audience, occasion and literary setting where these are known.',
+      'Trace the author’s argument or account. Find the main statement or movement, then notice how each sentence, paragraph, event or supporting reason develops it.',
+      'Examine important words and grammar in their sentences. Ask what a word means here, who is acting, what is being said about whom, and how the clauses fit together. Use word-study tools as aids, not substitutes for context.',
+      'Follow the connections and background. Explain what linking words connect and what relationship they express; consult relevant historical information and cross-references, reading every supporting passage in its own context.',
+      'State the meaning in your own words. Explain the author’s main point and how the details support it. Refer to the verses and evidence that lead you to this interpretation, and acknowledge genuine uncertainty where it remains.'
+    ],
+    review: [
+      'Have I explained how the clauses, paragraphs and parts of the passage relate to one another?',
+      'Does my interpretation fit the immediate context, the book and the original audience?',
+      'Can I point to the words and verses that support each major conclusion?',
+      'Have I kept interpretation distinct from doctrinal conclusions and personal application?'
+    ]
   },
   doctrine: {
     title: 'Draw theological conclusions from established meaning',
-    steps: ['Begin with the meaning established in Interpretation, not an isolated phrase.', 'State what the passage explicitly teaches about God, humanity, sin, salvation, the people of God or faithful living, where relevant.', 'Distinguish direct statements from necessary implications and broader theological inferences.', 'Compare with relevant Scripture in context; do not use a cross-reference to override the passage being studied.', 'Form a concise doctrinal statement and record the verses that support it.'],
-    review: ['Is this conclusion grounded in the passage’s meaning?', 'Have I distinguished explicit teaching from inference?', 'Do the supporting texts genuinely address the same subject in context?', 'Have I avoided claiming more than the evidence establishes?']
+    steps: [
+      'Start with the interpretation you have established. Summarise what the author meant before asking what theological truth follows; do not build doctrine on an isolated word or verse.',
+      'Ask what the passage teaches about God and his works, and about humanity, creation, sin, salvation, the people of God or faithful living where the passage addresses these subjects.',
+      'Separate levels of certainty. Identify what the passage states directly, what necessarily follows from that teaching, and what is a broader theological inference. Do not present an inference as an explicit statement.',
+      'Compare your conclusion with relevant Scripture. Read each supporting passage in its own context and consider how the passages fit together. A cross-reference should clarify the teaching, not be used to cancel or bypass the passage you are studying.',
+      'Write a concise doctrinal statement in your own words. Include the supporting verse references, explain the basis for the conclusion, and note any limits or qualifications the text requires.'
+    ],
+    review: [
+      'Does this doctrinal conclusion follow from the meaning established in Interpretation?',
+      'Have I distinguished direct teaching, necessary implication and broader inference?',
+      'Have I read supporting passages in their own contexts and represented them fairly?',
+      'Have I avoided claiming more than the biblical evidence establishes?'
+    ]
   },
   apply: {
     title: 'Respond faithfully to the meaning of the passage',
-    steps: ['Identify the enduring truth or principle established through Interpretation and Doctrine.', 'Consider the original audience and the difference between their situation and yours.', 'Name a specific response: belief to embrace, action to take, attitude to change, relationship to address or practice to continue.', 'Make the response concrete and proportionate to what the passage teaches.', 'Express the response in prayer and, where appropriate, consider how it is lived within the Christian community.'],
-    review: ['Does this response arise from the passage rather than personal preference?', 'Is it specific enough to put into practice?', 'Have I avoided turning a descriptive detail into a command without textual warrant?']
+    steps: [
+      'Begin with the meaning and doctrinal truth established in the earlier stages. Summarise the biblical truth that should shape your response before deciding what to do.',
+      'Consider what the passage reveals about God, his purposes and the response of faith or obedience it calls for. Look for the principle that follows from the text rather than a lesson you wish were there.',
+      'Consider the original audience and your own situation. Identify the enduring truth, and take care not to apply a cultural detail or a description as though it were automatically a direct command to every reader.',
+      'Choose a specific response. Ask whether you need to believe a truth, change an attitude, obey a command, seek forgiveness, repair a relationship, serve someone or continue a faithful practice. Make the response proportionate to what the passage teaches.',
+      'Write a practical next step: what you will do, when you will do it and, where helpful, with whom you will follow through. Bring the response to God in prayer and consider how it should shape life with other believers.'
+    ],
+    review: [
+      'Does this response arise from the passage’s meaning and doctrinal truth rather than personal preference?',
+      'Is it specific, realistic and proportionate to what the text teaches?',
+      'Have I considered the original audience and the difference between their situation and mine?',
+      'Have I avoided turning a description into a command without textual warrant?'
+    ]
+  }
+};
+
+const stageGuide: Record<Stage, {
+  eyebrow: string;
+  heading: string;
+  intro: string;
+  boundaryTitle: string;
+  boundaryText: string;
+  noteHelp: string;
+  notePlaceholder: (passage: string) => string;
+}> = {
+  observe: {
+    eyebrow: 'HOW TO OBSERVE',
+    heading: 'Work through the passage in five steps',
+    intro: 'Observation is careful reading. Your task is to notice and record what the author has included before deciding what it means.',
+    boundaryTitle: 'Keep Observation separate from Interpretation.',
+    boundaryText: 'Observation asks, “What does the text say?” Interpretation asks, “What does the text mean?” Record the textual details now; explain their meaning in the next stage.',
+    noteHelp: 'Write in your own words. Give a verse reference for each finding and describe only what you can establish from the passage.',
+    notePlaceholder: passage => 'Record what you observe in ' + passage + '. Include verse references and describe what the text says; leave explanations of meaning for Interpretation…'
+  },
+  interpret: {
+    eyebrow: 'HOW TO INTERPRET',
+    heading: 'Work out what the passage means in five steps',
+    intro: 'Interpretation seeks the meaning the original author communicated to the original audience. Build that meaning from the text in its literary, historical and biblical context.',
+    boundaryTitle: 'Keep Interpretation grounded in the text.',
+    boundaryText: 'Ask, “What did the author mean in this context?” Use your observations, grammar and context to explain the passage. Do not turn the interpretation into a doctrinal summary or a personal response yet.',
+    noteHelp: 'Explain the author’s meaning in your own words. Support each major conclusion with verse references and relevant contextual evidence.',
+    notePlaceholder: passage => 'Explain what ' + passage + ' means in its context. Include the author’s main point, how the passage develops it, and the textual reasons for your interpretation…'
+  },
+  doctrine: {
+    eyebrow: 'HOW TO FORM DOCTRINE',
+    heading: 'Move from the passage’s meaning to biblical truth in five steps',
+    intro: 'Doctrine identifies what the passage teaches about God and truth, based on the meaning established through Interpretation.',
+    boundaryTitle: 'Distinguish what the text states from what you infer.',
+    boundaryText: 'State explicit teaching clearly, identify necessary implications, and label broader inferences. Do not claim that the passage teaches more than its context establishes. Discipleship asks how you will respond; that comes next.',
+    noteHelp: 'State the theological truth established by the passage. Include verse references and distinguish explicit teaching from necessary implication or broader inference.',
+    notePlaceholder: passage => 'Record the doctrinal truth established by ' + passage + '. Include verse references, and distinguish what the passage states explicitly from what you infer…'
+  },
+  apply: {
+    eyebrow: 'HOW TO RESPOND IN DISCIPLESHIP',
+    heading: 'Move from biblical truth to faithful response in five steps',
+    intro: 'Discipleship considers how a believer should respond to the meaning and truth established in the passage. Application should flow from the text, not personal preference.',
+    boundaryTitle: 'Make the response specific, but keep it tied to the passage.',
+    boundaryText: 'Ask, “In light of what this passage teaches, how should I think, believe or live?” Identify a faithful response that follows the established meaning. Do not turn a descriptive detail into a command without textual warrant.',
+    noteHelp: 'Describe a specific response to the passage. Explain the biblical truth behind it and identify what you will believe, change, do, pray or put into practice.',
+    notePlaceholder: passage => 'Record a specific discipleship response to ' + passage + '. Explain the biblical truth behind it and identify what you will believe, change, do or pray…'
   }
 };
 
@@ -2003,11 +2093,59 @@ function WorkspaceApp() {
         <div className="active-study-progress"><div><strong>Study progress</strong><span>{stagesWithNotes.size} of 4 stages have notes</span></div><div className="active-study-progress-track">{stages.map(item => <i key={item.id} className={stagesWithNotes.has(item.id) ? 'complete' : ''}/>)}</div></div>
         <nav className="stage-nav" aria-label="Study stages">{stages.map(item => <button key={item.id} className={stage===item.id?'stage-tab selected':'stage-tab'} type="button" onClick={() => changeStage(item.id)}><span className="stage-number">{item.number}</span><span>{item.label}</span>{stagesWithNotes.has(item.id) && <span className="stage-done">✓</span>}</button>)}</nav>
         <div className="active-study-grid"><section className={notesExpanded ? "active-study-editor notes-expanded" : "active-study-editor"}><div className="notes-topline"><div><span className="stage-counter">STAGE {current.number} OF 04</span><h2>{current.label}</h2></div><span className="draft-status">{draftSaveStatus === 'saved' ? 'Saved locally' : draftSaveStatus === 'saving' ? 'Saving…' : 'Local save unavailable'}</span></div><div className="question-copy"><strong>{current.question}</strong><p>{current.hint}</p></div>
-          {showGuidance && <div className="guidance-content"><p>Work from the passage itself. Record what the text supports, keep observations distinct from conclusions, and refer to specific verses wherever possible.</p></div>}
-          {stage === 'observe' && <section className="observations-made-panel" aria-label="Observations made">
+          {showGuidance && <div className="guidance-content"><p>{stage === 'observe' ? 'Stay with what the passage actually says. Record details and verse references first; do not explain their meaning, formulate doctrine or move to application yet.' : 'Work from the passage itself. Record what the text supports, keep your work distinct from unsupported conclusions, and refer to specific verses wherever possible.'}</p></div>}
+          <section className="stage-method-guide" aria-labelledby="stage-method-title" data-stage={stage}>
+            <div className="stage-method-heading">
+              <div><span className="eyebrow">{stageGuide[stage].eyebrow}</span><h3 id="stage-method-title">{stageGuide[stage].heading}</h3><p><strong>{stageMethod[stage].title}.</strong> {stageGuide[stage].intro}</p></div>
+            </div>
+            <ol className="stage-method-steps">
+              {stageMethod[stage].steps.map((step,index) => <li key={index}><span className="stage-method-number">{String(index + 1).padStart(2,'0')}</span><p>{step}</p></li>)}
+            </ol>
+            <div className="stage-method-boundary"><strong>{stageGuide[stage].boundaryTitle}</strong><span>{stageGuide[stage].boundaryText}</span></div>
+            <div className="stage-method-review"><strong>Before moving on, check:</strong>{stageMethod[stage].review.map((question,index)=><span key={index}>• {question}</span>)}</div>
+          </section>
+          <div className="active-study-notes-toolbar">
+            <label className="active-study-notes-label" htmlFor="active-study-notes">{stage === 'observe' ? 'YOUR OBSERVATION NOTES' : 'YOUR ' + current.label.toUpperCase() + ' NOTES'}</label>
+            <div className="active-study-note-controls">
+              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.max(15,value-1))} aria-label="Decrease notes text size" title="Decrease text size">A−</button>
+              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.min(26,value+1))} aria-label="Increase notes text size" title="Increase text size">A+</button>
+              <button className="tool-button" type="button" onClick={() => {setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button>
+              <button className="outline-button notes-expand-button" type="button" onClick={() => setNotesExpanded(value => !value)} aria-expanded={notesExpanded}>{notesExpanded ? 'Collapse editor' : 'Expand editor'}</button>
+            </div>
+          </div>
+          <p className="active-study-note-help">{stageGuide[stage].noteHelp}</p>
+          {showNoteHistory && <section id="study-note-history-panel" className="study-note-history" aria-label="Study note history">
+            <div className="study-note-history-heading"><div><strong>Study Note History · {book} {chapter}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
+            {noteHistoryNotice && <p className="study-note-history-notice" role="status">{noteHistoryNotice}</p>}
+            {noteVersionHistory.length ? <div className="study-note-history-list">{noteVersionHistory.map((snapshot,index)=>{
+              const counts=countStudyNoteVersionWords(snapshot);
+              return <article className="study-note-history-item" key={snapshot.id}>
+                <div className="study-note-history-item-heading"><div><strong>{new Date(snapshot.savedAt).toLocaleString()}</strong><span>Version {noteVersionHistory.length-index} · Active stage: {stages.find(item=>item.id===snapshot.activeStage)?.label || 'Observe'}</span></div><button type="button" className="outline-button" onClick={()=>restoreStudyNoteVersionFromHistory(snapshot.id)}>Restore this version</button></div>
+                <div className="study-note-history-counts">{Object.values(counts).map(item=><span key={item.label}>{item.label}: {item.words} words</span>)}</div>
+                <details className="study-note-history-preview"><summary>Preview saved notes</summary>{stages.map(item=><section key={item.id}><strong>{item.label}</strong><p>{snapshot.sections[item.id] || 'No notes in this section.'}</p></section>)}</details>
+              </article>;
+            })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
+            <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
+          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => {
+              const existing = notesByStage[stage] || '';
+              const selection = studyNoteSelectionRef.current;
+              const start = selection ? selection.start : existing.length;
+              const end = selection ? selection.end : start;
+              const insertion = insertStructuredPromptAtSelection(existing, start, end, prompt.text);
+              studyNoteSelectionRef.current = { start: insertion.caret, end: insertion.caret };
+              updateStudyNote(insertion.value);
+              window.requestAnimationFrame(() => {
+                const textarea = studyNoteTextareaRef.current;
+                if (!textarea) return;
+                textarea.focus({ preventScroll: true });
+                textarea.setSelectionRange(insertion.caret, insertion.caret);
+              });
+            }}>{prompt.label}</button>)}</div></details>
+          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={stageGuide[stage].notePlaceholder(book + ' ' + chapter)}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
+          {stage === 'observe' && <section className="observations-made-panel" aria-label="Bible Reader verse and phrase markups">
             <div className="observations-made-heading">
-              <div><span className="eyebrow">TEXTUAL OBSERVATIONS</span><h3>Observations made</h3><p>Verse and phrase markings recorded for {book} {chapter}. Your written Observation notes remain separate below.</p></div>
-              <span className="observations-made-count">{passageObservations.length} recorded</span>
+              <div><span className="eyebrow">VERSE MARKUPS</span><h3>Marked verses and phrases</h3><p>These are the verses and phrases you highlighted in the Bible Reader. Use them as reference points when writing your observations in your own words; the markings do not replace your notes.</p></div>
+              <span className="observations-made-count">{passageObservations.length} markings</span>
             </div>
             {passageObservations.length > 0 ? <ul className="observations-made-list">
               {passageObservations.map(entry => <li key={entry.id}>
@@ -2019,13 +2157,15 @@ function WorkspaceApp() {
                 </div>
               </li>)}
             </ul> : <div className="observations-made-empty">
-              <p>No verse or phrase observations have been marked for this passage yet.</p>
-              <p>Select a verse or highlight a phrase in the Bible Reader, then choose an observation category. This panel will list those markings here; it will not treat quoted Scripture or unclassified notes as completed observations.</p>
-              <button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible reader</button>
+              <p>No verse or phrase markings have been recorded for this passage yet.</p>
+              <p>In the Bible Reader, select a verse or highlight a phrase and assign an observation category. You can still write your observations below without making any markups.</p>
+              <button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible reader to mark the text</button>
             </div>}
           </section>}
           {earlierStageEvidence.length > 0 && <div className="evidence-strip"><div><i className="evidence-dot"/>Earlier-stage notes available</div><button className="text-button" type="button" onClick={() => setShowEvidence(v=>!v)}>{showEvidence ? 'Hide' : 'Review'}</button></div>}
           {showEvidence && <div className="guidance-content">{earlierStageEvidence.map(item => <p key={item.stage}><strong>{stages.find(stageItem => stageItem.id === item.stage)?.label || item.stage}:</strong> {item.text}</p>)}</div>}
+          <details className="advanced-study-tools">
+            <summary><span><strong>Advanced research and evidence tools</strong><small>Source records, claim synthesis, evidence balance and verification</small></span><b>{currentPassageEvidence.length} saved record{currentPassageEvidence.length === 1 ? '' : 's'}</b></summary>
           <section className="evidence-manager" aria-label="Evidence manager">
             <div className="evidence-manager-heading"><div><strong>Evidence manager</strong><p>Connect a statement in your study to the Scripture or research that supports it.</p></div><span>{currentPassageEvidence.length} saved</span></div>
             <div className="evidence-manager-form">
@@ -2129,42 +2269,7 @@ function WorkspaceApp() {
             </div>
             <small className="evidence-manager-disclaimer">Preview only: records are stored in this browser, separately from production study data. Source accuracy and interpretation remain the researcher’s responsibility.</small>
           </section>
-          <div className="active-study-notes-toolbar">
-            <label className="active-study-notes-label" htmlFor="active-study-notes">YOUR {current.label.toUpperCase()} NOTES</label>
-            <div className="active-study-note-controls">
-              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.max(15,value-1))} aria-label="Decrease notes text size" title="Decrease text size">A−</button>
-              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.min(26,value+1))} aria-label="Increase notes text size" title="Increase text size">A+</button>
-              <button className="tool-button" type="button" onClick={() => {setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button>
-              <button className="outline-button notes-expand-button" type="button" onClick={() => setNotesExpanded(value => !value)} aria-expanded={notesExpanded}>{notesExpanded ? 'Collapse editor' : 'Expand editor'}</button>
-            </div>
-          </div>{showNoteHistory && <section id="study-note-history-panel" className="study-note-history" aria-label="Study note history">
-            <div className="study-note-history-heading"><div><strong>Study Note History · {book} {chapter}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
-            {noteHistoryNotice && <p className="study-note-history-notice" role="status">{noteHistoryNotice}</p>}
-            {noteVersionHistory.length ? <div className="study-note-history-list">{noteVersionHistory.map((snapshot,index)=>{
-              const counts=countStudyNoteVersionWords(snapshot);
-              return <article className="study-note-history-item" key={snapshot.id}>
-                <div className="study-note-history-item-heading"><div><strong>{new Date(snapshot.savedAt).toLocaleString()}</strong><span>Version {noteVersionHistory.length-index} · Active stage: {stages.find(item=>item.id===snapshot.activeStage)?.label || 'Observe'}</span></div><button type="button" className="outline-button" onClick={()=>restoreStudyNoteVersionFromHistory(snapshot.id)}>Restore this version</button></div>
-                <div className="study-note-history-counts">{Object.values(counts).map(item=><span key={item.label}>{item.label}: {item.words} words</span>)}</div>
-                <details className="study-note-history-preview"><summary>Preview saved notes</summary>{stages.map(item=><section key={item.id}><strong>{item.label}</strong><p>{snapshot.sections[item.id] || 'No notes in this section.'}</p></section>)}</details>
-              </article>;
-            })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
-            <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
-          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => {
-              const existing = notesByStage[stage] || '';
-              const selection = studyNoteSelectionRef.current;
-              const start = selection ? selection.start : existing.length;
-              const end = selection ? selection.end : start;
-              const insertion = insertStructuredPromptAtSelection(existing, start, end, prompt.text);
-              studyNoteSelectionRef.current = { start: insertion.caret, end: insertion.caret };
-              updateStudyNote(insertion.value);
-              window.requestAnimationFrame(() => {
-                const textarea = studyNoteTextareaRef.current;
-                if (!textarea) return;
-                textarea.focus({ preventScroll: true });
-                textarea.setSelectionRange(insertion.caret, insertion.caret);
-              });
-            }}>{prompt.label}</button>)}</div></details>
-          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
+          </details>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
         </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>
           {bible?.verses.length ? bible.verses.map(verse => {

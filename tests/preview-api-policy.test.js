@@ -96,12 +96,13 @@ test('preview API rejects missing dedicated credentials instead of falling back 
   assert.equal(getPreviewApiConfiguration(withoutPreviewSql).enabled, false);
 });
 
-test('preview API is restricted to config and the two storage endpoints', () => {
+test('preview API allows only its explicit config, read-only admin identity and storage endpoints', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), false);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/tester-dashboard'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
   assert.equal(isPreviewApiPathAllowed('/api/sermon-ai'), false);
@@ -174,7 +175,6 @@ test('production account, feedback and Cloudflare AI routes remain unavailable i
     '/api/account/activate',
     '/api/account/limits',
     '/api/tester/feedback',
-    '/api/admin/status',
     '/api/admin/tester-dashboard',
     '/api/admin/tester-settings',
     '/api/admin/tester-feedback',
@@ -189,4 +189,21 @@ test('the isolated PR preview only exposes its explicit Azure study storage rout
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
+});
+
+test('PR preview admin status verifies the bearer token against isolated preview Auth and returns only identity status', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+  const previewBranch = source.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/'))");
+  const adminStatus = source.indexOf("if (req.method === 'GET' && url.pathname === '/api/admin/status')", previewBranch);
+  const blockedRoutes = source.indexOf("if (url.pathname !== '/api/storage/studies'", adminStatus);
+  assert.ok(previewBranch >= 0);
+  assert.ok(adminStatus > previewBranch);
+  assert.ok(blockedRoutes > adminStatus);
+  const handler = source.slice(adminStatus, blockedRoutes);
+  assert.match(handler, /verifySupabaseRequestUser\(req, \{/);
+  assert.match(handler, /supabaseUrl: previewConfig\.supabaseUrl/);
+  assert.match(handler, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
+  assert.match(handler, /isAdmin: isConfiguredIbsAdmin\(auth\.user\)/);
+  assert.match(handler, /passwordAuthenticated: auth\.passwordAuthenticated/);
+  assert.doesNotMatch(handler, /tester-dashboard|access-requests|tester-feedback|invite/);
 });

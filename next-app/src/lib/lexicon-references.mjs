@@ -1,19 +1,24 @@
-const STRONG_REFERENCE_PATTERN = /(^|[^A-Za-z0-9])([GH])\\s*0*(\\d{1,5})([A-Z]?)(?=$|[^A-Za-z0-9])/gi;
+const STRONG_REFERENCE_PATTERN = /(^|[^A-Za-z0-9])([GH])\s*0*(\d{1,5})([A-Z]?)(?=$|[^A-Za-z0-9])/gi;
 
-function normalizeReference(prefix, digits, suffix = '') {
+function normalizeReference(prefix, digits) {
   const number = Number(digits);
   if (!Number.isInteger(number) || number <= 0 || number > 99999) return null;
   return prefix.toUpperCase() + String(number).padStart(4, '0');
 }
 
+function normalizeStrongReferenceId(value) {
+  const match = String(value || '').trim().toUpperCase().replace(/\s+/g, '').match(/^([GH])0*(\d{1,5})[A-Z]?$/);
+  return match ? normalizeReference(match[1], match[2]) : null;
+}
+
 function collectReferenceMatches(definition, currentId) {
   const text = String(definition || '');
-  const current = String(currentId || '').toUpperCase().replace(/\\s+/g, '');
+  const current = normalizeStrongReferenceId(currentId);
   const matches = [];
   STRONG_REFERENCE_PATTERN.lastIndex = 0;
   let match;
   while ((match = STRONG_REFERENCE_PATTERN.exec(text)) !== null) {
-    const id = normalizeReference(match[2], match[3], match[4]);
+    const id = normalizeReference(match[2], match[3]);
     if (!id || id === current) continue;
     const start = match.index + match[1].length;
     const end = match.index + match[0].length;
@@ -67,10 +72,7 @@ export function splitLexiconDefinition(definition, currentId) {
  * inferred from dictionary prose.
  */
 export function getStepBibleStrongSearchUrl(strongsId) {
-  const value = String(strongsId || '').trim().toUpperCase().replace(/\\s+/g, '');
-  const match = value.match(/^([GH])0*(\\d{1,5})[A-Z]?$/);
-  if (!match) return null;
-  const id = normalizeReference(match[1], match[2]);
+  const id = normalizeStrongReferenceId(strongsId);
   if (!id) return null;
   return 'https://www.stepbible.org/?q=' + encodeURIComponent('strong=' + id) + '&skipwelcome';
 }

@@ -4,11 +4,13 @@ on:
   pull_request:
     branches:
       - main
+      - "feat/ibs-test-user-onboarding-feedback"
   push:
     branches:
       - main
       - "feat/**"
       - "fix/**"
+      - ibs-preview
 
 permissions:
   contents: read

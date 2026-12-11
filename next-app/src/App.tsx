@@ -103,8 +103,18 @@ const stages: { id: Stage; number: string; label: string; question: string; hint
 const stageMethod: Record<Stage, { title: string; steps: string[]; review: string[] }> = {
   observe: {
     title: 'Read closely before explaining',
-    steps: ['Read the whole passage in its paragraph and chapter context.', 'Record what is actually present: people, actions, places, time, repeated words, contrasts and commands.', 'Notice connecting words and the relationships they signal without deciding their full meaning yet.'],
-    review: ['Can each observation be located in a specific verse?', 'Have I kept observation separate from interpretation and application?']
+    steps: [
+      'Read the whole passage in its paragraph and chapter context. Notice where the passage begins and ends, who is speaking, and who is being addressed.',
+      'Identify the details the author includes: people, groups, actions, places, time references, events, commands, promises and questions. Ask who, what, when, where and how.',
+      'Notice significant words and connections: repeated words or ideas, contrasts, comparisons, questions, and connecting words such as for, therefore, but, if and so that. Record them before explaining their meaning.',
+      'Trace the structure: changes in speaker or subject, sequence of events, paragraph divisions, repeated patterns, and how statements or actions are placed in relation to one another.',
+      'Write each observation in your own words and attach a verse reference. Describe what is present in the text; leave explanations of meaning and theological conclusions for Interpretation and Doctrine.'
+    ],
+    review: [
+      'Can I point to the verse or phrase that supports each observation?',
+      'Have I noticed the people, actions, words, connections and structure in the passage?',
+      'Have I recorded what the text says without explaining its meaning or moving into application?'
+    ]
   },
   interpret: {
     title: 'Follow the author’s line of thought',
@@ -2003,11 +2013,58 @@ function WorkspaceApp() {
         <div className="active-study-progress"><div><strong>Study progress</strong><span>{stagesWithNotes.size} of 4 stages have notes</span></div><div className="active-study-progress-track">{stages.map(item => <i key={item.id} className={stagesWithNotes.has(item.id) ? 'complete' : ''}/>)}</div></div>
         <nav className="stage-nav" aria-label="Study stages">{stages.map(item => <button key={item.id} className={stage===item.id?'stage-tab selected':'stage-tab'} type="button" onClick={() => changeStage(item.id)}><span className="stage-number">{item.number}</span><span>{item.label}</span>{stagesWithNotes.has(item.id) && <span className="stage-done">✓</span>}</button>)}</nav>
         <div className="active-study-grid"><section className={notesExpanded ? "active-study-editor notes-expanded" : "active-study-editor"}><div className="notes-topline"><div><span className="stage-counter">STAGE {current.number} OF 04</span><h2>{current.label}</h2></div><span className="draft-status">{draftSaveStatus === 'saved' ? 'Saved locally' : draftSaveStatus === 'saving' ? 'Saving…' : 'Local save unavailable'}</span></div><div className="question-copy"><strong>{current.question}</strong><p>{current.hint}</p></div>
-          {showGuidance && <div className="guidance-content"><p>Work from the passage itself. Record what the text supports, keep observations distinct from conclusions, and refer to specific verses wherever possible.</p></div>}
+          {showGuidance && <div className="guidance-content"><p>{stage === 'observe' ? 'Stay with what the passage actually says. Record details and verse references first; do not explain their meaning, formulate doctrine or move to application yet.' : 'Work from the passage itself. Record what the text supports, keep your work distinct from unsupported conclusions, and refer to specific verses wherever possible.'}</p></div>}
+          {stage === 'observe' && <section className="observation-method-guide" aria-labelledby="observation-method-title">
+            <div className="observation-method-heading">
+              <div><span className="eyebrow">HOW TO OBSERVE</span><h3 id="observation-method-title">Work through the passage in five steps</h3><p>Observation is careful reading. Your task is to notice and record what the author has included before deciding what it means.</p></div>
+            </div>
+            <ol className="observation-method-steps">
+              {stageMethod.observe.steps.map((step,index) => <li key={index}><span className="observation-method-number">{String(index + 1).padStart(2,'0')}</span><p>{step}</p></li>)}
+            </ol>
+            <div className="observation-method-boundary"><strong>Keep Observation separate from Interpretation.</strong><span>Observation asks, “What does the text say?” Interpretation asks, “What does the text mean?” Record the textual details now; explain their meaning in the next stage.</span></div>
+            <div className="observation-method-review"><strong>Before moving on, check:</strong>{stageMethod.observe.review.map((question,index)=><span key={index}>• {question}</span>)}</div>
+          </section>}
+          <div className="active-study-notes-toolbar">
+            <label className="active-study-notes-label" htmlFor="active-study-notes">{stage === 'observe' ? 'YOUR OBSERVATION NOTES' : 'YOUR ' + current.label.toUpperCase() + ' NOTES'}</label>
+            <div className="active-study-note-controls">
+              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.max(15,value-1))} aria-label="Decrease notes text size" title="Decrease text size">A−</button>
+              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.min(26,value+1))} aria-label="Increase notes text size" title="Increase text size">A+</button>
+              <button className="tool-button" type="button" onClick={() => {setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button>
+              <button className="outline-button notes-expand-button" type="button" onClick={() => setNotesExpanded(value => !value)} aria-expanded={notesExpanded}>{notesExpanded ? 'Collapse editor' : 'Expand editor'}</button>
+            </div>
+          {stage === 'observe' && <p className="active-study-note-help">Write in your own words. Give a verse reference for each finding and describe only what you can establish from the passage.</p>}
+          </div>{showNoteHistory && <section id="study-note-history-panel" className="study-note-history" aria-label="Study note history">
+            <div className="study-note-history-heading"><div><strong>Study Note History · {book} {chapter}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
+            {noteHistoryNotice && <p className="study-note-history-notice" role="status">{noteHistoryNotice}</p>}
+            {noteVersionHistory.length ? <div className="study-note-history-list">{noteVersionHistory.map((snapshot,index)=>{
+              const counts=countStudyNoteVersionWords(snapshot);
+              return <article className="study-note-history-item" key={snapshot.id}>
+                <div className="study-note-history-item-heading"><div><strong>{new Date(snapshot.savedAt).toLocaleString()}</strong><span>Version {noteVersionHistory.length-index} · Active stage: {stages.find(item=>item.id===snapshot.activeStage)?.label || 'Observe'}</span></div><button type="button" className="outline-button" onClick={()=>restoreStudyNoteVersionFromHistory(snapshot.id)}>Restore this version</button></div>
+                <div className="study-note-history-counts">{Object.values(counts).map(item=><span key={item.label}>{item.label}: {item.words} words</span>)}</div>
+                <details className="study-note-history-preview"><summary>Preview saved notes</summary>{stages.map(item=><section key={item.id}><strong>{item.label}</strong><p>{snapshot.sections[item.id] || 'No notes in this section.'}</p></section>)}</details>
+              </article>;
+            })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
+            <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
+          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => {
+              const existing = notesByStage[stage] || '';
+              const selection = studyNoteSelectionRef.current;
+              const start = selection ? selection.start : existing.length;
+              const end = selection ? selection.end : start;
+              const insertion = insertStructuredPromptAtSelection(existing, start, end, prompt.text);
+              studyNoteSelectionRef.current = { start: insertion.caret, end: insertion.caret };
+              updateStudyNote(insertion.value);
+              window.requestAnimationFrame(() => {
+                const textarea = studyNoteTextareaRef.current;
+                if (!textarea) return;
+                textarea.focus({ preventScroll: true });
+                textarea.setSelectionRange(insertion.caret, insertion.caret);
+              });
+            }}>{prompt.label}</button>)}</div></details>
+          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={stage === 'observe' ? 'Record what you observe in ' + book + ' ' + chapter + '. Include verse references and describe what the text says; leave explanations of meaning for Interpretation…' : 'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
           {stage === 'observe' && <section className="observations-made-panel" aria-label="Observations made">
             <div className="observations-made-heading">
-              <div><span className="eyebrow">TEXTUAL OBSERVATIONS</span><h3>Observations made</h3><p>Verse and phrase markings recorded for {book} {chapter}. Your written Observation notes remain separate below.</p></div>
-              <span className="observations-made-count">{passageObservations.length} recorded</span>
+              <div><span className="eyebrow">VERSE MARKUPS</span><h3>Marked verses and phrases</h3><p>These are the verses and phrases you highlighted in the Bible Reader. Use them as reference points when writing your observations in your own words; the markings do not replace your notes.</p></div>
+              <span className="observations-made-count">{passageObservations.length} markings</span>
             </div>
             {passageObservations.length > 0 ? <ul className="observations-made-list">
               {passageObservations.map(entry => <li key={entry.id}>
@@ -2019,13 +2076,15 @@ function WorkspaceApp() {
                 </div>
               </li>)}
             </ul> : <div className="observations-made-empty">
-              <p>No verse or phrase observations have been marked for this passage yet.</p>
-              <p>Select a verse or highlight a phrase in the Bible Reader, then choose an observation category. This panel will list those markings here; it will not treat quoted Scripture or unclassified notes as completed observations.</p>
-              <button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible reader</button>
+              <p>No verse or phrase markings have been recorded for this passage yet.</p>
+              <p>In the Bible Reader, select a verse or highlight a phrase and assign an observation category. You can still write your observations below without making any markups.</p>
+              <button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible reader to mark the text</button>
             </div>}
           </section>}
           {earlierStageEvidence.length > 0 && <div className="evidence-strip"><div><i className="evidence-dot"/>Earlier-stage notes available</div><button className="text-button" type="button" onClick={() => setShowEvidence(v=>!v)}>{showEvidence ? 'Hide' : 'Review'}</button></div>}
           {showEvidence && <div className="guidance-content">{earlierStageEvidence.map(item => <p key={item.stage}><strong>{stages.find(stageItem => stageItem.id === item.stage)?.label || item.stage}:</strong> {item.text}</p>)}</div>}
+          <details className="advanced-study-tools">
+            <summary><span><strong>Advanced research and evidence tools</strong><small>Source records, claim synthesis, evidence balance and verification</small></span><b>{currentPassageEvidence.length} saved record{currentPassageEvidence.length === 1 ? '' : 's'}</b></summary>
           <section className="evidence-manager" aria-label="Evidence manager">
             <div className="evidence-manager-heading"><div><strong>Evidence manager</strong><p>Connect a statement in your study to the Scripture or research that supports it.</p></div><span>{currentPassageEvidence.length} saved</span></div>
             <div className="evidence-manager-form">
@@ -2129,42 +2188,7 @@ function WorkspaceApp() {
             </div>
             <small className="evidence-manager-disclaimer">Preview only: records are stored in this browser, separately from production study data. Source accuracy and interpretation remain the researcher’s responsibility.</small>
           </section>
-          <div className="active-study-notes-toolbar">
-            <label className="active-study-notes-label" htmlFor="active-study-notes">YOUR {current.label.toUpperCase()} NOTES</label>
-            <div className="active-study-note-controls">
-              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.max(15,value-1))} aria-label="Decrease notes text size" title="Decrease text size">A−</button>
-              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.min(26,value+1))} aria-label="Increase notes text size" title="Increase text size">A+</button>
-              <button className="tool-button" type="button" onClick={() => {setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button>
-              <button className="outline-button notes-expand-button" type="button" onClick={() => setNotesExpanded(value => !value)} aria-expanded={notesExpanded}>{notesExpanded ? 'Collapse editor' : 'Expand editor'}</button>
-            </div>
-          </div>{showNoteHistory && <section id="study-note-history-panel" className="study-note-history" aria-label="Study note history">
-            <div className="study-note-history-heading"><div><strong>Study Note History · {book} {chapter}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
-            {noteHistoryNotice && <p className="study-note-history-notice" role="status">{noteHistoryNotice}</p>}
-            {noteVersionHistory.length ? <div className="study-note-history-list">{noteVersionHistory.map((snapshot,index)=>{
-              const counts=countStudyNoteVersionWords(snapshot);
-              return <article className="study-note-history-item" key={snapshot.id}>
-                <div className="study-note-history-item-heading"><div><strong>{new Date(snapshot.savedAt).toLocaleString()}</strong><span>Version {noteVersionHistory.length-index} · Active stage: {stages.find(item=>item.id===snapshot.activeStage)?.label || 'Observe'}</span></div><button type="button" className="outline-button" onClick={()=>restoreStudyNoteVersionFromHistory(snapshot.id)}>Restore this version</button></div>
-                <div className="study-note-history-counts">{Object.values(counts).map(item=><span key={item.label}>{item.label}: {item.words} words</span>)}</div>
-                <details className="study-note-history-preview"><summary>Preview saved notes</summary>{stages.map(item=><section key={item.id}><strong>{item.label}</strong><p>{snapshot.sections[item.id] || 'No notes in this section.'}</p></section>)}</details>
-              </article>;
-            })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
-            <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
-          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => {
-              const existing = notesByStage[stage] || '';
-              const selection = studyNoteSelectionRef.current;
-              const start = selection ? selection.start : existing.length;
-              const end = selection ? selection.end : start;
-              const insertion = insertStructuredPromptAtSelection(existing, start, end, prompt.text);
-              studyNoteSelectionRef.current = { start: insertion.caret, end: insertion.caret };
-              updateStudyNote(insertion.value);
-              window.requestAnimationFrame(() => {
-                const textarea = studyNoteTextareaRef.current;
-                if (!textarea) return;
-                textarea.focus({ preventScroll: true });
-                textarea.setSelectionRange(insertion.caret, insertion.caret);
-              });
-            }}>{prompt.label}</button>)}</div></details>
-          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
+          </details>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
         </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>
           {bible?.verses.length ? bible.verses.map(verse => {

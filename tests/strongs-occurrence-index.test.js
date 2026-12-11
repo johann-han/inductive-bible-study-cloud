@@ -55,13 +55,17 @@ test('indexes every explicit Strong-tagged token without inferring language', ()
 });
 
 test('sorts occurrences in canonical book, chapter, verse and source position order', () => {
-  const shards = new Map([['H0', new Map([['H0430', [
+  const rows = [
     [1, 1, 2, 0, 'x', '', '', 1],
     [0, 2, 1, 0, 'x', '', '', 2],
     [0, 1, 3, 0, 'x', '', '', 2],
     [0, 1, 1, 0, 'x', '', '', 3],
     [0, 1, 1, 0, 'x', '', '', 1]
-  ]])]])]);
+  ];
+  const strongEntries = new Map();
+  strongEntries.set('H0430', rows);
+  const shards = new Map();
+  shards.set('H0', strongEntries);
   sortOccurrenceShards(shards);
   assert.deepEqual(shards.get('H0').get('H0430').map(row => [row[0], row[1], row[2], row[7]]), [
     [0, 1, 1, 1], [0, 1, 1, 3], [0, 1, 3, 2], [0, 2, 1, 2], [1, 1, 2, 1]

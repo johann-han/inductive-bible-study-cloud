@@ -33,3 +33,42 @@ function collectReferenceMatches(definition, currentId) {
   }
   return matches;
 }
+
+/**
+ * Return Strong's identifiers explicitly cited in lexicon definitions.
+ * The function deliberately does not guess a Strong's number from an
+ * untagged Greek/Hebrew spelling.
+ */
+export function extractLexiconStrongReferences(senses, currentId) {
+  if (!Array.isArray(senses)) return [];
+  const seen = new Set();
+  const results = [];
+  for (const sense of senses) {
+    const definition = sense && typeof sense.definition === 'string' ? sense.definition : '';
+    for (const match of collectReferenceMatches(definition, currentId)) {
+      if (seen.has(match.id)) continue;
+      seen.add(match.id);
+      results.push(match.id);
+    }
+  }
+  return results;
+}
+
+/**
+ * Split a plain-text dictionary definition into safe text and Strong's-link
+ * segments so React can render references as real buttons without HTML.
+ */
+export function splitLexiconDefinition(definition, currentId) {
+  const text = String(definition || '');
+  const matches = collectReferenceMatches(text, currentId);
+  if (!matches.length) return [{ type: 'text', text }];
+  const segments = [];
+  let cursor = 0;
+  for (const match of matches) {
+    if (match.start > cursor) segments.push({ type: 'text', text: text.slice(cursor, match.start) });
+    segments.push({ type: 'strongs', id: match.id, text: text.slice(match.start, match.end) });
+    cursor = match.end;
+  }
+  if (cursor < text.length) segments.push({ type: 'text', text: text.slice(cursor) });
+  return segments;
+}

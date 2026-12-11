@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - "feat/ibs-test-user-onboarding-feedback"
+      - ibs-preview
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:

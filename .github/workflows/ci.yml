@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "feat/ibs-test-user-onboarding-feedback"
+      - ibs-preview
   push:
     branches:
       - main

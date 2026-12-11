@@ -14,7 +14,7 @@ function collectReferenceMatches(definition, currentId) {
   let match;
   while ((match = STRONG_REFERENCE_PATTERN.exec(text)) !== null) {
     const id = normalizeReference(match[2], match[3], match[4]);
-    if (!id || id === current || id.slice(0, 1) !== current.slice(0, 1) && !/^[GH]/.test(id)) continue;
+    if (!id || id === current) continue;
     const start = match.index + match[1].length;
     const end = match.index + match[0].length;
     matches.push({ id, start, end });

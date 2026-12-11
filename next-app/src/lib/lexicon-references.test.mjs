@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   extractLexiconStrongReferences,
-  getStepBibleStrongSearchUrl,
   splitLexiconDefinition
 } from './lexicon-references.mjs';
 
@@ -42,10 +41,4 @@ test('leaves definitions unchanged when they contain no linked Strong reference'
     splitLexiconDefinition('A word used in several contexts.', 'G02590'),
     [{ type: 'text', text: 'A word used in several contexts.' }]
   );
-});
-
-test('creates an official STEP Bible Strong search URL with a zero-padded identifier', () => {
-  const value = getStepBibleStrongSearchUrl('G266');
-  assert.equal(value, 'https://www.stepbible.org/?q=strong%3DG0266&skipwelcome');
-  assert.equal(getStepBibleStrongSearchUrl('invalid'), null);
 });

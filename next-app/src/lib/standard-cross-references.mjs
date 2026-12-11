@@ -107,6 +107,7 @@ export function getStandardCrossReferences(rows, { book, chapter, verse } = {}) 
 }
 
 const cache = new Map();
+const parsedChapterCache = new Map();
 export async function loadStandardCrossReferences(translation = 'BSB', options = {}) {
   const code = String(translation).toUpperCase();
   const filename = FILES[code];
@@ -124,5 +125,10 @@ export async function loadStandardCrossReferences(translation = 'BSB', options =
   }
   const rawText = await cache.get(code);
   if (options.signal && options.signal.aborted) throw new Error('Cross-reference request was cancelled.');
-  return parseStandardCrossReferenceTsv(rawText, { book: options.book, chapter: options.chapter });
+  const hasChapterFilter = typeof options.book === 'string' && options.book.length > 0 && options.chapter != null;
+  const chapterKey = code + '|' + options.book + '|' + Number(options.chapter);
+  if (hasChapterFilter && !options.fetcher && parsedChapterCache.has(chapterKey)) return parsedChapterCache.get(chapterKey);
+  const rows = parseStandardCrossReferenceTsv(rawText, { book: options.book, chapter: options.chapter });
+  if (hasChapterFilter && !options.fetcher) parsedChapterCache.set(chapterKey, rows);
+  return rows;
 }

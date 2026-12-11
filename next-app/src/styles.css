@@ -1860,3 +1860,48 @@
  .ibs-intro-footer-actions .outline-button,.ibs-intro-footer-actions .primary-button{font-size:12px;padding:9px 12px}
  .workspace-intro-trigger{font-size:11px;padding:8px 9px}
 }
+
+
+/* Linked Strong's references within the Word Study lexicon panel */
+.lexicon-back-link{
+  display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:6px 9px;
+  border:1px solid #dce6dd;border-radius:7px;background:#f7faf7;color:#315c42;
+  font:600 11px 'DM Sans',sans-serif;cursor:pointer
+}
+.lexicon-back-link:hover{background:#edf4ed;border-color:#bfd1c2}
+.lexicon-language-label{
+  display:inline-flex;align-items:center;padding:3px 7px;border-radius:5px;
+  background:#edf3ef;color:#43624e;font-size:9px;font-weight:750;text-transform:uppercase;letter-spacing:.06em
+}
+.lexicon-reference-inline{
+  display:inline;padding:0 2px;border:0;border-bottom:1px dotted #467b58;background:transparent;
+  color:#17613d;font:inherit;font-weight:750;text-decoration:none;cursor:pointer
+}
+.lexicon-reference-inline:hover{color:#103f2a;border-bottom-style:solid}
+.lexicon-reference-inline:focus-visible,.lexicon-related-reference-list button:focus-visible,.lexicon-back-link:focus-visible{
+  outline:2px solid #8eae98;outline-offset:2px
+}
+.lexicon-related-references{
+  display:grid;gap:8px;margin:15px 0 10px;padding:11px 12px;
+  border:1px solid #dce7de;border-radius:9px;background:#f7faf7
+}
+.lexicon-related-references>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lexicon-related-references>div:first-child strong{color:#345541;font-size:11px}
+.lexicon-related-references>div:first-child span{color:#78847b;font-size:10px}
+.lexicon-related-reference-list{display:flex;flex-wrap:wrap;gap:6px}
+.lexicon-related-reference-list button{
+  min-height:29px;padding:5px 9px;border:1px solid #d1dfd4;border-radius:6px;
+  background:#fff;color:#27583c;font:700 10px 'DM Sans',sans-serif;cursor:pointer
+}
+.lexicon-related-reference-list button:hover{background:#eaf3ec;border-color:#b4cdb9}
+.lexicon-occurrence-search{
+  display:inline-flex;align-items:center;gap:5px;margin:5px 0 11px;
+  color:#245b40;font-size:11px;font-weight:700;text-decoration:underline;text-underline-offset:3px
+}
+.lexicon-occurrence-search:hover{color:#123e2a}
+@media(max-width:640px){
+  .lexicon-related-references>div:first-child{align-items:flex-start;flex-direction:column;gap:3px}
+  .lexicon-related-reference-list{gap:5px}
+  .lexicon-related-reference-list button{min-height:34px}
+  .lexicon-back-link{max-width:100%;white-space:normal;text-align:left}
+}

@@ -9,13 +9,19 @@ test('Active Study presents a clear five-step Observation method before the note
   const guide = app.indexOf('className="observation-method-guide"');
   const notes = app.indexOf('className="active-study-notes-toolbar"');
   const markups = app.indexOf('className="observations-made-panel"');
+  const evidenceDisclosure = app.indexOf('<details className="advanced-study-tools">');
+  const stageFooter = app.indexOf('className="stage-footer"', notes);
   assert.ok(guide >= 0, 'the Observation guide is present');
   assert.ok(notes > guide, 'the written notes follow the Observation guide');
   assert.ok(markups > notes, 'verse markups follow the written notes');
+  assert.ok(evidenceDisclosure > markups, 'advanced research follows verse markups');
+  assert.ok(stageFooter > evidenceDisclosure, 'stage navigation remains at the end of the workflow');
   assert.match(app, /Work through the passage in five steps/);
   assert.match(app, /stageMethod\.observe\.steps\.map/);
   assert.match(app, /YOUR OBSERVATION NOTES/);
   assert.match(app, /Include verse references and describe what the text says/);
+  assert.match(app, /value=\{note\} onChange=\{event => \{ updateStudyNote\(event.target.value\)/);
+  assert.match(app, /appendStudyNoteVersionSnapshot/);
 });
 
 test('Observation explicitly distinguishes textual findings from interpretation and application', () => {

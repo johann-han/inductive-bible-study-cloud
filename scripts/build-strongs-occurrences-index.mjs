@@ -134,11 +134,12 @@ async function main() {
   await rm(STAGING_DIR, { recursive: true, force: true });
   await mkdir(STAGING_DIR, { recursive: true });
 
-  // Output filenames come exclusively from this fixed allowlist, never from
-  // a book ID, Strong value, or other network-controlled path component.
-  const shardIds = ALLOWED_SHARD_IDS.filter(shardId => shards.has(shardId));
+  // Every output filename and manifest identifier comes from a fixed local
+  // allowlist. Empty shards are emitted too, so the browser can resolve any
+  // valid Strong identifier without relying on network-controlled file names.
+  const shardIds = ALLOWED_SHARD_IDS;
   for (const shardId of shardIds) {
-    const entries = Object.fromEntries(shards.get(shardId));
+    const entries = Object.fromEntries(shards.get(shardId) || []);
     await writeFile(
       path.join(STAGING_DIR, shardId + '.json'),
       JSON.stringify({ schemaVersion: 1, shard: shardId, entries }),
@@ -146,8 +147,9 @@ async function main() {
     );
   }
 
-  // The manifest's book and shard names are canonical local constants. The
-  // counts have been checked against the dataset catalogue before serialization.
+  // Persist only local constants and the build timestamp in the manifest.
+  // Upstream counts are validated above and reported to stdout, not copied
+  // into the generated manifest.
   const manifest = {
     schemaVersion: 1,
     dataset: 'bsb-interlinear',
@@ -157,17 +159,8 @@ async function main() {
       url: 'https://bible.helloao.org/docs/reference/datasets/',
       license: 'The BSB interlinear tables are public domain; the API states that the data was reformatted for its API.'
     },
-    coverage: {
-      bookCount: CANONICAL_BOOK_IDS.length,
-      chapterCount: totals.chapters,
-      expectedChapterCount: expectedChapters,
-      wordTokenCount: totals.wordTokens,
-      expectedWordTokenCount: expectedWords,
-      strongTaggedTokenCount: totals.strongTokens,
-      wordCountMatchesDatasetMetadata: expectedWords === null ? null : expectedWords === totals.wordTokens
-    },
     books: CANONICAL_BOOK_IDS,
-    shards: shardIds
+    shards: ALLOWED_SHARD_IDS
   };
   await writeFile(path.join(STAGING_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
   await replaceDirectoryAtomically(STAGING_DIR, OUTPUT_DIR);

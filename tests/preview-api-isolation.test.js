@@ -49,8 +49,8 @@ test('preview configuration exposes only the AI enabled state and never provider
   assert.match(policy, /IBS_PREVIEW_CLOUDFLARE_ACCOUNT_ID/);
   assert.match(policy, /IBS_PREVIEW_CLOUDFLARE_API_TOKEN/);
   assert.match(policy, /previewAiMode: previewAiEnabled/);
-  assert.match(policy, /aiProvider: previewAiEnabled \\? 'cloudflare' : ''/);
-  const clientBlock = policy.match(/clientConfig: \\{([\\s\\S]*?)\\n    \\}/);
+  assert.match(policy, /aiProvider: previewAiEnabled \? 'cloudflare' : ''/);
+  const clientBlock = policy.match(/clientConfig: \{([\s\S]*?)\n    \}/);
   assert.ok(clientBlock);
   assert.doesNotMatch(clientBlock[1], /apiToken|previewCloudflareAccountId|previewCloudflareApiToken/);
 });

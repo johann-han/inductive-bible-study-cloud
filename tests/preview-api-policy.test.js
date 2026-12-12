@@ -140,11 +140,14 @@ test('preview AI endpoint is allowed only when isolated preview AI is positively
   assert.equal(isPreviewApiPathAllowed('/api/ibs/ai'), false);
   assert.equal(isPreviewApiPathAllowed('/api/ibs/ai', false), false);
   assert.equal(isPreviewApiPathAllowed('/api/ibs/ai', true), true);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/sermon-ai', false), false);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/sermon-ai', true), true);
 });
 
 test('preview API allows only its explicit config, read-only admin identity and storage endpoints', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/admin/status'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/bible-passage'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
@@ -152,6 +155,7 @@ test('preview API allows only its explicit config, read-only admin identity and 
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
   assert.equal(isPreviewApiPathAllowed('/api/sermon-ai'), false);
+  assert.equal(isPreviewApiPathAllowed('/api/kerygma/sermon-ai'), false);
   assert.equal(isPreviewApiPathAllowed('/api/access-requests'), false);
   assert.equal(isPreviewApiPathAllowed('/api/standard-cross-references'), false);
 });

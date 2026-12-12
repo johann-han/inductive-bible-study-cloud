@@ -160,3 +160,13 @@ test('AI Study Guide labels each message by stage and sends only current-stage h
   assert.match(page, /Only messages from \{STAGE_LABELS\[stage\]\} are sent as AI conversation context/);
   assert.match(page, /Earlier history · stage not recorded/);
 });
+
+test('preview AI mode uses only the isolated hourly allowance and skips production tester quota APIs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../next-app/src/AiStudyGuidePage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /config\.previewAiMode === true/);
+  assert.match(page, /requests_limit: 8/);
+  assert.match(page, /if \(!session\?\.access_token \|\| previewAiMode\) return/);
+  assert.match(page, /preview test requests remaining this hour/);
+  assert.match(page, /Preview testing is limited to eight AI requests per hour/);
+});

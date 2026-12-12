@@ -43,6 +43,9 @@ import { persistWorkspaceArchiveWrites } from './lib/workspace-archive-storage.m
 import { readWordStudies, writeWordStudies, searchWordStudies, isWordStudyRecord } from './lib/word-studies.mjs';
 import type { WordStudyRecord } from './lib/word-studies.mjs';
 import { buildWordStudyEvidenceDraft } from './lib/word-study-evidence.mjs';
+import { extractLexiconStrongReferences, splitLexiconDefinition } from './lib/lexicon-references.mjs';
+import { fetchStrongsOccurrences } from './lib/strongs-occurrences.mjs';
+import type { StrongOccurrence } from './lib/strongs-occurrences.mjs';
 import { appendStudyNoteVersionSnapshot, countStudyNoteVersionWords, normalizeStudyNoteVersionHistory, restoreStudyNoteVersion } from './lib/study-note-history.mjs';
 import { insertStructuredPromptAtSelection } from './lib/structured-study-prompts.mjs';
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
@@ -607,6 +610,7 @@ function WorkspaceApp() {
   const [showStrongs, setShowStrongs] = useState(false);
   const [lexicon, setLexicon] = useState<StrongLexiconEntry | null>(null);
   const [lexiconWord, setLexiconWord] = useState('');
+  const [lexiconHistory, setLexiconHistory] = useState<Array<{ entry: StrongLexiconEntry; wordLabel: string; morphology: WordAnnotation | null }>>([]);
   const [lexiconPassage, setLexiconPassage] = useState<{ book: string; chapter: number; verse: number; translation: BibleTranslation } | null>(null);
   const [wordStudies, setWordStudies] = useState<WordStudyRecord[]>(() => typeof window === 'undefined' ? [] : readWordStudies());
   const [wordStudyQuery, setWordStudyQuery] = useState('');
@@ -616,7 +620,15 @@ function WorkspaceApp() {
   const [lexiconLoading, setLexiconLoading] = useState(false);
   const [lexiconExpanded, setLexiconExpanded] = useState(false);
   const [lexiconError, setLexiconError] = useState('');
+  const [lexiconOccurrences, setLexiconOccurrences] = useState<StrongOccurrence[]>([]);
+  const [lexiconOccurrencesStatus, setLexiconOccurrencesStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  const [lexiconOccurrencesError, setLexiconOccurrencesError] = useState('');
+  const [lexiconOccurrencesVisibleCount, setLexiconOccurrencesVisibleCount] = useState(30);
   const lexiconRequestRef = useRef(0);
+  const lexiconOccurrencesRequestRef = useRef(0);
+  const pendingLexiconOccurrenceNavigationRef = useRef<{
+    book: string; chapter: number; verse: number; entry: StrongLexiconEntry;
+  } | null>(null);
   const [showGuidance, setShowGuidance] = useState(true);
   const [showWorkspaceIntroduction, setShowWorkspaceIntroduction] = useState(() => {
     try {
@@ -739,6 +751,8 @@ function WorkspaceApp() {
     );
   }, [allPreviewLibraryEntries, libraryQuery]);
   const visibleWordStudies = useMemo(() => searchWordStudies(wordStudies, wordStudyQuery), [wordStudies, wordStudyQuery]);
+  const lexiconReferencedStrongNumbers = useMemo(() => lexicon ? extractLexiconStrongReferences(lexicon.senses, lexicon.id) : [], [lexicon]);
+  const lexiconOccurrencePassageCount = useMemo(() => new Set(lexiconOccurrences.map(item => item.bookId + '|' + item.chapter + '|' + item.verse)).size, [lexiconOccurrences]);
   const currentWordStudySaved = Boolean(lexicon && lexiconPassage && wordStudies.some(item => item.strongsId === lexicon.id.toUpperCase() && item.reference.book === lexiconPassage.book && item.reference.chapter === lexiconPassage.chapter && item.reference.verse === lexiconPassage.verse && item.reference.translation === lexiconPassage.translation && item.wordStart === selectedMorphology?.start && item.wordEnd === selectedMorphology?.end));
   const selectedOccurrenceVerseText = lexiconPassage && bible?.book === lexiconPassage.book &&
     bible.chapter === lexiconPassage.chapter && bible.translation === lexiconPassage.translation
@@ -889,21 +903,54 @@ function WorkspaceApp() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const pendingOccurrence = pendingLexiconOccurrenceNavigationRef.current;
+    const preserveLexiconForOccurrence = Boolean(
+      pendingOccurrence && pendingOccurrence.book === book &&
+      pendingOccurrence.chapter === chapter && translation === 'BSB'
+    );
+    if (!preserveLexiconForOccurrence) pendingLexiconOccurrenceNavigationRef.current = null;
     setLoadingBible(true);
     setBibleError('');
     setReaderNotice('');
     setSelectedVerseNumbers([]);
     verseSelectionAnchorRef.current = null;
-    lexiconRequestRef.current += 1;
-    setLexicon(null);
-    setLexiconError('');
-    setLexiconLoading(false);
-    setLexiconWord('');
+    if (!preserveLexiconForOccurrence) {
+      lexiconRequestRef.current += 1;
+      lexiconOccurrencesRequestRef.current += 1;
+      setLexicon(null);
+      setLexiconHistory([]);
+      setLexiconError('');
+      setLexiconLoading(false);
+      setLexiconWord('');
+      setLexiconOccurrences([]);
+      setLexiconOccurrencesStatus('idle');
+      setLexiconOccurrencesError('');
+    }
     writeSavedPassage({ book, chapter, translation });
 
     fetchBibleChapter(book, chapter, translation, { signal: controller.signal })
       .then(result => {
         setBible(result);
+        const occurrenceNavigation = pendingLexiconOccurrenceNavigationRef.current;
+        if (occurrenceNavigation && occurrenceNavigation.book === result.book &&
+            occurrenceNavigation.chapter === result.chapter && result.translation === 'BSB' &&
+            result.verses.some(verse => verse.number === occurrenceNavigation.verse)) {
+          const annotation = (result.annotations[String(occurrenceNavigation.verse)] || [])
+            .find(item => item.strongs.includes(occurrenceNavigation.entry.id)) || null;
+          setSelectedVerseNumbers([occurrenceNavigation.verse]);
+          verseSelectionAnchorRef.current = occurrenceNavigation.verse;
+          setSelectedMorphology(annotation);
+          setLexiconPassage({
+            book: occurrenceNavigation.book,
+            chapter: occurrenceNavigation.chapter,
+            verse: occurrenceNavigation.verse,
+            translation: 'BSB'
+          });
+          setLexiconWord(occurrenceNavigation.entry.lemma || occurrenceNavigation.entry.id);
+          setLexiconExpanded(true);
+          setReaderNotice('Opened ' + occurrenceNavigation.book + ' ' + occurrenceNavigation.chapter + ':' + occurrenceNavigation.verse + ' from the in-app Scripture occurrences.');
+          pendingLexiconOccurrenceNavigationRef.current = null;
+        }
         const pending = referenceNavigationRef.current;
         if (pending && pending.book === result.book && pending.chapter === result.chapter) {
           setSelectedVerseNumbers(selectVerseRange(pending.start, pending.end));
@@ -913,6 +960,11 @@ function WorkspaceApp() {
       })
       .catch(error => {
         if (controller.signal.aborted) return;
+        if (pendingLexiconOccurrenceNavigationRef.current &&
+            pendingLexiconOccurrenceNavigationRef.current.book === book &&
+            pendingLexiconOccurrenceNavigationRef.current.chapter === chapter) {
+          pendingLexiconOccurrenceNavigationRef.current = null;
+        }
         setBible(null);
         setBibleError(error instanceof Error ? error.message : 'The Scripture chapter could not be loaded.');
       })
@@ -1052,7 +1104,13 @@ function WorkspaceApp() {
 
   const openLexicon = async (id: string, word: string, annotation: WordAnnotation, verseNumber: number) => {
     const requestId = ++lexiconRequestRef.current;
+    lexiconOccurrencesRequestRef.current += 1;
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesStatus('idle');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrencesVisibleCount(30);
     setLexiconPassage({ book, chapter, verse: verseNumber, translation });
+    setLexiconHistory([]);
     setLexicon(null);
     setSelectedMorphology(annotation);
     setLexiconExpanded(false);
@@ -1070,6 +1128,109 @@ function WorkspaceApp() {
     } finally {
       if (requestId === lexiconRequestRef.current) setLexiconLoading(false);
     }
+  };
+
+  const openReferencedLexicon = async (id: string) => {
+    if (!lexicon) return;
+    const requestId = ++lexiconRequestRef.current;
+    lexiconOccurrencesRequestRef.current += 1;
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesStatus('idle');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrencesVisibleCount(30);
+    setLexiconHistory(previous => [...previous, {
+      entry: lexicon,
+      wordLabel: lexiconWord,
+      morphology: selectedMorphology
+    }]);
+    setLexicon(null);
+    setLexiconWord('');
+    setSelectedMorphology(null);
+    setLexiconError('');
+    setWordStudyNotice('');
+    setLexiconLoading(true);
+    try {
+      const entry = await fetchStrongsLexicon(id);
+      if (requestId === lexiconRequestRef.current) {
+        setLexicon(entry);
+        setLexiconWord(entry.lemma || entry.id);
+        setLexiconExpanded(true);
+      }
+    } catch (error) {
+      if (requestId === lexiconRequestRef.current) {
+        setLexiconWord(id);
+        setLexiconError(error instanceof Error ? error.message : 'The referenced lexicon entry could not be loaded.');
+      }
+    } finally {
+      if (requestId === lexiconRequestRef.current) setLexiconLoading(false);
+    }
+  };
+
+  const returnToPreviousLexicon = () => {
+    const previous = lexiconHistory[lexiconHistory.length - 1];
+    if (!previous) return;
+    lexiconRequestRef.current += 1;
+    lexiconOccurrencesRequestRef.current += 1;
+    setLexiconHistory(history => history.slice(0, -1));
+    setLexicon(previous.entry);
+    setLexiconWord(previous.wordLabel);
+    setSelectedMorphology(previous.morphology);
+    setLexiconError('');
+    setLexiconLoading(false);
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesStatus('idle');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrencesVisibleCount(30);
+    setWordStudyNotice('');
+  };
+
+  const findLexiconOccurrences = async () => {
+    if (!lexicon) return;
+    const requestId = ++lexiconOccurrencesRequestRef.current;
+    setLexiconOccurrencesStatus('loading');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesVisibleCount(30);
+    try {
+      const result = await fetchStrongsOccurrences(lexicon.id);
+      if (requestId !== lexiconOccurrencesRequestRef.current) return;
+      setLexiconOccurrences(result.occurrences);
+      setLexiconOccurrencesStatus('loaded');
+    } catch (error) {
+      if (requestId !== lexiconOccurrencesRequestRef.current) return;
+      setLexiconOccurrencesError(error instanceof Error ? error.message : 'The in-app Scripture occurrences could not be loaded.');
+      setLexiconOccurrencesStatus('error');
+    }
+  };
+
+  const openLexiconOccurrence = (occurrence: StrongOccurrence) => {
+    if (!lexicon) return;
+    const targetBook = BIBLE_BOOKS.find(item => item.helloAoId === occurrence.bookId);
+    if (!targetBook) {
+      setLexiconOccurrencesError('This occurrence refers to a book that is not available in the IBS Bible Reader.');
+      return;
+    }
+    const pending = { book: targetBook.name, chapter: occurrence.chapter, verse: occurrence.verse, entry: lexicon };
+    setView('reader');
+    setShowStrongs(true);
+    setLexiconPassage({ book: pending.book, chapter: pending.chapter, verse: pending.verse, translation: 'BSB' });
+
+    if (bible && !loadingBible && bible.book === pending.book && bible.chapter === pending.chapter && bible.translation === 'BSB') {
+      const annotation = (bible.annotations[String(occurrence.verse)] || []).find(item => item.strongs.includes(lexicon.id)) || null;
+      setSelectedVerseNumbers([occurrence.verse]);
+      verseSelectionAnchorRef.current = occurrence.verse;
+      setSelectedMorphology(annotation);
+      setLexiconExpanded(true);
+      setReaderNotice('Opened ' + pending.book + ' ' + pending.chapter + ':' + pending.verse + ' from the in-app Scripture occurrences.');
+      return;
+    }
+
+    pendingLexiconOccurrenceNavigationRef.current = pending;
+    setSelectedMorphology(null);
+    setBook(pending.book);
+    setChapter(pending.chapter);
+    setTranslation('BSB');
+    setReaderNotice('Opening ' + pending.book + ' ' + pending.chapter + ':' + pending.verse + ' in the Bible Reader…');
   };
 
   const selectedVerseRecords = bible?.verses.filter(item => selectedVerseNumbers.includes(item.number)).sort((a, b) => a.number - b.number) || [];
@@ -2017,7 +2178,7 @@ function WorkspaceApp() {
           </article>) : <div className="library-empty"><div className="library-empty-mark"><Icon name="library"/></div><h2>Nothing in Recently Deleted</h2><p>When you remove a study from the library, it will appear here so that it can be restored.</p></div>}
         </section>}
         <p className="library-recovery-footnote">{cloudWorkspaceBound ? 'Cloud-connected workspace: active and recently deleted study records sync to ' + (storageProvider === 'supabase' ? 'the production Supabase database' : storageProvider === 'azure_sql' ? 'the isolated Azure SQL evaluation database' : 'the configured cloud database') + '. Restore is available; permanent deletion of cloud records is not yet supported. The full workspace backup still includes Recently Deleted items.' : 'Storage: active and recently deleted studies are stored in this browser until cloud synchronisation is connected. The full workspace backup includes Recently Deleted items.'}</p>
-      </section> : view === 'account' ? <AccountPage onFeedback={() => setView('feedback')}/> : view === 'feedback' ? <FeedbackPage/> : view === 'ai' ? <AiStudyGuidePage book={book} chapter={chapter} translation={translation} stage={stage} passageText={(bible?.verses || []).map(verse => verse.number + '. ' + verse.text).join('\\n')} notes={note}/> : view === 'word-studies' ? <section className="word-studies-view">
+      </section> : view === 'account' ? <AccountPage onFeedback={() => setView('feedback')}/> : view === 'feedback' ? <FeedbackPage/> : view === 'ai' ? <AiStudyGuidePage book={book} chapter={chapter} translation={translation} stage={stage} passageText={(bible?.verses || []).map(verse => verse.number + '. ' + verse.text).join('\\n')} notes={note} onStageChange={changeStage}/> : view === 'word-studies' ? <section className="word-studies-view">
         <div className="library-header"><div><div className="eyebrow">RESEARCH · ORIGINAL-LANGUAGE WORD STUDIES</div><h1>Word studies</h1><p>Save source-backed Strong’s entries and their occurrence-level morphology so you can search, revisit and annotate them alongside passage research. A lexical gloss is not, by itself, an interpretation of how a word functions in context.</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Open Bible reader</button></div>
         {wordStudyNotice && <p className="library-recovery-notice" role="status">{wordStudyNotice}</p>}
         <div className="library-toolbar"><div className="library-result-count"><strong>{visibleWordStudies.length}</strong> of {wordStudies.length} saved {wordStudies.length === 1 ? 'word study' : 'word studies'}</div><input className="library-search" type="search" value={wordStudyQuery} onChange={event => setWordStudyQuery(event.target.value)} placeholder="Search Strong’s ID, lemma, passage, parsing or notes…" aria-label="Search saved word studies"/></div>
@@ -2704,10 +2865,37 @@ function WorkspaceApp() {
             </div>}
             {selectedMorphology || lexiconLoading || lexiconError || lexicon ? <section className={lexiconExpanded ? 'lexicon-panel word-study-sheet expanded' : 'lexicon-panel word-study-sheet'} aria-live="polite" aria-label="Strong's lexicon entry">
               <button type="button" className="word-study-handle" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}><span aria-hidden="true"/><span>{lexiconExpanded ? 'Show less' : 'Expand word study'}</span></button>
-              <div className="lexicon-heading"><div><span className="eyebrow">WORD STUDY · {lexicon?.id || 'LOADING'}</span><h3>{lexiconWord}</h3></div><div className="word-study-heading-actions"><button className="word-study-expand-button" type="button" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}>{lexiconExpanded ? 'Collapse' : 'Expand'}</button><button className="tool-button" type="button" onClick={() => { lexiconRequestRef.current += 1; setLexicon(null); setSelectedMorphology(null); setLexiconError(''); setLexiconWord(''); setLexiconLoading(false); setLexiconExpanded(false); }} aria-label="Close lexicon entry">×</button></div></div>
+              <div className="lexicon-heading"><div><span className="eyebrow">WORD STUDY · {lexicon?.id || 'LOADING'}</span><h3>{lexiconWord}</h3></div><div className="word-study-heading-actions"><button className="word-study-expand-button" type="button" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}>{lexiconExpanded ? 'Collapse' : 'Expand'}</button><button className="tool-button" type="button" onClick={() => { lexiconRequestRef.current += 1; lexiconOccurrencesRequestRef.current += 1; pendingLexiconOccurrenceNavigationRef.current = null; setLexicon(null); setLexiconHistory([]); setSelectedMorphology(null); setLexiconError(''); setLexiconWord(''); setLexiconLoading(false); setLexiconOccurrences([]); setLexiconOccurrencesStatus('idle'); setLexiconOccurrencesError(''); setLexiconOccurrencesVisibleCount(30); setLexiconExpanded(false); }} aria-label="Close lexicon entry">×</button></div></div>
+              {lexiconHistory.length > 0 && <button type="button" className="lexicon-back-link" onClick={returnToPreviousLexicon}>← Back to {lexiconHistory[lexiconHistory.length - 1].entry.id} · {lexiconHistory[lexiconHistory.length - 1].entry.lemma}</button>}
               {lexiconLoading && <p className="lexicon-status">Loading verified lexicon data…</p>}
               {lexiconError && <p className="lexicon-error" role="alert">{lexiconError}</p>}
-              {selectedMorphologyLabel && <section className="morphology-explainer" aria-label="Grammar and morphology explanation"><div className="morphology-explainer-heading"><div><span className="eyebrow">WORD FORM · PLAIN-LANGUAGE GUIDE</span><h4>Understanding the grammar</h4></div><span className="morphology-language">{selectedMorphology?.language || 'Original language'}</span></div><p className="morphology-raw">{selectedMorphologyLabel}</p>{selectedMorphologyExplanation.length ? <div className="morphology-term-list">{selectedMorphologyExplanation.map((item,index)=><article className="morphology-term" key={item.title + index}><strong>{item.term} <span>— {item.title}</span></strong><p>{item.explanation}</p></article>)}</div> : <p className="morphology-unavailable">A plain-language explanation is not yet available for this particular parsing label. The original morphology label is shown above.</p>}<p className="morphology-caution">Grammar identifies the form; it does not by itself settle the meaning of the verse. Check the verb, clause, author’s argument and wider context before drawing an interpretation.</p></section>}{selectedMorphology && !selectedMorphologyLabel && <div className="morphology-unavailable">This KJV source provides a Strong’s number for the selected word, but not its occurrence morphology. <button type="button" className="text-button" onClick={() => { lexiconRequestRef.current += 1; setTranslation('BSB'); setLexicon(null); setSelectedMorphology(null); setLexiconWord(''); setLexiconError(''); setLexiconLoading(false); }}>Open this passage in BSB interlinear</button> to inspect source-backed word morphology.</div>}{lexicon && <><div className="lexicon-meta"><strong>{lexicon.lemma}</strong><span>{lexicon.transliteration}</span><span>{lexicon.partOfSpeech}</span></div><p className="lexicon-gloss">{lexicon.gloss}</p>{lexicon.senses.map((sense,index)=><div className="lexicon-sense" key={index}><strong>{sense.gloss}</strong><p>{sense.definition}</p></div>)}{selectedMorphology && !canSaveCurrentWordStudy && <p className="lexicon-status" role="status">Saving requires the original-language word form, language, grammatical parsing and matching verse offsets. For a Strong’s tag without these details, open this passage in BSB interlinear and select the word there.</p>}{wordStudyNotice && <p className="lexicon-status" role="status">{wordStudyNotice}</p>}<div className="lexicon-evidence-actions"><a href={lexicon.sourceUrl} target="_blank" rel="noopener noreferrer">{lexicon.source} · Open source record</a><button type="button" className="outline-button" onClick={saveCurrentWordStudy} disabled={!canSaveCurrentWordStudy || currentWordStudySaved}>{currentWordStudySaved ? 'Saved to Word Studies' : 'Save to Word Studies'}</button><button type="button" className="outline-button" onClick={attachLexiconEvidence}>Attach to Evidence Manager</button></div></>}
+              {selectedMorphologyLabel && <section className="morphology-explainer" aria-label="Grammar and morphology explanation"><div className="morphology-explainer-heading"><div><span className="eyebrow">WORD FORM · PLAIN-LANGUAGE GUIDE</span><h4>Understanding the grammar</h4></div><span className="morphology-language">{selectedMorphology?.language || 'Original language'}</span></div><p className="morphology-raw">{selectedMorphologyLabel}</p>{selectedMorphologyExplanation.length ? <div className="morphology-term-list">{selectedMorphologyExplanation.map((item,index)=><article className="morphology-term" key={item.title + index}><strong>{item.term} <span>— {item.title}</span></strong><p>{item.explanation}</p></article>)}</div> : <p className="morphology-unavailable">A plain-language explanation is not yet available for this particular parsing label. The original morphology label is shown above.</p>}<p className="morphology-caution">Grammar identifies the form; it does not by itself settle the meaning of the verse. Check the verb, clause, author’s argument and wider context before drawing an interpretation.</p></section>}{selectedMorphology && !selectedMorphologyLabel && <div className="morphology-unavailable">This KJV source provides a Strong’s number for the selected word, but not its occurrence morphology. <button type="button" className="text-button" onClick={() => { lexiconRequestRef.current += 1; setTranslation('BSB'); setLexicon(null); setSelectedMorphology(null); setLexiconWord(''); setLexiconError(''); setLexiconLoading(false); }}>Open this passage in BSB interlinear</button> to inspect source-backed word morphology.</div>}{lexicon && <><div className="lexicon-meta"><strong>{lexicon.lemma}</strong><span>{lexicon.transliteration}</span><span>{lexicon.partOfSpeech}</span>{lexicon.language && <span className="lexicon-language-label">{lexicon.language}</span>}</div><p className="lexicon-gloss">{lexicon.gloss}</p>{lexicon.senses.map((sense,index)=><div className="lexicon-sense" key={index}><strong>{sense.gloss}</strong><p>{splitLexiconDefinition(sense.definition, lexicon.id).map((segment,segmentIndex) => segment.type === 'strongs' && segment.id ? <button type="button" className="lexicon-reference-inline" key={segmentIndex} onClick={() => void openReferencedLexicon(segment.id!)} title={'Open lexicon entry ' + segment.id}>{segment.id}</button> : <Fragment key={segmentIndex}>{segment.text}</Fragment>)}</p></div>)}{lexiconReferencedStrongNumbers.length > 0 && <section className="lexicon-related-references" aria-label="Strong's entries cited in this definition"><div><strong>Other Strong’s entries cited</strong><span>Open a cited dictionary entry</span></div><div className="lexicon-related-reference-list">{lexiconReferencedStrongNumbers.map(id => <button key={id} type="button" onClick={() => void openReferencedLexicon(id)}>{id}</button>)}</div></section>}<section className="lexicon-occurrences" aria-label="Scripture occurrences">
+                <div className="lexicon-occurrences-heading">
+                  <div><strong>Scripture occurrences</strong><span>Find this Strong’s entry throughout the Bible without leaving IBS.</span></div>
+                  {lexiconOccurrencesStatus === 'idle' && <button type="button" className="outline-button" onClick={() => void findLexiconOccurrences()}>Find occurrences</button>}
+                  {lexiconOccurrencesStatus === 'error' && <button type="button" className="outline-button" onClick={() => void findLexiconOccurrences()}>Try again</button>}
+                </div>
+                {lexiconOccurrencesStatus === 'loading' && <p className="lexicon-status">Loading verified occurrences from the BSB interlinear index…</p>}
+                {lexiconOccurrencesError && <p className="lexicon-error" role="alert">{lexiconOccurrencesError}</p>}
+                {lexiconOccurrencesStatus === 'loaded' && (lexiconOccurrences.length ? <>
+                  <p className="lexicon-occurrences-count">{lexiconOccurrences.length.toLocaleString()} tagged word occurrences in {lexiconOccurrencePassageCount.toLocaleString()} verses.</p>
+                  <ul className="lexicon-occurrence-list">
+                    {lexiconOccurrences.slice(0, lexiconOccurrencesVisibleCount).map((occurrence, index) => {
+                      const occurrenceBook = BIBLE_BOOKS.find(item => item.helloAoId === occurrence.bookId)?.name || occurrence.bookId;
+                      const isRtl = occurrence.language === 'hebrew' || occurrence.language === 'aramaic';
+                      return <li key={occurrence.bookId + '-' + occurrence.chapter + '-' + occurrence.verse + '-' + (occurrence.position ?? index)}>
+                        <button type="button" onClick={() => openLexiconOccurrence(occurrence)}>
+                          <strong>{occurrenceBook} {occurrence.chapter}:{occurrence.verse}</strong>
+                          <span className={isRtl ? 'lexicon-occurrence-original rtl' : 'lexicon-occurrence-original'} dir={isRtl ? 'rtl' : 'ltr'}>{occurrence.originalText || 'Original form not supplied'}</span>
+                          <small>{[occurrence.transliteration, occurrence.language, occurrence.parsing].filter(Boolean).join(' · ')}</small>
+                        </button>
+                      </li>;
+                    })}
+                  </ul>
+                  {lexiconOccurrencesVisibleCount < lexiconOccurrences.length && <button type="button" className="text-button lexicon-occurrences-more" onClick={() => setLexiconOccurrencesVisibleCount(count => Math.min(count + 30, lexiconOccurrences.length))}>Show {Math.min(30, lexiconOccurrences.length - lexiconOccurrencesVisibleCount)} more occurrences</button>}
+                </> : <p className="lexicon-status">No matching Strong’s occurrences were found in the published BSB interlinear index.</p>)}
+                <p className="lexicon-occurrences-source">Occurrence data: Berean Standard Bible Interlinear · Public domain. The list follows the Strong’s identifiers supplied by that source and does not replace contextual interpretation.</p>
+              </section>{selectedMorphology && !canSaveCurrentWordStudy && <p className="lexicon-status" role="status">Saving requires the original-language word form, language, grammatical parsing and matching verse offsets. For a Strong’s tag without these details, open this passage in BSB interlinear and select the word there.</p>}{wordStudyNotice && <p className="lexicon-status" role="status">{wordStudyNotice}</p>}<div className="lexicon-evidence-actions"><a href={lexicon.sourceUrl} target="_blank" rel="noopener noreferrer">{lexicon.source} · Open source record</a><button type="button" className="outline-button" onClick={saveCurrentWordStudy} disabled={!canSaveCurrentWordStudy || currentWordStudySaved}>{currentWordStudySaved ? 'Saved to Word Studies' : 'Save to Word Studies'}</button><button type="button" className="outline-button" onClick={attachLexiconEvidence}>Attach to Evidence Manager</button></div></>}
             </section> : null}
 
             <div className="reader-notice" role="status" aria-live="polite">{readerNotice}</div>

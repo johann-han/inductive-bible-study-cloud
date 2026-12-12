@@ -15,6 +15,12 @@ const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response
 const { applyIbsProductionSecurityHeaders } = require('./lib/http-security-headers');
 const { hasPasswordAuthMethod } = require('./lib/supabase-auth-method');
 const { findSupabaseAuthUserByEmail } = require('./lib/supabase-admin-user-lookup');
+const KerygmaBibleIntegration = require('./sermon-preview/bible-integration');
+const {
+  createWorkersAiJsonResponseFormat,
+  normalizeJsonText,
+  validateGeminiSchema
+} = require('./lib/kerygma-preview-ai');
 
 let azureSqlStore = null;
 
@@ -687,7 +693,8 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname !== '/api/admin/status' && !auth.passwordAuthenticated) {
         return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
       }
-      if (url.pathname === '/api/kerygma/sermon-ai' && !isConfiguredIbsAdmin(auth.user)) {
+      if ((url.pathname === '/api/kerygma/sermon-ai' || url.pathname === '/api/kerygma/bible-passage') &&
+          !isConfiguredIbsAdmin(auth.user)) {
         return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
       }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
@@ -1580,9 +1587,154 @@ const server = http.createServer(async (req, res) => {
       aiProvider
     });
   }
-  if (req.method === 'GET' && url.pathname === '/healthz') {
-    return send(res, 200, { status: 'ok' });
+  if (url.pathname === '/api/kerygma/bible-passage') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST to retrieve a Bible passage.' });
+    }
+    const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {});
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Kerygma Bible retrieval is restricted to the configured IBS administrator.' });
+    }
+    try {
+      const body = await readJson(req, 4096);
+      const bible = await import('./next-app/src/lib/bible.mjs');
+      const passage = await KerygmaBibleIntegration.loadBiblePassage({
+        reference: String(body.reference || '').slice(0, 160),
+        translation: String(body.translation || '').slice(0, 12),
+        getBibleBook: bible.getBibleBook,
+        translations: bible.BIBLE_TRANSLATIONS,
+        fetchBibleChapter: bible.fetchBibleChapter
+      });
+      return send(res, 200, passage);
+    } catch (error) {
+      const message = String(error && error.message || 'The Bible passage could not be retrieved.');
+      const invalidRequest = /Enter a passage|Choose a book|has \\d+ chapters|valid verse range|supported Bible translation|complete requested verse range/.test(message);
+      console.error('Kerygma Bible passage retrieval failed:', message.slice(0, 240));
+      return send(res, invalidRequest ? 400 : 502, {
+        error: invalidRequest ? message : 'The selected Bible source is temporarily unavailable. No substitute translation was used.'
+      });
+    }
   }
+
+  // Permanent preview Kerygma AI uses its own opt-in Cloudflare credentials and
+  // its isolated preview Auth project. It never falls through to production AI.
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/kerygma/sermon-ai') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST for Kerygma AI requests.' });
+    }
+    if (!previewConfig || !previewConfig.enabled || !previewConfig.ai?.enabled) {
+      return send(res, 503, { error: 'Kerygma preview AI is not enabled with dedicated preview credentials.' });
+    }
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Kerygma preview AI is restricted to the password-authenticated IBS administrator.' });
+    }
+    try {
+      const body = await readJson(req, 256 * 1024);
+      const systemPrompt = String(body.systemPrompt || '').trim().slice(0, 12000);
+      const userQuery = String(body.userQuery || '').trim().slice(0, 48000);
+      const responseSchema = body.responseSchema && typeof body.responseSchema === 'object' &&
+        !Array.isArray(body.responseSchema) ? body.responseSchema : null;
+      const maxOutputTokens = Number.isInteger(body.maxOutputTokens)
+        ? Math.max(128, Math.min(1200, body.maxOutputTokens)) : 900;
+      if (!systemPrompt || !userQuery) return send(res, 400, { error: 'Both a system prompt and a user query are required.' });
+      if (responseSchema && JSON.stringify(responseSchema).length > 12000) {
+        return send(res, 413, { error: 'The requested structured-output schema is too large.' });
+      }
+
+      const jsonInstruction = responseSchema
+        ? '\\n\\nSTRUCTURED RESPONSE REQUIREMENT: Return only valid JSON matching the supplied response schema. Do not add Markdown fences or explanatory text.'
+        : '';
+      const messages = [
+        { role: 'system', content: systemPrompt + jsonInstruction },
+        { role: 'user', content: userQuery }
+      ];
+      let responseFormat = null;
+      if (responseSchema) {
+        try {
+          responseFormat = createWorkersAiJsonResponseFormat(previewConfig.ai.model, responseSchema);
+        } catch (error) {
+          return send(res, 400, { error: error.message || 'The structured-output schema is invalid.' });
+        }
+      }
+
+      const previewQuota = consumePreviewAiRequest(auth.user.id);
+      if (!previewQuota.allowed) {
+        return send(res, 429, {
+          error: 'The Kerygma preview AI allowance has been reached. It resets after one hour.',
+          quota: previewQuota
+        });
+      }
+
+      const payload = {
+        model: previewConfig.ai.model,
+        messages,
+        temperature: 0.3,
+        max_completion_tokens: maxOutputTokens,
+        chat_template_kwargs: { enable_thinking: false },
+        ...(responseFormat ? { response_format: responseFormat } : {})
+      };
+      const response = await fetch(
+        'https://api.cloudflare.com/client/v4/accounts/' +
+          encodeURIComponent(previewConfig.ai.accountId) + '/ai/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + previewConfig.ai.apiToken,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(60000)
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.success === false) {
+        console.warn('Kerygma preview Cloudflare AI request failed:', response.status);
+        return send(res, response.status === 429 ? 429 : 502, {
+          error: response.status === 429
+            ? 'Kerygma preview AI is temporarily rate-limited or at capacity.'
+            : 'The Kerygma preview AI request could not be completed.',
+          quota: previewQuota
+        });
+      }
+      const rawAnswer = extractCloudflareAssistantText(data);
+      const answer = responseSchema ? normalizeJsonText(rawAnswer) : String(rawAnswer || '').trim();
+      if (!answer) return send(res, 502, { error: 'Kerygma preview AI returned an empty response.', quota: previewQuota });
+      if (responseSchema) {
+        let parsed;
+        try { parsed = JSON.parse(answer); }
+        catch (_) {
+          return send(res, 502, { error: 'Kerygma preview AI did not return valid JSON. Retry the generation.', quota: previewQuota });
+        }
+        if (!validateGeminiSchema(parsed, responseSchema)) {
+          return send(res, 502, { error: 'Kerygma preview AI returned JSON that did not match the requested structure. Retry the generation.', quota: previewQuota });
+        }
+      }
+      return send(res, 200, {
+        answer,
+        model: data.model || previewConfig.ai.model,
+        provider: 'cloudflare-preview',
+        quota: previewQuota,
+        preview: true
+      });
+    } catch (error) {
+      return send(res, error.statusCode || 500, {
+        error: error.statusCode === 413 || error.statusCode === 400
+          ? error.message : 'The Kerygma preview AI request could not be completed.'
+      });
+    }
+  }
+
   if (req.method === 'POST' && (url.pathname === '/api/sermon-ai' || url.pathname === '/api/kerygma/sermon-ai')) {
     const hasGemini = Boolean(process.env.GEMINI_API_KEY);
     const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY);
@@ -1887,8 +2039,14 @@ const server = http.createServer(async (req, res) => {
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
   const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });
   if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
-  if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION && !IS_PULL_REQUEST_PREVIEW) {
-    const auth = await verifySupabaseRequestUser(req);
+  if (staticRoute.requiresKerygmaAdmin && (IS_NEXT_APP_PRODUCTION || IS_PULL_REQUEST_PREVIEW)) {
+    if (IS_PULL_REQUEST_PREVIEW && (!previewConfig || !previewConfig.enabled)) {
+      return send(res, 503, { error: 'Kerygma preview assets require the isolated preview Auth configuration.' });
+    }
+    const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    } : {});
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
       return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });

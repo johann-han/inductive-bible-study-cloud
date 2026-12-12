@@ -65,7 +65,7 @@ test('Kerygma JSON schema conversion rejects invalid field names, unsupported ty
 });
 
 test('Kerygma normalizes fenced JSON before validating structured generation', () => {
-  assert.equal(normalizeJsonText('```json\n{"title":"Romans"}\n``''), '{"title":"Romans"}');
+  assert.equal(normalizeJsonText('```json\\n{\"title\":\"Romans\"}\\n```'), '{\"title\":\"Romans\"}');
   assert.equal(normalizeJsonText('{"title":"Romans"}'), '{"title":"Romans"}');
 });
 

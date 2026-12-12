@@ -2,6 +2,7 @@ const VALID_VIEWS = new Set([
   'overview', 'library', 'reader', 'study', 'word-studies', 'references',
   'tensions', 'archive', 'dossiers', 'dossier', 'account', 'feedback', 'ai'
 ]);
+const VALID_STAGES = new Set(['observe', 'interpret', 'doctrine', 'apply']);
 const MAX_MESSAGES = 100;
 const MAX_MESSAGE_LENGTH = 20000;
 
@@ -21,10 +22,19 @@ export function normalizeMessages(value) {
     message && typeof message === 'object' &&
     (message.role === 'user' || message.role === 'assistant') &&
     typeof message.content === 'string' && message.content.trim().length > 0
-  ).map(message => ({
-    role: message.role,
-    content: message.content.slice(0, MAX_MESSAGE_LENGTH)
-  }));
+  ).map(message => {
+    const normalized = {
+      role: message.role,
+      content: message.content.slice(0, MAX_MESSAGE_LENGTH)
+    };
+    if (VALID_STAGES.has(message.stage)) normalized.stage = message.stage;
+    return normalized;
+  });
+}
+
+export function conversationMessagesForStage(value, stage) {
+  if (!VALID_STAGES.has(stage)) return [];
+  return normalizeMessages(value).filter(message => message.stage === stage);
 }
 
 export function readConversation(storage, key) {

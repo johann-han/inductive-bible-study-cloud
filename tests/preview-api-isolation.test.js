@@ -26,3 +26,31 @@ test('Production API handlers remain behind the preview-only conditional', () =>
   assert.ok(server.includes("url.pathname === '/api/admin/invite'"));
   assert.ok(server.includes("url.pathname === '/api/mentor'"));
 });
+
+test('preview AI is an explicit, administrator-only exception and never uses production Cloudflare credentials', () => {
+  assert.match(server, /isPreviewApiPathAllowed\(url\.pathname, previewConfig\.ai\?\.enabled === true\)/);
+  const start = server.indexOf("if (req.method === 'POST' && url.pathname === '/api/ibs/ai')", server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/'))"));
+  const end = server.indexOf("if (url.pathname !== '/api/storage/studies'", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = server.slice(start, end);
+  assert.match(handler, /previewConfig\.ai\?\.enabled/);
+  assert.match(handler, /verifySupabaseRequestUser\(req, \{/);
+  assert.match(handler, /supabaseUrl: previewConfig\.supabaseUrl/);
+  assert.match(handler, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
+  assert.match(handler, /!auth\.passwordAuthenticated \|\| !isConfiguredIbsAdmin\(auth\.user\)/);
+  assert.match(handler, /previewConfig\.ai\.accountId/);
+  assert.match(handler, /previewConfig\.ai\.apiToken/);
+  assert.match(handler, /previewConfig\.ai\.model/);
+  assert.doesNotMatch(handler, /process\.env\.CLOUDFLARE_API_TOKEN|process\.env\.CLOUDFLARE_ACCOUNT_ID|reserveTesterAiQuota|getTesterQuota/);
+});
+
+test('preview configuration exposes only the AI enabled state and never provider secrets', () => {
+  const policy = fs.readFileSync(path.join(root, 'lib', 'preview-api-policy.js'), 'utf8');
+  assert.match(policy, /IBS_PREVIEW_CLOUDFLARE_ACCOUNT_ID/);
+  assert.match(policy, /IBS_PREVIEW_CLOUDFLARE_API_TOKEN/);
+  assert.match(policy, /previewAiMode: previewAiEnabled/);
+  assert.match(policy, /aiProvider: previewAiEnabled \? 'cloudflare' : ''/);
+  const clientBlock = policy.match(/clientConfig: \{([\s\S]*?)\n    \}/);
+  assert.ok(clientBlock);
+  assert.doesNotMatch(clientBlock[1], /apiToken|previewCloudflareAccountId|previewCloudflareApiToken/);
+});

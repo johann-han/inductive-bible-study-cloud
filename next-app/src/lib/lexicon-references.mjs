@@ -72,16 +72,3 @@ export function splitLexiconDefinition(definition, currentId) {
   if (cursor < text.length) segments.push({ type: 'text', text: text.slice(cursor) });
   return segments;
 }
-
-/**
- * Build an official STEP Bible search URL for all occurrences of a Strong's
- * number. The external search is explicit; no local verse occurrences are
- * inferred from dictionary prose.
- */
-export function getStepBibleStrongSearchUrl(strongsId) {
-  const match = String(strongsId || '').trim().toUpperCase().replace(/\s+/g, '').match(/^([GH])(\d{1,5})[A-Z]?$/);
-  if (!match) return null;
-  const id = normalizeReference(match[1], match[2]);
-  if (!id) return null;
-  return 'https://www.stepbible.org/?q=' + encodeURIComponent('strong=' + id) + '&skipwelcome';
-}

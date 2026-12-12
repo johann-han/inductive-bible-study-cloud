@@ -1905,3 +1905,22 @@
   .lexicon-related-reference-list button{min-height:34px}
   .lexicon-back-link{max-width:100%;white-space:normal;text-align:left}
 }
+
+.lexicon-occurrences{margin-top:14px;padding-top:12px;border-top:1px solid #e3e9e1}
+.lexicon-occurrences-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lexicon-occurrences-heading>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.lexicon-occurrences-heading strong{font-size:12px;color:#294b38}
+.lexicon-occurrences-heading span,.lexicon-occurrences-source{font-size:11px;line-height:1.5;color:#748178}
+.lexicon-occurrences-heading .outline-button{font-size:11px;padding:7px 10px;flex:none}
+.lexicon-occurrences-count{font-size:11px;color:#586a5e;margin:11px 0 7px}
+.lexicon-occurrence-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:5px;max-height:310px;overflow:auto}
+.lexicon-occurrence-list li{min-width:0}
+.lexicon-occurrence-list li>button{display:grid;grid-template-columns:minmax(95px,auto) minmax(0,1fr);gap:3px 10px;width:100%;padding:8px 9px;border:1px solid #e5ebe4;border-radius:7px;background:#fff;text-align:left;color:#425449}
+.lexicon-occurrence-list li>button:hover{background:#f2f7f2;border-color:#c9d9ca}
+.lexicon-occurrence-list li>button>strong{color:#2c543d;font-size:11px;white-space:nowrap}
+.lexicon-occurrence-original{min-width:0;font-size:14px;color:#243d30;overflow-wrap:anywhere}
+.lexicon-occurrence-original.rtl{text-align:right}
+.lexicon-occurrence-list li>button>small{grid-column:1/-1;color:#78847b;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.lexicon-occurrences-more{margin-top:8px;padding:4px 0;font-size:11px}
+.lexicon-occurrences-source{margin:10px 0 0}
+@media(max-width:560px){.lexicon-occurrences-heading{align-items:flex-start;flex-direction:column}.lexicon-occurrence-list{max-height:240px}.lexicon-occurrence-list li>button{grid-template-columns:minmax(85px,auto) minmax(0,1fr);gap:4px 7px;padding:8px}}

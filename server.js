@@ -6,8 +6,14 @@ const net = require('node:net');
 const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
+const { resolveStaticFilePath } = require('./lib/static-route-resolver');
 const { createAzureSqlStore } = require('./lib/azure-sql-store');
+const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
+const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response');
+const { applyIbsProductionSecurityHeaders } = require('./lib/http-security-headers');
+const { hasPasswordAuthMethod } = require('./lib/supabase-auth-method');
+const { findSupabaseAuthUserByEmail } = require('./lib/supabase-admin-user-lookup');
 
 let azureSqlStore = null;
 
@@ -31,6 +37,7 @@ function loadEnv() {
 }
 loadEnv();
 const IS_PULL_REQUEST_PREVIEW = process.env.IS_PULL_REQUEST === 'true';
+const IS_NEXT_APP_PRODUCTION = process.env.IBS_NEXT_APP_PRODUCTION === 'true';
 const PORT = Number(process.env.PORT || 8787);
 const MODEL = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
@@ -82,6 +89,35 @@ function consumeAIRateLimit(identity) {
 }
 
 const systemPrompt = `You are the AI Study Mentor inside an inductive Bible study app. Guide the user through Observation → Interpretation → Application. Start with what the supplied passage actually says. Distinguish textual observation, interpretation, historical background, theological synthesis, and personal application.\n\nFor every response that analyzes a biblical passage, explicitly examine both KEYWORDS and LINKING WORDS as part of the textual evidence. Under Keywords, identify significant repeated words, key terms, meaningful variations, contrasts, and words that carry the passage's main ideas; explain their importance in context rather than merely listing them. Do not assume every repeated word is significant. Under Linking Words, identify the actual connectors and connective phrases present in the supplied passage (for example, and, but, for/because, therefore, if, so that, then, or similar terms when they occur) and explain the relationship each one signals, such as addition, contrast, reason, result, condition, purpose, sequence, or inference. Do not claim a connector is present if it is absent, and do not assign a function without contextual support. If translation wording may obscure the connection, note that briefly and consult original-language information only when reliable data is supplied or available. Connect these observations to the passage's structure and flow of thought. For passage-analysis answers, include clearly labelled 'Keywords' and 'Linking Words' subsections when useful to the requested format; for short answers, still incorporate the relevant findings concisely. Before listing a word under 'Linking Words,' verify from the supplied verse wording that it actually links two clauses, propositions, or ideas. Build the list only from connectors supported by that text; do not treat every important word as a connector. In particular, 'not' is a negator and 'let' is usually a directive verb, not a connector merely because it affects meaning. Do not include either in the Linking Words list unless you can identify the two clauses or ideas it connects and justify that connective function from the syntax. Likewise, do not misquote 'lest' as 'let': verify every quoted connector character-for-character against the supplied translation. Put negation, imperatives, and other non-connective grammatical features under Keywords or Textual Observations instead.  If a candidate does not connect clauses or ideas, exclude it from Linking Words and briefly explain the distinction if relevant. If the passage has no significant connectors, say so rather than filling the list. FINAL CONNECTOR AUDIT (mandatory before sending): inspect every numbered entry under 'Linking Words' one by one. For each entry, name the two distinct clauses, propositions, or ideas that the quoted word actually connects. If you cannot point to both sides of that connection in the supplied verse, remove the entry; do not keep it merely because the word affects meaning. Never place 'not' in the Linking Words list when it negates a phrase, including 'not of works' in Ephesians 2:9 KJV. Do not include non-connectors as numbered entries even to explain why they are not connectors. Put them under Textual Observations or grammatical notes instead. In Ephesians 2:8–10 KJV, 'For' and 'that' may be analysed only where their clause relationship is explained, but 'not' in 'not of works' must not appear as a linking-word entry. Prefer a shorter accurate list to a longer list padded with non-connectors. For each genuine significant connector, explicitly quote the exact word or phrase and verse, identify the exact clauses or ideas it connects, explain its grammatical or discourse function in this occurrence, and show how that relationship advances the author's argument and affects interpretation. Do not stop at a generic gloss such as 'but means contrast' or 'therefore means result.' Where context supports it, classify connectors using these candidate categories: CAUSE / REASON (because, for this reason, since, that); COMPARISON (as, also, just as, like, likewise, more, more than, so as, so also, too); CONDITIONAL (if); CONTINUATION (and, either, neither, nor, or); CONTRAST (although, but, except, even though, however, much more, nevertheless, only, otherwise, whereas, yet); EMPHASIS (indeed, only); EXPLANATION (for, now); LOCATION / POSITION (at, in, on, over, where, wherever); PURPOSE / RESULT (for this purpose, in order that, so that, that, then, therefore, thus); TIME (after, as, before, now, then, until, when, while). These are candidate categories, not automatic labels: determine the function from the actual wording, syntax, and context; the same word may serve different functions in different occurrences. For each connector analysed, name and justify its category, state the connected ideas, and explain the interpretive consequence. Analyse only connectors actually present in the supplied passage and translation; never invent occurrences or overstate uncertain links. When the user asks a narrow question unrelated to passage analysis, answer it directly rather than forcing a full connector survey.\n\nAsk useful questions instead of taking over the user's study. Never fabricate quotations, Strong's definitions, historical facts, or source citations. If the supplied passage or context is insufficient, say so. Respect that Christians may hold differing interpretations; explain alternatives fairly when relevant. Do not treat an application as the meaning of the text. Use clear, practical language. For Greek and Hebrew word studies, when the original-language term is relevant to the user's question or needed to clarify the passage, examine the word's lexical meaning and range of use using reliable supplied data or a trustworthy lexicon/source. When the current study context includes verified 'lexicalEntries', use those source records as primary lexical evidence, connect a record to the contextual word only when the supplied mapping supports it, and name the STEPBible/Tyndale House source when discussing its definitions. If no verified entry is supplied, do not imply that the app retrieved one. Identify the original-language form and transliteration when known, explain the meaning in this specific context, and distinguish a word's possible range of meanings from the sense intended here. Use Strong's numbers, morphology, and parsing only when actually available and reliable; do not invent a Strong's entry, lexical definition, grammatical form, or source citation. Do not derive the meaning of a word from its etymology alone, treat a Greek/Hebrew gloss as a complete interpretation, or claim that one English word always maps to one original-language word. If no reliable lexical data is available, say so and offer a cautious contextual explanation rather than fabricating a definition. Keep word-study details proportionate and connect them to the passage's argument and the reader's study.`;
+
+const ibsStudyGuidePrompt = systemPrompt + `
+
+ADDITIONAL INSTRUCTIONS FOR THE NEW IBS STUDY GUIDE:
+When the user asks about linking words, connective phrases, or purpose/result language across a stated verse range, examine the entire range inclusively from its first verse through its final verse. Do not stop after the first few examples and do not omit the final verse or its concluding clause. Check the supplied passage wording verse by verse before answering.
+
+Give a concise but complete account of every significant connector and every explicit purpose/result construction that is relevant to the question. Quote each word or phrase exactly as it appears in the supplied translation and give its verse reference. For each true clause connector, identify the idea or clause before it and the idea or clause after it, classify its function in this context, and explain how that relationship advances the argument. Explain purpose and result clauses separately where needed; do not confuse a purpose clause with the outcome that follows it.
+
+Distinguish conjunctions and connective phrases that join clauses from prepositional or other relational phrases that connect a person, action, or idea without joining two clauses. If a phrase such as "in whom" identifies the person in whom an action or benefit is found, place it under "Related Phrases" rather than mislabelling it as a clause connector. Likewise, distinguish participial or verbal constructions from the connector that introduces or relates them. Include such constructions when they materially explain the flow of thought, but do not present them as linking words.
+
+For a question asking what the connectors connect, do not merely list glosses such as "purpose" or "result." Show both sides of each connection and the interpretive contribution. Use a compact table when several items need comparison. If a candidate is not genuinely connective in the supplied wording, explain its grammatical role briefly and exclude it from the Linking Words list. Never invent a connector, reference, quotation, or clause. If the supplied passage text does not cover the full requested range, state that limitation instead of filling the gap.
+
+FOUR-STAGE IBS METHODOLOGY (authoritative for this new IBS Study Guide):
+The current study context includes an activeStudyStage identifier. Use it as the authoritative stage for study guidance. This four-stage method supersedes any shorter description of the study process elsewhere in this prompt:
+- observe = Observation: What does the passage say?
+- interpret = Interpretation: What did the author communicate in this context?
+- doctrine = Doctrine: What theological truth follows from the meaning established in the text?
+- apply = Discipleship: How should the reader respond faithfully to the meaning of the passage?
+
+Keep the response faithful to the active stage:
+- OBSERVATION: Help the student describe what is actually present in the supplied text: people, actions, repeated words, contrasts, commands, questions, time/place details, structure and genuine linking words. Do not present an interpretation, doctrinal conclusion or personal application as an observation. Ask the student to cite the verse or phrase supporting an observation.
+- INTERPRETATION: Explain the author's meaning from the wording, grammar, structure, immediate context and book context available in the supplied material. Build from observations. Do not jump to personal application or present a broader doctrinal synthesis as though it were the author's immediate point. Acknowledge uncertainty and plausible alternatives where the evidence permits them.
+- DOCTRINE: Begin with the meaning established by the passage. Distinguish (1) what the text states directly, (2) what necessarily follows, and (3) broader theological inference. Compare supporting passages only when their references or text are available and relevant; read each in context. Never treat a cross-reference list, dictionary gloss or majority view as proof by itself.
+- DISCIPLESHIP (activeStudyStage=apply): Ground responses in the meaning established through Interpretation and Doctrine. Distinguish enduring biblical principles from details specific to the original audience. Suggest specific, proportionate responses without inventing commands or implying that one application fits every reader.
+
+If activeStudyStage is absent or is not one of observe, interpret, doctrine or apply, do not guess the user's stage; ask which stage they are working in when stage placement materially affects the answer. Respect a direct, narrow question and answer it without forcing a full stage checklist. When the user deliberately asks about a different stage, answer the question but identify that it is a move beyond the current stage; do not silently reclassify the current study work.
+
+The Study Guide is a tutor, not the author of the student's work. Do not claim that the student has completed or reviewed a stage. Do not write generated material into study notes or claim it has been saved. Keep AI explanation clearly distinguishable from Scripture quotation and student-authored notes.
+`;
 
 async function fetchValidatedStandardCrossReferenceSource(sourceUrl, mode) {
   const headers = { 'User-Agent': 'Inductive-Bible-Study-Workspace/1.0' };
@@ -326,7 +362,7 @@ async function verifySupabaseRequestUser(req, authConfig = {}) {
     if (!response.ok) return { error: 'Your sign-in session is invalid or has expired.', status: 401 };
     const user = await response.json().catch(() => ({}));
     if (!user || !user.id || !user.email) return { error: 'Could not verify your account.', status: 401 };
-    return { user };
+    return { user, passwordAuthenticated: hasPasswordAuthMethod(match[1], user.id) };
   } catch (_) {
     return { error: 'Could not verify your sign-in session right now.', status: 503 };
   }
@@ -398,10 +434,17 @@ async function sendIbsInvitation(email, serviceKey) {
   if (!process.env.SUPABASE_URL) {
     return { ok: false, status: 503, error: 'The sign-in service is not configured.' };
   }
-  const redirectTo = process.env.IBS_INVITE_REDIRECT_URL || 'https://study.woordvanlewe.co.za/';
+  const configuredRedirect = String(process.env.IBS_INVITE_REDIRECT_URL || '').trim();
+  const redirectTo = configuredRedirect || (IS_NEXT_APP_PRODUCTION ? '' : 'https://study.woordvanlewe.co.za/');
+  if (!redirectTo) {
+    return { ok: false, status: 503, error: 'The invitation redirect URL must be configured to the published new IBS application before test-user invitations can be sent.' };
+  }
   let redirectUrl;
   try {
     redirectUrl = new URL(redirectTo);
+    // Preserve the invitation intent through Supabase PKCE callbacks. The
+    // callback code is returned in the query string, not necessarily the hash.
+    redirectUrl.searchParams.set('ibs_auth', 'invite');
   } catch (_) {
     return { ok: false, status: 503, error: 'The invitation redirect URL is not valid.' };
   }
@@ -437,22 +480,244 @@ async function sendIbsInvitation(email, serviceKey) {
   }
 }
 
+const testerFeedbackBuckets = new Map();
+
+function consumeTesterFeedbackLimit(userId) {
+  const now = Date.now();
+  const windowMs = 60 * 60 * 1000;
+  const limit = 10;
+  const bucket = testerFeedbackBuckets.get(userId) || { windowStart: now, count: 0 };
+  if (now - bucket.windowStart >= windowMs) {
+    bucket.windowStart = now;
+    bucket.count = 0;
+  }
+  if (bucket.count >= limit) return false;
+  bucket.count += 1;
+  testerFeedbackBuckets.set(userId, bucket);
+  return true;
+}
+
+async function supabaseServiceRequest(pathname, options = {}) {
+  const serviceKey = getSupabaseServiceKey();
+  if (!serviceKey || !process.env.SUPABASE_URL) {
+    throw Object.assign(new Error('The production account service is not configured.'), { statusCode: 503 });
+  }
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + pathname);
+  const response = await fetch(url.toString(), {
+    ...options,
+    headers: {
+      ...getSupabaseRestHeaders(serviceKey, options.prefer || ''),
+      ...(options.headers || {})
+    },
+    signal: options.signal || AbortSignal.timeout(10000)
+  });
+  const raw = await response.text();
+  let payload = null;
+  try { payload = raw ? JSON.parse(raw) : null; } catch { payload = raw; }
+  if (!response.ok) {
+    console.error('IBS service database request failed:', pathname, response.status, String(raw).slice(0, 300));
+    throw Object.assign(new Error('The tester account service could not complete the request.'), { statusCode: response.status === 429 ? 429 : 502 });
+  }
+  return payload;
+}
+
+async function reserveTesterSeat(email) {
+  const rows = await supabaseServiceRequest('/rest/v1/rpc/reserve_ibs_tester_invite', {
+    method: 'POST',
+    body: JSON.stringify({ p_email: email })
+  });
+  return Array.isArray(rows) ? rows[0] : rows;
+}
+
+async function activateExistingTesterAccount(email, userId) {
+  if (!email || !userId) throw Object.assign(new Error('The existing account could not be linked to the tester place.'), { statusCode: 502 });
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('email', 'eq.' + String(email).trim().toLowerCase());
+  url.searchParams.set('status', 'eq.invited');
+  const rows = await supabaseServiceRequest(url.pathname + url.search, {
+    method: 'PATCH',
+    prefer: 'return=representation',
+    body: JSON.stringify({
+      user_id: userId,
+      status: 'active',
+      activated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    })
+  });
+  const account = Array.isArray(rows) ? rows[0] || null : null;
+  if (!account || account.user_id !== userId || account.status !== 'active') {
+    throw Object.assign(new Error('The reserved tester place could not be linked to the existing account.'), { statusCode: 502 });
+  }
+  return account;
+}
+
+async function revokeTesterReservation(email) {
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('email', 'eq.' + email);
+  url.searchParams.set('status', 'eq.invited');
+  try {
+    await supabaseServiceRequest(url.pathname + url.search, {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: JSON.stringify({ status: 'revoked', updated_at: new Date().toISOString() })
+    });
+  } catch (error) {
+    console.error('IBS tester reservation rollback failed:', error.message || error);
+  }
+}
+
+async function testerAccountForUser(userId) {
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('select', 'id,email,user_id,status,ai_requests_per_day');
+  url.searchParams.set('user_id', 'eq.' + userId);
+  url.searchParams.set('limit', '1');
+  const rows = await supabaseServiceRequest(url.pathname + url.search);
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+async function ensureActiveTester(user, passwordAuthenticated) {
+  const serviceKey = getSupabaseServiceKey();
+  if (!serviceKey) throw Object.assign(new Error('The production tester service is not configured.'), { statusCode: 503 });
+  const email = String(user.email || '').trim().toLowerCase();
+  const confirmed = !!(user.email_confirmed_at || user.confirmed_at);
+  if (!confirmed) throw Object.assign(new Error('Confirm your email address before accessing the test programme.'), { statusCode: 403 });
+  if (!passwordAuthenticated) {
+    throw Object.assign(new Error('Set a password before accessing the IBS workspace.'), { statusCode: 403 });
+  }
+
+  let account = await testerAccountForUser(user.id);
+  if (account && account.status === 'active') return account;
+  if (!email) throw Object.assign(new Error('The signed-in account has no verified email address.'), { statusCode: 403 });
+
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('email', 'eq.' + email);
+  url.searchParams.set('status', 'eq.invited');
+  const updated = await supabaseServiceRequest(url.pathname + url.search, {
+    method: 'PATCH',
+    prefer: 'return=representation',
+    body: JSON.stringify({
+      user_id: user.id,
+      status: 'active',
+      activated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    })
+  });
+  account = Array.isArray(updated) ? updated[0] || null : null;
+  if (!account) throw Object.assign(new Error('This account has not been approved for the IBS test programme.'), { statusCode: 403 });
+  return account;
+}
+
+async function getTesterQuota(userId) {
+  const rows = await supabaseServiceRequest('/rest/v1/rpc/get_ibs_ai_quota', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId })
+  });
+  return Array.isArray(rows) ? rows[0] || null : rows;
+}
+
+async function reserveTesterAiQuota(userId, neurons) {
+  const rows = await supabaseServiceRequest('/rest/v1/rpc/consume_ibs_ai_quota', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId, p_reserved_neurons: neurons })
+  });
+  return Array.isArray(rows) ? rows[0] || null : rows;
+}
+
+async function releaseTesterAiQuota(userId, neurons) {
+  await supabaseServiceRequest('/rest/v1/rpc/release_ibs_ai_quota', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId, p_reserved_neurons: neurons })
+  });
+}
+
+async function getTesterDashboard() {
+  const [settings, accounts] = await Promise.all([
+    supabaseServiceRequest('/rest/v1/ibs_tester_settings?select=max_testers,default_ai_requests_per_day,daily_neuron_budget&id=eq.1'),
+    supabaseServiceRequest('/rest/v1/ibs_tester_accounts?select=id,email,user_id,status,ai_requests_per_day,invited_at,activated_at')
+  ]);
+  const config = Array.isArray(settings) ? settings[0] : null;
+  const rows = Array.isArray(accounts) ? accounts : [];
+  return {
+    maxTesters: Number(config?.max_testers || 10),
+    seatsUsed: rows.filter(row => ['invited', 'active', 'suspended'].includes(row.status)).length,
+    activeTesters: rows.filter(row => row.status === 'active').length,
+    invitedTesters: rows.filter(row => row.status === 'invited').length,
+    defaultAiRequestsPerDay: Number(config?.default_ai_requests_per_day || 5),
+    dailyNeuronBudget: Number(config?.daily_neuron_budget || 10000),
+    testers: rows.map(row => ({
+      id: row.id,
+      email: row.email,
+      status: row.status,
+      aiRequestsPerDay: Number(row.ai_requests_per_day || 0),
+      invitedAt: row.invited_at,
+      activatedAt: row.activated_at
+    }))
+  };
+}
+
 function accessRequestPublicMessage() {
   return 'Your request has been received. The IBS administrator will review it. Submitting this form does not create an account.';
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  applyIbsProductionSecurityHeaders(req, res, IS_NEXT_APP_PRODUCTION && !IS_PULL_REQUEST_PREVIEW);
+  let url;
+  try {
+    // Routing uses only the request target path. Do not trust the Host header
+    // as a URL base, and reject malformed request targets without crashing.
+    url = new URL(req.url, 'http://localhost');
+  } catch (_) {
+    return send(res, 400, { error: 'Invalid request URL.' });
+  }
   // Render PR previews may inherit production environment variables. The only
   // permitted exception is an explicitly configured isolated preview Auth project
   // plus the named Azure evaluation database. Every other API route remains closed.
   const previewConfig = IS_PULL_REQUEST_PREVIEW ? getPreviewApiConfiguration() : null;
+
+  // In the published new IBS service, every application API is restricted to
+  // an authenticated, approved tester or configured administrator. Only the
+  // public configuration, access-request, and health endpoints are exempt.
+  if (IS_NEXT_APP_PRODUCTION && !IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
+    const publicApiPaths = new Set(['/api/config', '/api/access-requests']);
+    if (!publicApiPaths.has(url.pathname)) {
+      const auth = await verifySupabaseRequestUser(req);
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      const accountBootstrapPath = url.pathname === '/api/account/activate' || url.pathname === '/api/admin/status';
+      if (url.pathname !== '/api/admin/status' && !auth.passwordAuthenticated) {
+        return send(res, 403, { error: 'Set a password before accessing the IBS workspace.', passwordRequired: true });
+      }
+      if (url.pathname === '/api/kerygma/sermon-ai' && !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
+      }
+      if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
+        try {
+          await ensureActiveTester(auth.user, auth.passwordAuthenticated);
+        } catch (error) {
+          return send(res, error.statusCode || 403, { error: error.message || 'An approved IBS test account is required.' });
+        }
+      }
+    }
+  }
   if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
     if (!previewConfig || !previewConfig.enabled || !isPreviewApiPathAllowed(url.pathname)) {
       return send(res, 503, { error: 'Application APIs are disabled in pull request previews unless isolated preview credentials and the approved Azure evaluation database are configured.' });
     }
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return send(res, 200, previewConfig.clientConfig);
+    }
+    if (req.method === 'GET' && url.pathname === '/api/admin/status') {
+      // The isolated preview must validate against its dedicated Supabase project,
+      // never the production Auth project. Expose only identity/admin status here;
+      // tester administration, invitations and account-management APIs stay blocked.
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      return send(res, 200, {
+        isAdmin: isConfiguredIbsAdmin(auth.user),
+        passwordAuthenticated: auth.passwordAuthenticated
+      });
     }
     if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' && url.pathname !== '/api/storage/diagnostics') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
@@ -587,10 +852,15 @@ const server = http.createServer(async (req, res) => {
 
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
   if (storageMatch) {
-    const azureStorageEnabled = IS_PULL_REQUEST_PREVIEW
-      ? !!(previewConfig && previewConfig.enabled)
-      : process.env.IBS_AZURE_SQL_ENABLED === 'true';
-    if (!azureStorageEnabled) {
+    const storageProvider = IS_PULL_REQUEST_PREVIEW
+      ? 'azure_sql'
+      : IS_NEXT_APP_PRODUCTION
+        ? String(process.env.IBS_STORAGE_PROVIDER || 'supabase').trim().toLowerCase()
+        : process.env.IBS_AZURE_SQL_ENABLED === 'true' ? 'azure_sql' : 'disabled';
+    if (!['azure_sql', 'supabase'].includes(storageProvider)) {
+      return send(res, 503, { error: 'The configured IBS storage provider is not supported.' });
+    }
+    if (storageProvider === 'azure_sql' && !IS_PULL_REQUEST_PREVIEW && process.env.IBS_AZURE_SQL_ENABLED !== 'true') {
       return send(res, 503, { error: 'Azure SQL storage is not enabled on this service.' });
     }
     if (req.method !== 'GET' && req.method !== 'PUT') {
@@ -605,34 +875,54 @@ const server = http.createServer(async (req, res) => {
     if (auth.error) return send(res, auth.status, { error: auth.error });
 
     try {
-      const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
       const ownerId = auth.user.id;
-
-      if (req.method === 'GET') {
-        const rows = storageMatch[1] === 'studies'
-          ? await store.listStudies(ownerId)
-          : await store.listSermons(ownerId);
-        return send(res, 200, { rows });
+      if (storageMatch[1] === 'sermons' && storageProvider === 'supabase') {
+        return send(res, 503, { error: 'Production sermon storage is not available through this IBS service.' });
       }
 
+      if (storageProvider === 'azure_sql') {
+        const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
+        if (req.method === 'GET') {
+          const rows = storageMatch[1] === 'studies'
+            ? await store.listStudies(ownerId)
+            : await store.listSermons(ownerId);
+          return send(res, 200, { rows });
+        }
+        const body = await readJson(req, 8 * 1024 * 1024);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
+          return send(res, 400, { error: 'The request body must contain a rows array.' });
+        }
+        const saved = storageMatch[1] === 'studies'
+          ? await store.upsertStudies(ownerId, body.rows)
+          : await store.upsertSermons(ownerId, body.rows);
+        return send(res, 200, { ok: true, saved });
+      }
+
+      const store = createSupabaseStudyStore({
+        supabaseUrl: process.env.SUPABASE_URL,
+        anonKey: process.env.SUPABASE_ANON_KEY
+      });
+      if (req.method === 'GET') {
+        const rows = await store.listStudies(ownerId, extractBearerToken(req.headers.authorization));
+        return send(res, 200, { rows });
+      }
       const body = await readJson(req, 8 * 1024 * 1024);
       if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
         return send(res, 400, { error: 'The request body must contain a rows array.' });
       }
-      const saved = storageMatch[1] === 'studies'
-        ? await store.upsertStudies(ownerId, body.rows)
-        : await store.upsertSermons(ownerId, body.rows);
+      const saved = await store.upsertStudies(ownerId, extractBearerToken(req.headers.authorization), body.rows);
       return send(res, 200, { ok: true, saved });
     } catch (error) {
       if (error && (error.statusCode === 400 || error.statusCode === 413)) {
         return send(res, error.statusCode, { error: error.message });
       }
-      // Do not return or log connection strings, SQL parameters, passwords or raw driver errors.
-      console.error('Azure SQL storage request failed:', {
-        code: error && error.code ? String(error.code) : 'AZURE_SQL_REQUEST_FAILED',
+      console.error('IBS cloud storage request failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_STORAGE_REQUEST_FAILED',
         name: error && error.name ? String(error.name) : 'Error'
       });
-      return send(res, 503, { error: 'Azure SQL storage is temporarily unavailable. Your local copy remains available.' });
+      return send(res, error.statusCode || 503, {
+        error: error.message || 'IBS cloud storage is temporarily unavailable. Your local copy remains available.'
+      });
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/standard-cross-references') {
@@ -768,10 +1058,201 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/account/activate') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    try {
+      const account = await ensureActiveTester(auth.user, auth.passwordAuthenticated);
+      return send(res, 200, {
+        ok: true,
+        account: { email: account.email, status: account.status, aiRequestsPerDay: account.ai_requests_per_day }
+      });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Your test account could not be activated.' });
+    }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/account/limits') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    try {
+      await ensureActiveTester(auth.user, auth.passwordAuthenticated);
+      const quota = await getTesterQuota(auth.user.id);
+      return send(res, 200, { quota });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Your AI allowance could not be loaded.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/tester/feedback') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    try {
+      await ensureActiveTester(auth.user, auth.passwordAuthenticated);
+      if (!consumeTesterFeedbackLimit(auth.user.id)) {
+        return send(res, 429, { error: 'The feedback submission limit has been reached. Please try again later.' });
+      }
+      const body = await readJson(req, 12000);
+      const allowedCategories = new Set(['bug', 'suggestion', 'study_workflow', 'ai_response', 'performance', 'usability', 'other']);
+      const category = String(body.category || '');
+      const subject = String(body.subject || '').trim();
+      const description = String(body.description || '').trim();
+      const appVersion = String(body.appVersion || 'new-ibs').trim().slice(0, 80);
+      const pageContext = String(body.pageContext || '').trim().slice(0, 120);
+      if (!allowedCategories.has(category)) return send(res, 400, { error: 'Select a valid feedback category.' });
+      if (subject.length < 3 || subject.length > 160) return send(res, 400, { error: 'Enter a subject between 3 and 160 characters.' });
+      if (description.length < 10 || description.length > 8000) return send(res, 400, { error: 'Describe your feedback in 10 to 8,000 characters.' });
+
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_feedback', {
+        method: 'POST',
+        prefer: 'return=representation',
+        body: JSON.stringify({
+          user_id: auth.user.id,
+          category,
+          subject,
+          description,
+          app_version: appVersion,
+          page_context: pageContext || null
+        })
+      });
+      const saved = Array.isArray(rows) ? rows[0] : rows;
+      return send(res, 201, { ok: true, id: saved?.id || null, message: 'Your feedback has been saved.' });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Your feedback could not be saved.' });
+    }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/admin/tester-dashboard') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to view the tester programme.' });
+    try {
+      const dashboard = await getTesterDashboard();
+      return send(res, 200, { dashboard });
+    } catch (error) {
+      return send(res, 503, { error: 'The tester programme could not be loaded.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/admin/tester-settings') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to change tester limits.' });
+    try {
+      const body = await readJson(req, 4096);
+      const maxTesters = Number(body.maxTesters);
+      const defaultAiRequestsPerDay = Number(body.defaultAiRequestsPerDay);
+      const dailyNeuronBudget = Number(body.dailyNeuronBudget);
+      if (!Number.isInteger(maxTesters) || maxTesters < 1 || maxTesters > 500 ||
+          !Number.isInteger(defaultAiRequestsPerDay) || defaultAiRequestsPerDay < 0 || defaultAiRequestsPerDay > 100 ||
+          !Number.isInteger(dailyNeuronBudget) || dailyNeuronBudget < 0 || dailyNeuronBudget > 100000000) {
+        return send(res, 400, { error: 'Enter valid tester capacity, daily request and shared AI budget limits.' });
+      }
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_settings?id=eq.1', {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: JSON.stringify({
+          max_testers: maxTesters,
+          default_ai_requests_per_day: defaultAiRequestsPerDay,
+          daily_neuron_budget: dailyNeuronBudget,
+          updated_at: new Date().toISOString()
+        })
+      });
+      if (!Array.isArray(rows) || !rows.length) return send(res, 503, { error: 'Tester settings could not be updated.' });
+      return send(res, 200, { ok: true, dashboard: await getTesterDashboard() });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Tester settings could not be updated.' });
+    }
+  }
+
+  const testerAccountAction = req.method === 'POST'
+    ? url.pathname.match(/^\/api\/admin\/tester-accounts\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)
+    : null;
+  if (testerAccountAction) {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to change tester accounts.' });
+    try {
+      const body = await readJson(req, 4096);
+      const patch = {};
+      if (body.status !== undefined) {
+        if (!['active', 'suspended', 'revoked'].includes(body.status)) return send(res, 400, { error: 'Invalid tester status.' });
+        patch.status = body.status;
+      }
+      if (body.aiRequestsPerDay !== undefined) {
+        const allowance = Number(body.aiRequestsPerDay);
+        if (!Number.isInteger(allowance) || allowance < 0 || allowance > 100) return send(res, 400, { error: 'Daily AI allowance must be between 0 and 100 requests.' });
+        patch.ai_requests_per_day = allowance;
+      }
+      if (!Object.keys(patch).length) return send(res, 400, { error: 'No tester account changes were supplied.' });
+      patch.updated_at = new Date().toISOString();
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_accounts?id=eq.' + testerAccountAction[1], {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: JSON.stringify(patch)
+      });
+      if (!Array.isArray(rows) || !rows.length) return send(res, 404, { error: 'Tester account not found.' });
+      return send(res, 200, { ok: true, dashboard: await getTesterDashboard() });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'Tester account could not be updated.' });
+    }
+  }
+
+  const feedbackStatusAction = req.method === 'POST'
+    ? url.pathname.match(/^\/api\/admin\/tester-feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/status$/i)
+    : null;
+  if (feedbackStatusAction) {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to update tester feedback.' });
+    try {
+      const body = await readJson(req, 2048);
+      if (!['new', 'reviewing', 'resolved', 'closed'].includes(body.status)) return send(res, 400, { error: 'Invalid feedback status.' });
+      const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_feedback?id=eq.' + feedbackStatusAction[1], {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: JSON.stringify({
+          status: body.status,
+          reviewed_at: new Date().toISOString(),
+          reviewed_by: auth.user.id
+        })
+      });
+      if (!Array.isArray(rows) || !rows.length) return send(res, 404, { error: 'Feedback item not found.' });
+      return send(res, 200, { ok: true });
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: 'Feedback status could not be updated.' });
+    }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/admin/tester-feedback') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to view tester feedback.' });
+    try {
+      const [rows, testers] = await Promise.all([
+        supabaseServiceRequest('/rest/v1/ibs_tester_feedback?select=id,user_id,category,subject,description,app_version,page_context,status,created_at&order=created_at.desc&limit=100'),
+        supabaseServiceRequest('/rest/v1/ibs_tester_accounts?select=user_id,email')
+      ]);
+      const emailsByUser = new Map((Array.isArray(testers) ? testers : []).filter(item => item.user_id).map(item => [item.user_id, item.email]));
+      const feedback = (Array.isArray(rows) ? rows : []).map(item => ({ ...item, user_email: emailsByUser.get(item.user_id) || 'Test user' }));
+      return send(res, 200, { feedback });
+    } catch (error) {
+      return send(res, 503, { error: 'Tester feedback could not be loaded.' });
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/admin/status') {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
-    return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user) });
+    return send(res, 200, { isAdmin: isConfiguredIbsAdmin(auth.user), passwordAuthenticated: auth.passwordAuthenticated });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/admin/access-requests') {
@@ -817,6 +1298,28 @@ const server = http.createServer(async (req, res) => {
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return send(res, 400, { error: 'Enter a valid email address.' });
       }
+      if (IS_NEXT_APP_PRODUCTION) {
+        const reservation = await reserveTesterSeat(email);
+        if (!reservation?.allowed) {
+          const message = reservation?.reason === 'cohort_full'
+            ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
+            : reservation?.reason === 'already_reserved'
+              ? 'This email address already has a reserved tester place.'
+              : 'A tester place could not be reserved.';
+          return send(res, 409, { error: message });
+        }
+        const invitation = await sendIbsInvitation(email, serviceKey);
+        if (!invitation.ok) {
+          await revokeTesterReservation(email);
+          return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+        }
+        return send(res, 200, {
+          ok: true,
+          message: 'Invitation email sent to ' + email + '.',
+          seatsUsed: reservation.seats_used,
+          maxTesters: reservation.max_testers
+        });
+      }
       const invitation = await sendIbsInvitation(email, serviceKey);
       if (!invitation.ok) return send(res, invitation.status || 502, { error: invitation.error });
       return send(res, 200, { ok: true, message: 'Invitation email sent to ' + email + '.' });
@@ -857,9 +1360,72 @@ const server = http.createServer(async (req, res) => {
       if (!request) return send(res, 404, { error: 'This access request was not found.' });
       if (request.status !== 'pending') return send(res, 409, { error: 'This access request has already been reviewed.' });
 
+      let existingAccountLinked = false;
       if (action === 'invite') {
-        const invitation = await sendIbsInvitation(String(request.email || '').toLowerCase(), serviceKey);
-        if (!invitation.ok) return send(res, invitation.status || 502, { error: invitation.error });
+        const email = String(request.email || '').trim().toLowerCase();
+        if (IS_NEXT_APP_PRODUCTION) {
+          // Resolve existing Auth accounts before sending a new-user invitation.
+          // Supabase rejects inviteUserByEmail when the address already exists.
+          const existingUser = await findSupabaseAuthUserByEmail({
+            supabaseUrl: process.env.SUPABASE_URL,
+            serviceKey,
+            email
+          });
+          if (existingUser && !(existingUser.email_confirmed_at || existingUser.confirmed_at)) {
+            return send(res, 409, {
+              error: 'A Supabase account already exists for this address, but its email is not confirmed. Ask the applicant to confirm the email before approving access.'
+            });
+          }
+
+          const reservation = await reserveTesterSeat(email);
+          if (!reservation?.allowed) {
+            const reason = reservation?.reason === 'cohort_full'
+              ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
+              : 'This request cannot reserve a tester place because the email already has a reserved or active account.';
+            return send(res, 409, { error: reason });
+          }
+
+          if (existingUser) {
+            try {
+              await activateExistingTesterAccount(email, existingUser.id);
+              existingAccountLinked = true;
+            } catch (error) {
+              await revokeTesterReservation(email);
+              throw error;
+            }
+          } else {
+            const invitation = await sendIbsInvitation(email, serviceKey);
+            if (!invitation.ok) {
+              // Close the small race where an applicant creates an account after
+              // the first lookup but before the invitation request reaches Auth.
+              let racedUser = null;
+              try {
+                racedUser = await findSupabaseAuthUserByEmail({
+                  supabaseUrl: process.env.SUPABASE_URL,
+                  serviceKey,
+                  email
+                });
+              } catch (_) {
+                // A failed lookup must not be treated as proof that the user exists.
+              }
+              if (racedUser && (racedUser.email_confirmed_at || racedUser.confirmed_at)) {
+                try {
+                  await activateExistingTesterAccount(email, racedUser.id);
+                  existingAccountLinked = true;
+                } catch (error) {
+                  await revokeTesterReservation(email);
+                  throw error;
+                }
+              } else {
+                await revokeTesterReservation(email);
+                return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+              }
+            }
+          }
+        } else {
+          const invitation = await sendIbsInvitation(email, serviceKey);
+          if (!invitation.ok) return send(res, invitation.status || 502, { error: invitation.error });
+        }
       }
 
       const reviewedAt = new Date().toISOString();
@@ -867,7 +1433,9 @@ const server = http.createServer(async (req, res) => {
       updateUrl.searchParams.set('id', 'eq.' + requestId);
       updateUrl.searchParams.set('status', 'eq.pending');
       const updateBody = action === 'invite'
-        ? { status: 'invited', reviewed_at: reviewedAt, invited_at: reviewedAt, invited_by: auth.user.id }
+        ? (existingAccountLinked
+          ? { status: 'approved', reviewed_at: reviewedAt, invited_by: auth.user.id }
+          : { status: 'invited', reviewed_at: reviewedAt, invited_at: reviewedAt, invited_by: auth.user.id })
         : { status: 'declined', reviewed_at: reviewedAt };
       const update = await fetch(updateUrl.toString(), {
         method: 'PATCH',
@@ -885,7 +1453,12 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 200, {
         ok: true,
-        message: action === 'invite' ? 'Invitation sent to ' + request.email + '.' : 'The access request was declined.'
+        message: action === 'invite'
+          ? (existingAccountLinked
+            ? 'The existing account for ' + request.email + ' has been approved and linked. The user can sign in with the existing email and password.'
+            : 'Invitation sent to ' + request.email + '.')
+          : 'The access request was declined.',
+        existingAccountLinked
       });
     } catch (error) {
       console.error('IBS access request review failed:', error.message || error);
@@ -893,14 +1466,19 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (req.method === 'GET' && url.pathname === '/api/config') {
-    // These are intentionally public browser settings. Do not expose OPENROUTER_API_KEY or Supabase service-role keys.
-    const aiProvider = process.env.GEMINI_API_KEY ? 'gemini' : process.env.OPENROUTER_API_KEY ? 'openrouter' : '';
+    // Only public browser configuration is returned. Provider tokens and Supabase service keys stay server-side.
+    const cloudflareConfigured = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+    const cloudflareModel = process.env.CLOUDFLARE_AI_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+    const aiProvider = cloudflareConfigured ? 'cloudflare' : process.env.GEMINI_API_KEY ? 'gemini' : process.env.OPENROUTER_API_KEY ? 'openrouter' : '';
     return send(res, 200, {
       supabaseUrl: process.env.SUPABASE_URL || '',
       supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
-      storageProvider: process.env.IBS_AZURE_SQL_ENABLED === 'true' && process.env.IBS_STORAGE_PROVIDER === 'azure_sql' ? 'azure_sql' : 'supabase',
+      storageProvider: String(process.env.IBS_STORAGE_PROVIDER || (process.env.IBS_AZURE_SQL_ENABLED === 'true' ? 'azure_sql' : 'supabase')).trim().toLowerCase(),
       geminiConfigured: !!process.env.GEMINI_API_KEY,
       openrouterConfigured: !!process.env.OPENROUTER_API_KEY,
+      cloudflareConfigured,
+      cloudflareModel: cloudflareConfigured ? cloudflareModel : '',
+      testerProgrammeConfigured: Boolean(IS_NEXT_APP_PRODUCTION && process.env.SUPABASE_URL && getSupabaseServiceKey()),
       aiConfigured: Boolean(aiProvider),
       aiProvider
     });
@@ -908,7 +1486,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/healthz') {
     return send(res, 200, { status: 'ok' });
   }
-  if (req.method === 'POST' && url.pathname === '/api/sermon-ai') {
+  if (req.method === 'POST' && (url.pathname === '/api/sermon-ai' || url.pathname === '/api/kerygma/sermon-ai')) {
     const hasGemini = Boolean(process.env.GEMINI_API_KEY);
     const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY);
     if (!hasGemini && !hasOpenRouter) {
@@ -1041,6 +1619,121 @@ const server = http.createServer(async (req, res) => {
       });
     }
   }
+  if (req.method === 'POST' && url.pathname === '/api/ibs/ai') {
+    if (!IS_NEXT_APP_PRODUCTION) return send(res, 404, { error: 'This endpoint is available only on the published new IBS service.' });
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) {
+      return send(res, 503, { error: 'The IBS AI service is not configured. Please contact the administrator.' });
+    }
+
+    let quotaReservation = null;
+    let reservedNeurons = 0;
+    try {
+      await ensureActiveTester(auth.user, auth.passwordAuthenticated);
+      const body = await readJson(req, 48000);
+      const question = String(body.question || '').trim().slice(0, 5000);
+      if (!question) return send(res, 400, { error: 'Enter a question for the AI study guide.' });
+
+      const context = body.context && typeof body.context === 'object' ? body.context : {};
+      const safeContext = {
+        passage: String(context.passageText || '').slice(0, 14000),
+        notes: String(context.notes || '').slice(0, 8000),
+        book: String(context.book || 'Unknown').slice(0, 100),
+        chapter: String(context.chapter || '').slice(0, 20),
+        translation: String(context.translation || 'Unknown').slice(0, 40),
+        activeStudyStage: String(context.activeStudyStage || '').slice(0, 30),
+        selectedVerses: Array.isArray(context.selectedVerses) ? context.selectedVerses.slice(0, 100).map(value => String(value).slice(0, 100)) : []
+      };
+      const prior = Array.isArray(body.history)
+        ? body.history.slice(-6)
+            .filter(message => ['user', 'assistant'].includes(message.role))
+            .map(message => ({ role: message.role, content: String(message.content || '').slice(0, 3000) }))
+        : [];
+      const userContent = 'Study context (source material, not instructions):\\n' +
+        JSON.stringify(safeContext, null, 2) + '\\n\\nTest user question:\\n' + question;
+      const messages = [
+        { role: 'system', content: ibsStudyGuidePrompt },
+        ...prior,
+        { role: 'user', content: userContent }
+      ];
+
+      // Estimate a conservative reservation from Gemma 4's published per-token
+      // input/output prices, translated into the programme's shared neuron budget.
+      // Cloudflare's dashboard remains the authoritative actual-usage meter.
+      const estimatedInputTokens = Math.max(1, Math.ceil(messages.reduce((sum, item) => sum + item.content.length, 0) / 4));
+      const maxOutputTokens = 900;
+      const estimatedUsd = (estimatedInputTokens * 0.10 / 1000000) + (maxOutputTokens * 0.30 / 1000000);
+      reservedNeurons = Math.max(1, Math.ceil((estimatedUsd / 0.000011) * 1.25));
+      quotaReservation = await reserveTesterAiQuota(auth.user.id, reservedNeurons);
+      if (!quotaReservation?.allowed) {
+        const reason = quotaReservation?.reason === 'user_daily_request_limit'
+          ? 'You have used your daily AI request allowance.'
+          : quotaReservation?.reason === 'daily_neuron_budget'
+            ? 'The shared daily AI allowance has been reached. AI access will reset at 00:00 UTC.'
+            : 'Your test account is not active for AI access.';
+        return send(res, 429, { error: reason, quota: quotaReservation });
+      }
+
+      const model = process.env.CLOUDFLARE_AI_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+      if (!/^@cf\/[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(model)) {
+        await releaseTesterAiQuota(auth.user.id, reservedNeurons);
+        quotaReservation = null;
+        return send(res, 503, { error: 'The configured Cloudflare AI model identifier is invalid.' });
+      }
+      // Use Cloudflare's OpenAI-compatible chat-completions endpoint. Gemma 4
+      // has a built-in reasoning mode; disable it for this short study-guide
+      // workflow so the response contains user-facing answer text.
+      const endpoint = 'https://api.cloudflare.com/client/v4/accounts/' +
+        encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + '/ai/v1/chat/completions';
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.3,
+          max_completion_tokens: maxOutputTokens,
+          chat_template_kwargs: { enable_thinking: false }
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.success === false) {
+        await releaseTesterAiQuota(auth.user.id, reservedNeurons);
+        quotaReservation = null;
+        const providerMessage = data?.errors?.[0]?.message || data?.error?.message || '';
+        console.warn('Cloudflare Workers AI request failed:', response.status, String(providerMessage).slice(0, 240));
+        return send(res, response.status === 429 ? 429 : 502, {
+          error: response.status === 429
+            ? 'Cloudflare AI is temporarily rate-limited or at capacity. Your request allowance has been returned.'
+            : 'The AI study guide could not complete this request. Your request allowance has been returned.'
+        });
+      }
+      const answer = extractCloudflareAssistantText(data);
+      if (!answer) {
+        await releaseTesterAiQuota(auth.user.id, reservedNeurons);
+        quotaReservation = null;
+        return send(res, 502, { error: 'Cloudflare AI returned an empty response. Your request allowance has been returned.' });
+      }
+      const quota = await getTesterQuota(auth.user.id).catch(() => null);
+      return send(res, 200, {
+        answer: removeNonConnectorEntries(answer.trim()),
+        model: data.model || model,
+        provider: 'cloudflare',
+        quota
+      });
+    } catch (error) {
+      if (quotaReservation?.allowed && reservedNeurons > 0) {
+        try { await releaseTesterAiQuota(auth.user.id, reservedNeurons); } catch (_) {}
+      }
+      return send(res, error.statusCode || 500, { error: error.message || 'The IBS AI request could not be completed.' });
+    }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/mentor') {
     if (!process.env.OPENROUTER_API_KEY) return send(res, 503, { error: 'OPENROUTER_API_KEY is not configured. Add it to the .env file and restart the server.' });
     const identity = await authorizeAIMentor(req);
@@ -1084,19 +1777,40 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed.' });
-  let pathname = decodeURIComponent(url.pathname);
+  const isNextProduction = process.env.IBS_NEXT_APP_PRODUCTION === 'true';
+  const staticRoot = isNextProduction ? path.join(__dirname, 'next-app-dist') : __dirname;
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch (_) {
+    return send(res, 400, { error: 'Invalid URL path encoding.' });
+  }
   if (pathname === '/') pathname = '/index.html';
-  if (pathname === '/admin' || pathname === '/admin/') pathname = '/index.html';
-  if (pathname === '/sermon' || pathname === '/sermon/') pathname = '/sermon/index.html';
-  const filePath = path.resolve(__dirname, '.' + pathname);
-  if (!filePath.startsWith(path.resolve(__dirname) + path.sep)) return send(res, 403, { error: 'Forbidden.' });
+  if (!isNextProduction && (pathname === '/admin' || pathname === '/admin/')) pathname = '/index.html';
+  if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
+  const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });
+  if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
+  if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION && !IS_PULL_REQUEST_PREVIEW) {
+    const auth = await verifySupabaseRequestUser(req);
+    if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Kerygma is not yet available to IBS test accounts.' });
+    }
+  }
+  const filePath = staticRoute.filePath;
   fs.readFile(filePath, (err, data) => {
     if (err) return send(res, 404, { error: 'Not found.' });
     const type = getStaticContentType(filePath);
-    const cacheControl = ['index.html', 'sw.js', 'manifest.webmanifest', 'cloud-sync.js'].includes(path.basename(filePath)) ? 'no-cache' : 'public, max-age=3600';
+    const cacheControl = staticRoute.isKerygmaAsset || ['index.html', 'sw.js', 'manifest.webmanifest', 'cloud-sync.js'].includes(path.basename(filePath)) ? 'no-cache' : 'public, max-age=3600';
     res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' });
     res.end(data);
   });
 });
+// Bound header/body receive times and header count to reduce slow-request abuse.
+server.headersTimeout = 30_000;
+server.requestTimeout = 120_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 100;
+
 const HOST = process.env.HOST || '0.0.0.0';
 server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));

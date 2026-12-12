@@ -1,7 +1,14 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
 import './evidence-manager.css';
 import CloudSyncPanel from './CloudSyncPanel';
+import { getIbsSupabaseClient } from './lib/ibs-auth';
+import AccountPage from './AccountPage';
+import FeedbackPage from './FeedbackPage';
+import AiStudyGuidePage from './AiStudyGuidePage';
+import GlobalSearchPage from './GlobalSearchPage';
+import { conversationKey, listUserConversations, readLastWorkspaceView, writeLastWorkspaceView } from './lib/ai-guide-storage.mjs';
+import type { AiGuideConversationArchiveRecord } from './lib/ai-guide-storage.mjs';
 import {
   BIBLE_BOOKS,
   BIBLE_TRANSLATIONS,
@@ -26,6 +33,7 @@ import { explainMorphology } from './lib/morphology-explainer.mjs';
 import { addPreviewCrossReference, deletePreviewCrossReference, formatCrossReference, readPreviewCrossReferences, writePreviewCrossReferences } from './lib/cross-references.mjs';
 import type { PreviewCrossReference } from './lib/cross-references.mjs';
 import { selectVerseRange, toggleVerseSelection } from './lib/verse-selection.mjs';
+import { formatCopiedVerses, formatVerseReference } from './lib/verse-copy-format.mjs';
 import { loadStandardCrossReferences, STANDARD_XREF_SOURCE, parseStandardReference } from './lib/standard-cross-references.mjs';
 import type { StandardCrossReferenceRow } from './lib/standard-cross-references.mjs';
 import { buildComparisonPassageImport, filterTheologicalTensionRecords, listTheologicalTensionRecords } from './lib/theological-tensions.mjs';
@@ -35,10 +43,15 @@ import { persistWorkspaceArchiveWrites } from './lib/workspace-archive-storage.m
 import { readWordStudies, writeWordStudies, searchWordStudies, isWordStudyRecord } from './lib/word-studies.mjs';
 import type { WordStudyRecord } from './lib/word-studies.mjs';
 import { buildWordStudyEvidenceDraft } from './lib/word-study-evidence.mjs';
+import { extractLexiconStrongReferences, splitLexiconDefinition } from './lib/lexicon-references.mjs';
+import { fetchStrongsOccurrences } from './lib/strongs-occurrences.mjs';
+import type { StrongOccurrence } from './lib/strongs-occurrences.mjs';
 import { appendStudyNoteVersionSnapshot, countStudyNoteVersionWords, normalizeStudyNoteVersionHistory, restoreStudyNoteVersion } from './lib/study-note-history.mjs';
+import { insertStructuredPromptAtSelection } from './lib/structured-study-prompts.mjs';
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
-import { isWorkspaceOwnerBound } from './lib/workspace-owner.mjs';
+import { assertWorkspaceOwner, isWorkspaceOwnerBound, WORKSPACE_OWNER_STORAGE_KEY } from './lib/workspace-owner.mjs';
+import { getWorkspaceStorageCopy } from './lib/workspace-storage-copy.mjs';
 import { listPassageObservations } from './lib/study-observations.mjs';
 import type { IndexedTheologicalTension, TensionHistoryEventType, TheologicalTensionHistoryEntry, TheologicalDossierVersion } from './lib/theological-tensions.mjs';
 
@@ -93,56 +106,146 @@ const stages: { id: Stage; number: string; label: string; question: string; hint
 const stageMethod: Record<Stage, { title: string; steps: string[]; review: string[] }> = {
   observe: {
     title: 'Read closely before explaining',
-    steps: ['Read the whole passage in its paragraph and chapter context.', 'Record what is actually present: people, actions, places, time, repeated words, contrasts and commands.', 'Notice connecting words and the relationships they signal without deciding their full meaning yet.'],
-    review: ['Can each observation be located in a specific verse?', 'Have I kept observation separate from interpretation and application?']
+    steps: [
+      'Read the whole passage in its paragraph and chapter context. Notice where the passage begins and ends, who is speaking, and who is being addressed.',
+      'Identify the details the author includes: people, groups, actions, places, time references, events, commands, promises and questions. Ask who, what, when, where and how.',
+      'Notice significant words and connections: repeated words or ideas, contrasts, comparisons, questions, and connecting words such as for, therefore, but, if and so that. Record them before explaining their meaning.',
+      'Trace the structure: changes in speaker or subject, sequence of events, paragraph divisions, repeated patterns, and how statements or actions are placed in relation to one another.',
+      'Write each observation in your own words and attach a verse reference. Describe what is present in the text; leave explanations of meaning and theological conclusions for Interpretation and Doctrine.'
+    ],
+    review: [
+      'Can I point to the verse or phrase that supports each observation?',
+      'Have I noticed the people, actions, words, connections and structure in the passage?',
+      'Have I recorded what the text says without explaining its meaning or moving into application?'
+    ]
   },
   interpret: {
     title: 'Follow the author’s line of thought',
-    steps: ['Establish the immediate context, speaker, audience, occasion and place in the book.', 'Trace the sentence and paragraph structure. Identify the main assertion and how supporting clauses develop it.', 'Examine linking words in context: “for/because” may give a reason; “therefore/so” may draw a conclusion; “but/however” may introduce contrast; “so that/in order that” may express purpose or result; “if” may introduce a condition; “then/after” may mark sequence.', 'Identify what each connector links. Do not assign a fixed meaning to a word without checking how the sentence uses it.', 'Examine key terms, grammar and relevant cross-references; explain the meaning that best accounts for the whole passage.'],
-    review: ['Have I explained how the clauses and paragraphs relate, rather than merely listing linking words?', 'Does my interpretation fit the immediate and wider context?', 'Can I show the textual reasons for each major conclusion?', 'Have I avoided moving prematurely into doctrinal conclusions or personal application?']
+    steps: [
+      'Begin with your observations. Read the passage together with the verses before and after it, and consider its place in the whole book. Identify the author, original audience, occasion and literary setting where these are known.',
+      'Trace the author’s argument or account. Find the main statement or movement, then notice how each sentence, paragraph, event or supporting reason develops it.',
+      'Examine important words and grammar in their sentences. Ask what a word means here, who is acting, what is being said about whom, and how the clauses fit together. Use word-study tools as aids, not substitutes for context.',
+      'Follow the connections and background. Explain what linking words connect and what relationship they express; consult relevant historical information and cross-references, reading every supporting passage in its own context.',
+      'State the meaning in your own words. Explain the author’s main point and how the details support it. Refer to the verses and evidence that lead you to this interpretation, and acknowledge genuine uncertainty where it remains.'
+    ],
+    review: [
+      'Have I explained how the clauses, paragraphs and parts of the passage relate to one another?',
+      'Does my interpretation fit the immediate context, the book and the original audience?',
+      'Can I point to the words and verses that support each major conclusion?',
+      'Have I kept interpretation distinct from doctrinal conclusions and personal application?'
+    ]
   },
   doctrine: {
     title: 'Draw theological conclusions from established meaning',
-    steps: ['Begin with the meaning established in Interpretation, not an isolated phrase.', 'State what the passage explicitly teaches about God, humanity, sin, salvation, the people of God or faithful living, where relevant.', 'Distinguish direct statements from necessary implications and broader theological inferences.', 'Compare with relevant Scripture in context; do not use a cross-reference to override the passage being studied.', 'Form a concise doctrinal statement and record the verses that support it.'],
-    review: ['Is this conclusion grounded in the passage’s meaning?', 'Have I distinguished explicit teaching from inference?', 'Do the supporting texts genuinely address the same subject in context?', 'Have I avoided claiming more than the evidence establishes?']
+    steps: [
+      'Start with the interpretation you have established. Summarise what the author meant before asking what theological truth follows; do not build doctrine on an isolated word or verse.',
+      'Ask what the passage teaches about God and his works, and about humanity, creation, sin, salvation, the people of God or faithful living where the passage addresses these subjects.',
+      'Separate levels of certainty. Identify what the passage states directly, what necessarily follows from that teaching, and what is a broader theological inference. Do not present an inference as an explicit statement.',
+      'Compare your conclusion with relevant Scripture. Read each supporting passage in its own context and consider how the passages fit together. A cross-reference should clarify the teaching, not be used to cancel or bypass the passage you are studying.',
+      'Write a concise doctrinal statement in your own words. Include the supporting verse references, explain the basis for the conclusion, and note any limits or qualifications the text requires.'
+    ],
+    review: [
+      'Does this doctrinal conclusion follow from the meaning established in Interpretation?',
+      'Have I distinguished direct teaching, necessary implication and broader inference?',
+      'Have I read supporting passages in their own contexts and represented them fairly?',
+      'Have I avoided claiming more than the biblical evidence establishes?'
+    ]
   },
   apply: {
     title: 'Respond faithfully to the meaning of the passage',
-    steps: ['Identify the enduring truth or principle established through Interpretation and Doctrine.', 'Consider the original audience and the difference between their situation and yours.', 'Name a specific response: belief to embrace, action to take, attitude to change, relationship to address or practice to continue.', 'Make the response concrete and proportionate to what the passage teaches.', 'Express the response in prayer and, where appropriate, consider how it is lived within the Christian community.'],
-    review: ['Does this response arise from the passage rather than personal preference?', 'Is it specific enough to put into practice?', 'Have I avoided turning a descriptive detail into a command without textual warrant?']
+    steps: [
+      'Begin with the meaning and doctrinal truth established in the earlier stages. Summarise the biblical truth that should shape your response before deciding what to do.',
+      'Consider what the passage reveals about God, his purposes and the response of faith or obedience it calls for. Look for the principle that follows from the text rather than a lesson you wish were there.',
+      'Consider the original audience and your own situation. Identify the enduring truth, and take care not to apply a cultural detail or a description as though it were automatically a direct command to every reader.',
+      'Choose a specific response. Ask whether you need to believe a truth, change an attitude, obey a command, seek forgiveness, repair a relationship, serve someone or continue a faithful practice. Make the response proportionate to what the passage teaches.',
+      'Write a practical next step: what you will do, when you will do it and, where helpful, with whom you will follow through. Bring the response to God in prayer and consider how it should shape life with other believers.'
+    ],
+    review: [
+      'Does this response arise from the passage’s meaning and doctrinal truth rather than personal preference?',
+      'Is it specific, realistic and proportionate to what the text teaches?',
+      'Have I considered the original audience and the difference between their situation and mine?',
+      'Have I avoided turning a description into a command without textual warrant?'
+    ]
+  }
+};
+
+const stageGuide: Record<Stage, {
+  eyebrow: string;
+  heading: string;
+  intro: string;
+  boundaryTitle: string;
+  boundaryText: string;
+  noteHelp: string;
+  notePlaceholder: (passage: string) => string;
+}> = {
+  observe: {
+    eyebrow: 'HOW TO OBSERVE',
+    heading: 'Work through the passage in five steps',
+    intro: 'Observation is careful reading. Your task is to notice and record what the author has included before deciding what it means.',
+    boundaryTitle: 'Keep Observation separate from Interpretation.',
+    boundaryText: 'Observation asks, “What does the text say?” Interpretation asks, “What does the text mean?” Record the textual details now; explain their meaning in the next stage.',
+    noteHelp: 'Write in your own words. Give a verse reference for each finding and describe only what you can establish from the passage.',
+    notePlaceholder: passage => 'Record what you observe in ' + passage + '. Include verse references and describe what the text says; leave explanations of meaning for Interpretation…'
+  },
+  interpret: {
+    eyebrow: 'HOW TO INTERPRET',
+    heading: 'Work out what the passage means in five steps',
+    intro: 'Interpretation seeks the meaning the original author communicated to the original audience. Build that meaning from the text in its literary, historical and biblical context.',
+    boundaryTitle: 'Keep Interpretation grounded in the text.',
+    boundaryText: 'Ask, “What did the author mean in this context?” Use your observations, grammar and context to explain the passage. Do not turn the interpretation into a doctrinal summary or a personal response yet.',
+    noteHelp: 'Explain the author’s meaning in your own words. Support each major conclusion with verse references and relevant contextual evidence.',
+    notePlaceholder: passage => 'Explain what ' + passage + ' means in its context. Include the author’s main point, how the passage develops it, and the textual reasons for your interpretation…'
+  },
+  doctrine: {
+    eyebrow: 'HOW TO FORM DOCTRINE',
+    heading: 'Move from the passage’s meaning to biblical truth in five steps',
+    intro: 'Doctrine identifies what the passage teaches about God and truth, based on the meaning established through Interpretation.',
+    boundaryTitle: 'Distinguish what the text states from what you infer.',
+    boundaryText: 'State explicit teaching clearly, identify necessary implications, and label broader inferences. Do not claim that the passage teaches more than its context establishes. Discipleship asks how you will respond; that comes next.',
+    noteHelp: 'State the theological truth established by the passage. Include verse references and distinguish explicit teaching from necessary implication or broader inference.',
+    notePlaceholder: passage => 'Record the doctrinal truth established by ' + passage + '. Include verse references, and distinguish what the passage states explicitly from what you infer…'
+  },
+  apply: {
+    eyebrow: 'HOW TO RESPOND IN DISCIPLESHIP',
+    heading: 'Move from biblical truth to faithful response in five steps',
+    intro: 'Discipleship considers how a believer should respond to the meaning and truth established in the passage. Application should flow from the text, not personal preference.',
+    boundaryTitle: 'Make the response specific, but keep it tied to the passage.',
+    boundaryText: 'Ask, “In light of what this passage teaches, how should I think, believe or live?” Identify a faithful response that follows the established meaning. Do not turn a descriptive detail into a command without textual warrant.',
+    noteHelp: 'Describe a specific response to the passage. Explain the biblical truth behind it and identify what you will believe, change, do, pray or put into practice.',
+    notePlaceholder: passage => 'Record a specific discipleship response to ' + passage + '. Explain the biblical truth behind it and identify what you will believe, change, do or pray…'
   }
 };
 
 const stagePromptTemplates: Record<Stage, { label: string; text: string }[]> = {
   observe: [
-    { label: 'Repeated words', text: 'Repeated words and phrases:\n' },
-    { label: 'Commands', text: 'Commands and instructions:\n' },
-    { label: 'Contrasts', text: 'Contrasts and comparisons:\n' },
-    { label: 'Connections', text: 'Connecting words (therefore, for, but, so that):\n' },
-    { label: 'People and actions', text: 'People, actions and responses:\n' },
-    { label: 'Structure', text: 'Paragraph structure and flow:\n' }
+    { label: 'Repeated words', text: 'Repeated words and phrases:\nGuiding question: Which words or phrases recur, where do they recur, and what pattern or emphasis can you observe?\n\n' },
+    { label: 'Commands', text: 'Commands and instructions:\nGuiding question: Who gives each command, to whom is it directed, and what response or result does the passage record?\n\n' },
+    { label: 'Contrasts', text: 'Contrasts and comparisons:\nGuiding question: Which people, actions, ideas or outcomes are contrasted or compared, and what differences does the text state?\n\n' },
+    { label: 'Connections', text: 'Connecting words (therefore, for, but, so that):\nGuiding question: Which connecting words occur, what statements do they link, and what relationship does the wording signal?\n\n' },
+    { label: 'People and actions', text: 'People, actions and responses:\nGuiding question: Who is present, what does each person say or do, and how do others respond?\n\n' },
+    { label: 'Structure', text: 'Paragraph structure and flow:\nGuiding question: Where do the main sections begin and end, and what sequence, repeated pattern or turning point is visible?\n\n' }
   ],
   interpret: [
-    { label: 'Context', text: 'Immediate and wider context:\n' },
-    { label: 'Key words', text: 'Key words and phrases:\n' },
-    { label: 'Grammar', text: 'Grammar and sentence relationships:\n' },
-    { label: 'Author’s purpose', text: 'Author’s purpose and line of thought:\n' },
-    { label: 'Cross-references', text: 'Relevant cross-references:\n' },
-    { label: 'Meaning', text: 'Meaning supported by the text:\n' }
+    { label: 'Context', text: 'Immediate and wider context:\nGuiding question: What do the surrounding verses and the book’s setting reveal about the speaker, audience, occasion and purpose?\n\n' },
+    { label: 'Key words', text: 'Key words and phrases:\nGuiding question: What do the important words mean in this context, and how does their use in the passage help establish that meaning?\n\n' },
+    { label: 'Grammar', text: 'Grammar and sentence relationships:\nGuiding question: How do the grammatical forms, clauses and sentence relationships shape the author’s meaning?\n\n' },
+    { label: 'Author’s purpose', text: 'Author’s purpose and line of thought:\nGuiding question: What main point is the author communicating, and how does each part of the passage develop or support it?\n\n' },
+    { label: 'Cross-references', text: 'Relevant cross-references:\nGuiding question: Which other passages address this subject, and how do they clarify or qualify the meaning when read in their own contexts?\n\n' },
+    { label: 'Meaning', text: 'Meaning supported by the text:\nGuiding question: What interpretation best accounts for the whole passage in context, and what details in the text support your conclusion?\n\n' }
   ],
   doctrine: [
-    { label: 'Truth about God', text: 'What this passage reveals about God:\n' },
-    { label: 'Truth about people', text: 'What this passage teaches about humanity:\n' },
-    { label: 'Biblical principles', text: 'Biblical principles established by the passage:\n' },
-    { label: 'Supporting texts', text: 'Supporting Scripture passages:\n' },
-    { label: 'Conclusion', text: 'Doctrinal conclusion grounded in the text:\n' }
+    { label: 'Truth about God', text: 'What this passage reveals about God:\nGuiding question: What does the passage explicitly reveal about God’s character, actions or purposes?\n\n' },
+    { label: 'Truth about people', text: 'What this passage teaches about humanity:\nGuiding question: What does the passage teach about human nature, condition, responsibility or response?\n\n' },
+    { label: 'Biblical principles', text: 'Biblical principles established by the passage:\nGuiding question: What enduring theological truth follows from the meaning of this passage, and what are its textual grounds?\n\n' },
+    { label: 'Supporting texts', text: 'Supporting Scripture passages:\nGuiding question: Which passages teach or illuminate the same truth, and how does each one support or qualify the conclusion in its context?\n\n' },
+    { label: 'Conclusion', text: 'Doctrinal conclusion grounded in the text:\nGuiding question: How would you state the doctrinal conclusion clearly, and which parts are explicit teaching rather than inference?\n\n' }
   ],
   apply: [
-    { label: 'Personal response', text: 'Personal response:\n' },
-    { label: 'Obedience', text: 'A specific step of obedience:\n' },
-    { label: 'Character', text: 'Attitudes or character to cultivate or change:\n' },
-    { label: 'Relationships', text: 'Implications for relationships and community:\n' },
-    { label: 'Prayer', text: 'Prayer in response to this passage:\n' }
+    { label: 'Personal response', text: 'Personal response:\nGuiding question: In light of the passage’s meaning, what belief, attitude or decision should change in your life?\n\n' },
+    { label: 'Obedience', text: 'A specific step of obedience:\nGuiding question: What concrete action can you take in faithful response to this passage, and when will you take it?\n\n' },
+    { label: 'Character', text: 'Attitudes or character to cultivate or change:\nGuiding question: What attitude or character quality should you cultivate, correct or surrender in response to this truth?\n\n' },
+    { label: 'Relationships', text: 'Implications for relationships and community:\nGuiding question: How should the truth of this passage shape the way you treat, serve or relate to other people?\n\n' },
+    { label: 'Prayer', text: 'Prayer in response to this passage:\nGuiding question: What response of confession, thanksgiving, trust or request should you bring to God because of this passage?\n\n' }
   ]
 };
 
@@ -254,10 +357,126 @@ function renderVerseWithAnnotations(
   return <>{parts}</>;
 }
 
-const initialPassage = readSavedPassage() || { book: 'Genesis', chapter: 1, translation: 'BSB' as BibleTranslation };
 
-export default function App() {
+const WORKSPACE_INTRODUCTION_STEPS = [
+  {
+    label: 'WELCOME',
+    title: 'Welcome to your IBS workspace',
+    intro: 'The Inductive Bible Study workspace helps you study Scripture carefully and systematically. It brings the Bible text, your study notes and research tools together while keeping the passage itself at the centre.',
+    items: [
+      { heading: 'Begin with Scripture', text: 'Read the passage in its context before drawing conclusions. Record what the text says, examine what it means, identify its theological teaching, and consider a faithful response.' },
+      { heading: 'Work at your own pace', text: 'You can move between the Bible Reader, your active study and research tools. Return to a passage whenever you need to check an observation or interpretation.' },
+      { heading: 'Use the guide as a companion', text: 'The workspace provides prompts and study guidance. These tools support your own careful reading; they do not replace the biblical text or your responsibility to evaluate conclusions.' }
+    ],
+    tip: 'A helpful starting point is to choose a short passage and work through all four study stages.'
+  },
+  {
+    label: 'NAVIGATION',
+    title: 'Find your way around',
+    intro: 'The left-hand navigation gives access to the main workspace areas. The top toolbar provides quick access to common actions and account status.',
+    items: [
+      { heading: 'Overview', text: 'Return to the workspace starting point and see your study activity.' },
+      { heading: 'Study Library and Active Study', text: 'The Library is where you organise and reopen studies. Active Study is where you work through the current passage and its study stages.' },
+      { heading: 'Search and Bible Reader', text: 'Search helps you find Scripture and saved study material. Bible Reader is where you read a passage, select verses and use verse-level tools.' },
+      { heading: 'Research and Support', text: 'The Research area contains word studies, cross-references, theological research and dossiers. Backup & restore, AI Study Guide, feedback and account tools are also available from the navigation.' }
+    ],
+    tip: 'The Help / Introduction control in the toolbar and the Workspace Introduction item in the side navigation reopen this guide whenever you need it.'
+  },
+  {
+    label: 'STUDY METHOD',
+    title: 'Follow the four stages of inductive study',
+    intro: 'An inductive study moves from the details of the passage to its meaning, theological teaching and practical response. Keep the stages connected, but do not confuse their purposes.',
+    items: [
+      { heading: '01 · Observation — What does the text say?', text: 'Read closely. Notice people, actions, repeated words, contrasts, connecting words, structure and the details the author includes. Record what is present in the passage.' },
+      { heading: '02 · Interpretation — What does the text mean?', text: 'Use your observations, context, the author’s flow of thought, literary setting and reliable background information to establish the meaning intended in the passage.' },
+      { heading: '03 · Doctrine — What truth does the passage teach?', text: 'Form theological conclusions from the meaning established in the text. Compare relevant passages carefully and distinguish what the passage states from wider theological deductions.' },
+      { heading: '04 · Discipleship — How should I respond?', text: 'Consider how the truth should shape belief, character, relationships, worship and obedience. Make responses specific and grounded in the passage.' }
+    ],
+    tip: 'Use the guidance and review questions within each stage. They help you keep observation, interpretation, doctrine and application in their proper place.'
+  },
+  {
+    label: 'BIBLE READER',
+    title: 'Read, select and work with Bible verses',
+    intro: 'The Bible Reader is the starting point for close examination of a passage. Choose a book, chapter and available translation, then select a verse to reveal the actions available for it.',
+    items: [
+      { heading: 'Select and use verses', text: 'Select a verse to copy it, add it to a study, create a passage link or open its cross-references. A reference can take you to the related passage in the Reader.' },
+      { heading: 'Mark the text', text: 'Use the verse and word-markup tools to mark significant words, phrases and textual observations. These markings help you see patterns when you return to the passage.' },
+      { heading: 'Explore words', text: 'Word-study and Strong’s tools can help investigate original-language terms and available lexical information. Check the contextual word and the source information; a gloss alone does not establish the meaning of a passage.' },
+      { heading: 'Keep the passage in view', text: 'Use verse notes and the study actions to carry relevant textual evidence into your work. Cross-references are links for further examination, not conclusions in themselves.' }
+    ],
+    tip: 'Read the surrounding paragraph and chapter context before relying on an individual verse or word study.'
+  },
+  {
+    label: 'STUDY LIBRARY',
+    title: 'Organise and continue your studies',
+    intro: 'Your Study Library helps you keep studies organised so that you can return to your work rather than starting again each time.',
+    items: [
+      { heading: 'Create and open studies', text: 'Create a study for the passage you are examining, open an existing study and continue working in its stages. The Active Study area provides the working space for the selected study.' },
+      { heading: 'Keep your work together', text: 'Use passage references, stage notes, observations and linked research to keep the reasoning and supporting evidence together.' },
+      { heading: 'Recently Deleted', text: 'Deleted studies can be recovered from the Recently Deleted area where recovery is available. Check the study details before permanently deleting anything.' },
+      { heading: 'Workspace integrity', text: 'The Library includes an integrity check to identify damaged or incomplete study records. It is a read-only check and does not repair or change records by itself.' }
+    ],
+    tip: 'Check the cloud-sync status in the top toolbar and make sure your workspace is connected before relying on cloud-saved work.'
+  },
+  {
+    label: 'RESEARCH',
+    title: 'Use research tools to examine the evidence',
+    intro: 'Research tools help you investigate words, compare passages and organise evidence. Use them to test and support conclusions reached through the biblical text.',
+    items: [
+      { heading: 'Search and Word Studies', text: 'Search Scripture and saved study material. Word Studies lets you collect and revisit research on significant biblical words.' },
+      { heading: 'Cross-references', text: 'Examine standard Scripture links and your own passage links. Read each related passage in its context and assess how it relates to the passage under study.' },
+      { heading: 'Evidence and Theological Tensions', text: 'Record sources and evidence, assess how they relate to a claim, and examine apparent tensions between passages or theological conclusions. Distinguish supporting evidence from challenges and unresolved questions.' },
+      { heading: 'Research Dossiers', text: 'Bring related theological research together in a dossier. Saved versions and history help preserve the development of your analysis.' }
+    ],
+    tip: 'Record the source and explain how it supports, challenges or qualifies a conclusion. Do not treat a research tool or reference list as proof by itself.'
+  },
+  {
+    label: 'AI STUDY GUIDE',
+    title: 'Use AI as an assistant, not an authority',
+    intro: 'The AI Study Guide can help you ask questions about the passage and organise your thinking. It is most useful when you give it a clear question and then evaluate the response against Scripture.',
+    items: [
+      { heading: 'Ask focused questions', text: 'Ask about the passage’s structure, words, connections, context or interpretive questions. Keep the question tied to the text you are studying.' },
+      { heading: 'Continue a study conversation', text: 'Use the conversation to clarify questions and explore the evidence. Return to the passage and verify quotations, references and claims.' },
+      { heading: 'Evaluate every response', text: 'AI output may be incomplete or mistaken. Check the biblical text and reliable sources yourself. Do not accept an interpretation merely because the AI presents it confidently.' }
+    ],
+    tip: 'The final interpretation must be supported by the passage and its context, not by the AI response.'
+  },
+  {
+    label: 'SAVING & SUPPORT',
+    title: 'Save, protect and get help with your work',
+    intro: 'The workspace provides cloud-sync status, account controls and backup tools. These help you keep access to your studies and understand where your work is stored.',
+    items: [
+      { heading: 'Cloud sync and account', text: 'Use the Cloud Sync panel to connect the workspace to its configured storage. Watch the status in the top toolbar and open Account & Registration for account-related actions.' },
+      { heading: 'Export and restore', text: 'Export a workspace archive as an independent backup. The Backup & Restore area lets you inspect a supported archive before you explicitly restore it.' },
+      { heading: 'Feedback', text: 'Use Test-user Feedback to report a problem or suggest an improvement while testing the workspace.' },
+      { heading: 'Administrator applications', text: 'Some applications and administrative controls are available only to authorised administrators. If an option is not shown in your account, it may not be enabled for your role.' }
+    ],
+    tip: 'Before restoring an archive or permanently deleting research, review what will be affected. A backup is an additional safeguard, not a substitute for checking sync status.'
+  },
+  {
+    label: 'FIRST STUDY',
+    title: 'A practical way to begin',
+    intro: 'A short, focused passage is a good way to become familiar with the workspace. You do not need to use every research tool in your first session.',
+    items: [
+      { heading: '1 · Choose a passage', text: 'Open the Bible Reader, choose a book and chapter, and read the passage in its wider context.' },
+      { heading: '2 · Create or open a study', text: 'Open the Study Library and create a study for the passage, or continue an existing study.' },
+      { heading: '3 · Complete the four stages', text: 'Work through Observation, Interpretation, Doctrine and Discipleship. Use the stage guidance and record your findings with verse references.' },
+      { heading: '4 · Add evidence as needed', text: 'Use Bible Reader selections, word studies and cross-references when they help answer a specific question. Save useful research with the study.' }
+    ],
+    tip: 'You can close this guide now and reopen it at any time from Help / Introduction in the top toolbar or Workspace Introduction in the side navigation.'
+  }
+] as const;
+
+function WorkspaceApp() {
+  // Read the latest persisted reading when this workspace mounts. The module may
+  // remain loaded while the access gate temporarily remounts the workspace.
+  const [initialPassage] = useState(() => readSavedPassage() || {
+    book: 'Genesis',
+    chapter: 1,
+    translation: 'BSB' as BibleTranslation
+  });
   const [stage, setStage] = useState<Stage>('observe');
+  const [storageProvider, setStorageProvider] = useState<'supabase' | 'azure_sql' | ''>('');
   const [draftsByPassage, setDraftsByPassageState] = useState<PreviewDrafts>(() => readPreviewDrafts());
   const setDraftsByPassage = (update: PreviewDrafts | ((previous: PreviewDrafts) => PreviewDrafts)) => {
     setDraftsByPassageState(previous => {
@@ -273,9 +492,79 @@ export default function App() {
     });
   };
   const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(window.localStorage); } catch { return []; } });
+  const [cloudSyncStatus, setCloudSyncStatus] = useState('Checking cloud storage…');
+  const [kerygmaAdminAccess, setKerygmaAdminAccess] = useState(false);
   const [cloudWorkspaceBound, setCloudWorkspaceBound] = useState(() => {
     try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(window.localStorage); } catch { return false; }
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/config', { cache: 'no-store' })
+      .then(response => response.json())
+      .then(config => {
+        if (!cancelled && (config.storageProvider === 'supabase' || config.storageProvider === 'azure_sql')) {
+          setStorageProvider(config.storageProvider);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    let requestVersion = 0;
+    let unsubscribe: (() => void) | null = null;
+
+    const checkKerygmaAdminAccess = async (accessToken: string | null) => {
+      const version = ++requestVersion;
+      if (!accessToken) {
+        if (!cancelled) setKerygmaAdminAccess(false);
+        return;
+      }
+      try {
+        const response = await fetch('/api/admin/status', {
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + accessToken }
+        });
+        const status = await response.json().catch(() => ({}));
+        if (cancelled || version !== requestVersion) return;
+        setKerygmaAdminAccess(
+          response.ok && status.isAdmin === true && status.passwordAuthenticated === true
+        );
+      } catch {
+        if (!cancelled && version === requestVersion) setKerygmaAdminAccess(false);
+      }
+    };
+
+    const initialiseKerygmaAccess = async () => {
+      try {
+        const response = await fetch('/api/config', { cache: 'no-store' });
+        const config = await response.json().catch(() => ({}));
+        if (!response.ok || !config.supabaseUrl || !config.supabaseAnonKey) {
+          throw new Error('Account configuration unavailable');
+        }
+        if (cancelled) return;
+        const client = getIbsSupabaseClient(config.supabaseUrl, config.supabaseAnonKey);
+        const listener = client.auth.onAuthStateChange((_event, session) => {
+          void checkKerygmaAdminAccess(session?.access_token || null);
+        });
+        unsubscribe = () => listener.data.subscription.unsubscribe();
+        const session = await client.auth.getSession();
+        if (session.error) throw session.error;
+        await checkKerygmaAdminAccess(session.data.session?.access_token || null);
+      } catch {
+        if (!cancelled) setKerygmaAdminAccess(false);
+      }
+    };
+
+    void initialiseKerygmaAccess();
+    return () => {
+      cancelled = true;
+      requestVersion += 1;
+      unsubscribe?.();
+    };
+  }, []);
+
   const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(window.localStorage); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
   const [librarySection, setLibrarySection] = useState<'active' | 'deleted'>('active');
   const [libraryAudit, setLibraryAudit] = useState<ReturnType<typeof auditStudyRecoveryState> | null>(null);
@@ -321,6 +610,7 @@ export default function App() {
   const [showStrongs, setShowStrongs] = useState(false);
   const [lexicon, setLexicon] = useState<StrongLexiconEntry | null>(null);
   const [lexiconWord, setLexiconWord] = useState('');
+  const [lexiconHistory, setLexiconHistory] = useState<Array<{ entry: StrongLexiconEntry; wordLabel: string; morphology: WordAnnotation | null }>>([]);
   const [lexiconPassage, setLexiconPassage] = useState<{ book: string; chapter: number; verse: number; translation: BibleTranslation } | null>(null);
   const [wordStudies, setWordStudies] = useState<WordStudyRecord[]>(() => typeof window === 'undefined' ? [] : readWordStudies());
   const [wordStudyQuery, setWordStudyQuery] = useState('');
@@ -330,9 +620,28 @@ export default function App() {
   const [lexiconLoading, setLexiconLoading] = useState(false);
   const [lexiconExpanded, setLexiconExpanded] = useState(false);
   const [lexiconError, setLexiconError] = useState('');
+  const [lexiconOccurrences, setLexiconOccurrences] = useState<StrongOccurrence[]>([]);
+  const [lexiconOccurrencesStatus, setLexiconOccurrencesStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+  const [lexiconOccurrencesError, setLexiconOccurrencesError] = useState('');
+  const [lexiconOccurrencesVisibleCount, setLexiconOccurrencesVisibleCount] = useState(30);
   const lexiconRequestRef = useRef(0);
+  const lexiconOccurrencesRequestRef = useRef(0);
+  const pendingLexiconOccurrenceNavigationRef = useRef<{
+    book: string; chapter: number; verse: number; entry: StrongLexiconEntry;
+  } | null>(null);
   const [showGuidance, setShowGuidance] = useState(true);
+  const [showWorkspaceIntroduction, setShowWorkspaceIntroduction] = useState(() => {
+    try {
+      return typeof window !== 'undefined' &&
+        window.localStorage.getItem('ibs-workspace-introduction-completed-v1') !== 'completed';
+    } catch {
+      return false;
+    }
+  });
+  const [workspaceIntroductionStep, setWorkspaceIntroductionStep] = useState(0);
   const [notesExpanded, setNotesExpanded] = useState(false);
+  const studyNoteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const studyNoteSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [showEvidence, setShowEvidence] = useState(false);
   const [evidenceRecords, setEvidenceRecords] = useState<EvidenceRecord[]>(() => typeof window === 'undefined' ? [] : readPreviewEvidence());
   const [claimSyntheses, setClaimSyntheses] = useState<Record<string, ClaimSynthesis>>(() => typeof window === 'undefined' ? {} : readClaimSynthesis());
@@ -374,7 +683,8 @@ export default function App() {
   const [evidenceFilter, setEvidenceFilter] = useState<'all' | 'needs_review' | EvidenceRelationship>('all');
   const [evidenceSourceUrl, setEvidenceSourceUrl] = useState('');
   const [evidenceSourceId, setEvidenceSourceId] = useState('');
-  const [view, setView] = useState<'overview' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier'>('overview');
+  const [view, setView] = useState<'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai'>(() => typeof window === 'undefined' ? 'overview' : readLastWorkspaceView(window.localStorage) as 'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai');
+  useEffect(() => { writeLastWorkspaceView(window.localStorage, view); }, [view]);
   const [libraryQuery, setLibraryQuery] = useState('');
   const [fontSize, setFontSize] = useState(19);
   const [previewCrossReferences, setPreviewCrossReferences] = useState<PreviewCrossReference[]>(() => readPreviewCrossReferences());
@@ -393,6 +703,9 @@ export default function App() {
   const [referenceNote, setReferenceNote] = useState('');
   const [referenceNotice, setReferenceNotice] = useState('');
   const [showAddToStudy, setShowAddToStudy] = useState(false);
+  const [readerCrossReferenceRows, setReaderCrossReferenceRows] = useState<StandardCrossReferenceRow[]>([]);
+  const [readerCrossReferenceStatus, setReaderCrossReferenceStatus] = useState<'idle'|'loading'|'loaded'|'error'>('idle');
+  const [showReaderCrossReferences, setShowReaderCrossReferences] = useState(false);
   const [addToStudyTarget, setAddToStudyTarget] = useState('current');
   const [archiveFile, setArchiveFile] = useState<File | null>(null);
   const [archivePreview, setArchivePreview] = useState<ReturnType<typeof validateWorkspaceArchive> | null>(null);
@@ -402,6 +715,8 @@ export default function App() {
   const [archiveNotice, setArchiveNotice] = useState('');
   const [archiveError, setArchiveError] = useState('');
   const [archiveWorking, setArchiveWorking] = useState(false);
+  const [archiveWarningsAcknowledged, setArchiveWarningsAcknowledged] = useState(false);
+  const [archiveOwnerAcknowledged, setArchiveOwnerAcknowledged] = useState(false);
   const [observationCategory, setObservationCategory] = useState('General observation');
 
 
@@ -436,6 +751,8 @@ export default function App() {
     );
   }, [allPreviewLibraryEntries, libraryQuery]);
   const visibleWordStudies = useMemo(() => searchWordStudies(wordStudies, wordStudyQuery), [wordStudies, wordStudyQuery]);
+  const lexiconReferencedStrongNumbers = useMemo(() => lexicon ? extractLexiconStrongReferences(lexicon.senses, lexicon.id) : [], [lexicon]);
+  const lexiconOccurrencePassageCount = useMemo(() => new Set(lexiconOccurrences.map(item => item.bookId + '|' + item.chapter + '|' + item.verse)).size, [lexiconOccurrences]);
   const currentWordStudySaved = Boolean(lexicon && lexiconPassage && wordStudies.some(item => item.strongsId === lexicon.id.toUpperCase() && item.reference.book === lexiconPassage.book && item.reference.chapter === lexiconPassage.chapter && item.reference.verse === lexiconPassage.verse && item.reference.translation === lexiconPassage.translation && item.wordStart === selectedMorphology?.start && item.wordEnd === selectedMorphology?.end));
   const selectedOccurrenceVerseText = lexiconPassage && bible?.book === lexiconPassage.book &&
     bible.chapter === lexiconPassage.chapter && bible.translation === lexiconPassage.translation
@@ -586,21 +903,54 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const pendingOccurrence = pendingLexiconOccurrenceNavigationRef.current;
+    const preserveLexiconForOccurrence = Boolean(
+      pendingOccurrence && pendingOccurrence.book === book &&
+      pendingOccurrence.chapter === chapter && translation === 'BSB'
+    );
+    if (!preserveLexiconForOccurrence) pendingLexiconOccurrenceNavigationRef.current = null;
     setLoadingBible(true);
     setBibleError('');
     setReaderNotice('');
     setSelectedVerseNumbers([]);
     verseSelectionAnchorRef.current = null;
-    lexiconRequestRef.current += 1;
-    setLexicon(null);
-    setLexiconError('');
-    setLexiconLoading(false);
-    setLexiconWord('');
+    if (!preserveLexiconForOccurrence) {
+      lexiconRequestRef.current += 1;
+      lexiconOccurrencesRequestRef.current += 1;
+      setLexicon(null);
+      setLexiconHistory([]);
+      setLexiconError('');
+      setLexiconLoading(false);
+      setLexiconWord('');
+      setLexiconOccurrences([]);
+      setLexiconOccurrencesStatus('idle');
+      setLexiconOccurrencesError('');
+    }
     writeSavedPassage({ book, chapter, translation });
 
     fetchBibleChapter(book, chapter, translation, { signal: controller.signal })
       .then(result => {
         setBible(result);
+        const occurrenceNavigation = pendingLexiconOccurrenceNavigationRef.current;
+        if (occurrenceNavigation && occurrenceNavigation.book === result.book &&
+            occurrenceNavigation.chapter === result.chapter && result.translation === 'BSB' &&
+            result.verses.some(verse => verse.number === occurrenceNavigation.verse)) {
+          const annotation = (result.annotations[String(occurrenceNavigation.verse)] || [])
+            .find(item => item.strongs.includes(occurrenceNavigation.entry.id)) || null;
+          setSelectedVerseNumbers([occurrenceNavigation.verse]);
+          verseSelectionAnchorRef.current = occurrenceNavigation.verse;
+          setSelectedMorphology(annotation);
+          setLexiconPassage({
+            book: occurrenceNavigation.book,
+            chapter: occurrenceNavigation.chapter,
+            verse: occurrenceNavigation.verse,
+            translation: 'BSB'
+          });
+          setLexiconWord(occurrenceNavigation.entry.lemma || occurrenceNavigation.entry.id);
+          setLexiconExpanded(true);
+          setReaderNotice('Opened ' + occurrenceNavigation.book + ' ' + occurrenceNavigation.chapter + ':' + occurrenceNavigation.verse + ' from the in-app Scripture occurrences.');
+          pendingLexiconOccurrenceNavigationRef.current = null;
+        }
         const pending = referenceNavigationRef.current;
         if (pending && pending.book === result.book && pending.chapter === result.chapter) {
           setSelectedVerseNumbers(selectVerseRange(pending.start, pending.end));
@@ -610,6 +960,11 @@ export default function App() {
       })
       .catch(error => {
         if (controller.signal.aborted) return;
+        if (pendingLexiconOccurrenceNavigationRef.current &&
+            pendingLexiconOccurrenceNavigationRef.current.book === book &&
+            pendingLexiconOccurrenceNavigationRef.current.chapter === chapter) {
+          pendingLexiconOccurrenceNavigationRef.current = null;
+        }
         setBible(null);
         setBibleError(error instanceof Error ? error.message : 'The Scripture chapter could not be loaded.');
       })
@@ -739,6 +1094,9 @@ export default function App() {
       nextChapter = 1;
     }
     if (nextBook !== book || nextChapter !== chapter) {
+      // Write synchronously in the navigation event as well as in the reader
+      // effect below, so switching apps immediately cannot beat the save.
+      writeSavedPassage({ book: nextBook, chapter: nextChapter, translation });
       setBook(nextBook);
       setChapter(nextChapter);
     }
@@ -746,7 +1104,13 @@ export default function App() {
 
   const openLexicon = async (id: string, word: string, annotation: WordAnnotation, verseNumber: number) => {
     const requestId = ++lexiconRequestRef.current;
+    lexiconOccurrencesRequestRef.current += 1;
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesStatus('idle');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrencesVisibleCount(30);
     setLexiconPassage({ book, chapter, verse: verseNumber, translation });
+    setLexiconHistory([]);
     setLexicon(null);
     setSelectedMorphology(annotation);
     setLexiconExpanded(false);
@@ -766,9 +1130,112 @@ export default function App() {
     }
   };
 
+  const openReferencedLexicon = async (id: string) => {
+    if (!lexicon) return;
+    const requestId = ++lexiconRequestRef.current;
+    lexiconOccurrencesRequestRef.current += 1;
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesStatus('idle');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrencesVisibleCount(30);
+    setLexiconHistory(previous => [...previous, {
+      entry: lexicon,
+      wordLabel: lexiconWord,
+      morphology: selectedMorphology
+    }]);
+    setLexicon(null);
+    setLexiconWord('');
+    setSelectedMorphology(null);
+    setLexiconError('');
+    setWordStudyNotice('');
+    setLexiconLoading(true);
+    try {
+      const entry = await fetchStrongsLexicon(id);
+      if (requestId === lexiconRequestRef.current) {
+        setLexicon(entry);
+        setLexiconWord(entry.lemma || entry.id);
+        setLexiconExpanded(true);
+      }
+    } catch (error) {
+      if (requestId === lexiconRequestRef.current) {
+        setLexiconWord(id);
+        setLexiconError(error instanceof Error ? error.message : 'The referenced lexicon entry could not be loaded.');
+      }
+    } finally {
+      if (requestId === lexiconRequestRef.current) setLexiconLoading(false);
+    }
+  };
+
+  const returnToPreviousLexicon = () => {
+    const previous = lexiconHistory[lexiconHistory.length - 1];
+    if (!previous) return;
+    lexiconRequestRef.current += 1;
+    lexiconOccurrencesRequestRef.current += 1;
+    setLexiconHistory(history => history.slice(0, -1));
+    setLexicon(previous.entry);
+    setLexiconWord(previous.wordLabel);
+    setSelectedMorphology(previous.morphology);
+    setLexiconError('');
+    setLexiconLoading(false);
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesStatus('idle');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrencesVisibleCount(30);
+    setWordStudyNotice('');
+  };
+
+  const findLexiconOccurrences = async () => {
+    if (!lexicon) return;
+    const requestId = ++lexiconOccurrencesRequestRef.current;
+    setLexiconOccurrencesStatus('loading');
+    setLexiconOccurrencesError('');
+    setLexiconOccurrences([]);
+    setLexiconOccurrencesVisibleCount(30);
+    try {
+      const result = await fetchStrongsOccurrences(lexicon.id);
+      if (requestId !== lexiconOccurrencesRequestRef.current) return;
+      setLexiconOccurrences(result.occurrences);
+      setLexiconOccurrencesStatus('loaded');
+    } catch (error) {
+      if (requestId !== lexiconOccurrencesRequestRef.current) return;
+      setLexiconOccurrencesError(error instanceof Error ? error.message : 'The in-app Scripture occurrences could not be loaded.');
+      setLexiconOccurrencesStatus('error');
+    }
+  };
+
+  const openLexiconOccurrence = (occurrence: StrongOccurrence) => {
+    if (!lexicon) return;
+    const targetBook = BIBLE_BOOKS.find(item => item.helloAoId === occurrence.bookId);
+    if (!targetBook) {
+      setLexiconOccurrencesError('This occurrence refers to a book that is not available in the IBS Bible Reader.');
+      return;
+    }
+    const pending = { book: targetBook.name, chapter: occurrence.chapter, verse: occurrence.verse, entry: lexicon };
+    setView('reader');
+    setShowStrongs(true);
+    setLexiconPassage({ book: pending.book, chapter: pending.chapter, verse: pending.verse, translation: 'BSB' });
+
+    if (bible && !loadingBible && bible.book === pending.book && bible.chapter === pending.chapter && bible.translation === 'BSB') {
+      const annotation = (bible.annotations[String(occurrence.verse)] || []).find(item => item.strongs.includes(lexicon.id)) || null;
+      setSelectedVerseNumbers([occurrence.verse]);
+      verseSelectionAnchorRef.current = occurrence.verse;
+      setSelectedMorphology(annotation);
+      setLexiconExpanded(true);
+      setReaderNotice('Opened ' + pending.book + ' ' + pending.chapter + ':' + pending.verse + ' from the in-app Scripture occurrences.');
+      return;
+    }
+
+    pendingLexiconOccurrenceNavigationRef.current = pending;
+    setSelectedMorphology(null);
+    setBook(pending.book);
+    setChapter(pending.chapter);
+    setTranslation('BSB');
+    setReaderNotice('Opening ' + pending.book + ' ' + pending.chapter + ':' + pending.verse + ' in the Bible Reader…');
+  };
+
   const selectedVerseRecords = bible?.verses.filter(item => selectedVerseNumbers.includes(item.number)).sort((a, b) => a.number - b.number) || [];
   const selectedVerseRecord = selectedVerseRecords.find(item => item.number === selectedVerse) || selectedVerseRecords[selectedVerseRecords.length - 1];
-  const selectedVerseCitation = selectedVerseRecords.length ? book + ' ' + chapter + ':' + selectedVerseRecords.map(item => item.number).join(', ') : '';
+  const selectedVerseCitation = selectedVerseRecords.length ? book + ' ' + chapter + ':' + formatVerseReference(selectedVerseRecords.map(item => item.number)) : '';
   const selectedMorphologyLabel = selectedMorphology?.parsingFull || selectedMorphology?.parsing || '';
   const selectedMorphologyExplanation = selectedMorphologyLabel
     ? explainMorphology(selectedMorphologyLabel, selectedMorphology?.language)
@@ -1076,48 +1543,134 @@ export default function App() {
     }
   };
 
-  const readCurrentArchiveStores = () => ({
+  const getCurrentArchiveUserId = async (): Promise<string> => {
+    const response = await fetch('/api/config', { cache: 'no-store' });
+    const config = await response.json().catch(() => ({}));
+    if (!response.ok || !config.supabaseUrl || !config.supabaseAnonKey) {
+      throw new Error(config.error || 'The signed-in IBS account could not be verified for workspace backup.');
+    }
+    const client = getIbsSupabaseClient(config.supabaseUrl, config.supabaseAnonKey);
+    const result = await client.auth.getUser();
+    if (result.error || !result.data.user?.id) {
+      throw new Error('Sign in again before exporting or restoring an account-specific workspace archive.');
+    }
+    // Browser-local studies are bound to the first account that confirms cloud sync.
+    // Stop an account switch before any local study records are exported or restored.
+    assertWorkspaceOwner(window.localStorage, result.data.user.id);
+    return result.data.user.id;
+  };
+
+  const readCurrentArchiveStores = (userId: string) => ({
     drafts: readPreviewDrafts(), scriptureMarkup: readPreviewMarkup(), wordMarkup: readPreviewWordMarkup(),
     markupColors, crossReferences: readPreviewCrossReferences(), evidence: readPreviewEvidence(),
     claimSynthesis: readClaimSynthesis(), doctrineReviews: readDoctrineReviews(),
     theologicalTensions: readTheologicalTensions(), dossierVersions: readTheologicalDossierVersions(), wordStudies,
-    deletedStudies: listDeletedStudies(window.localStorage)
+    deletedStudies: listDeletedStudies(window.localStorage),
+    aiGuideConversations: listUserConversations(window.localStorage, userId)
   });
 
-  const downloadWorkspaceArchive = () => {
+  const downloadWorkspaceArchive = async () => {
+    let objectUrl = '';
+    let anchor: HTMLAnchorElement | null = null;
     try {
-      const archive = buildWorkspaceArchive(readCurrentArchiveStores(), { exportedAt: new Date().toISOString() });
-      const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
-      anchor.href = url; anchor.download = 'ibs-workspace-archive-' + new Date().toISOString().slice(0, 10) + '.json';
-      document.body.appendChild(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setWorkspaceExportNotice('Downloaded a complete version-2 archive with ' + Object.keys(WORKSPACE_ARCHIVE_STORES).length + ' data stores.');
-      setArchiveNotice('Full preview workspace archive downloaded.'); setArchiveError('');
+      const userId = await getCurrentArchiveUserId();
+      const archive = buildWorkspaceArchive(readCurrentArchiveStores(userId), { exportedAt: new Date().toISOString(), ownerUserId: userId });
+      const payload = JSON.stringify(archive, null, 2);
+      const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+      if (!blob.size) throw new Error('The workspace archive is empty.');
+      objectUrl = URL.createObjectURL(blob);
+      anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = 'ibs-workspace-archive-' + new Date().toISOString().slice(0, 10) + '.json';
+      anchor.rel = 'noopener';
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      anchor = null;
+      const sizeKb = Math.max(1, Math.ceil(blob.size / 1024));
+      setWorkspaceExportNotice('Archive download started · ' + Object.keys(WORKSPACE_ARCHIVE_STORES).length + ' data stores · ' + sizeKb + ' KB.');
+      setArchiveNotice('Workspace archive download started. Check your browser Downloads folder. AI Guide conversations for the signed-in account are included.');
+      setArchiveError('');
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+      objectUrl = '';
     } catch (error) {
+      anchor?.remove();
       const message = error instanceof Error ? error.message : 'The workspace archive could not be created.';
-      setWorkspaceExportNotice(message);
+      setWorkspaceExportNotice('Export failed: ' + message);
+      setArchiveNotice('');
       setArchiveError(message);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     }
   };
 
   const inspectArchiveFile = async (file: File | null) => {
-    setArchiveFile(file); setArchivePreview(null); setArchiveReport(null); setArchiveDecisions({}); setArchiveNotice(''); setArchiveError('');
+    setArchiveFile(file);
+    setArchivePreview(null);
+    setArchiveReport(null);
+    setArchiveDecisions({});
+    setArchiveWarningsAcknowledged(false);
+    setArchiveOwnerAcknowledged(false);
+    setArchiveNotice('');
+    setArchiveError('');
     if (!file) return;
     try {
       if (file.size > 25 * 1024 * 1024) throw new Error('The archive exceeds the 25 MB import limit.');
+      const userId = await getCurrentArchiveUserId();
       const validated = validateWorkspaceArchive(await file.text());
-      const report = planWorkspaceArchiveImport(validated, readCurrentArchiveStores());
-      setArchiveDecisions(Object.fromEntries(Object.entries(report).flatMap(([store, item]) => item.conflicts.map(conflict => [store + ':' + conflict.id, 'keep']))) as Record<string, 'keep' | 'replace' | 'duplicate'>);
-      setArchiveReport(report); setArchivePreview(validated);
-    } catch (error) { setArchiveError(error instanceof Error ? error.message : 'The archive could not be validated.'); }
+      if (validated.ownerUserId && validated.ownerUserId !== userId) {
+        throw new Error('This archive belongs to a different IBS account. Sign in with the account that exported it. No local or cloud records have been changed.');
+      }
+      setArchiveOwnerAcknowledged(Boolean(validated.ownerUserId));
+      const incomingConversations = (validated.stores.aiGuideConversations || []) as AiGuideConversationArchiveRecord[];
+      if (incomingConversations.some(conversation => conversation.userId !== userId)) {
+        throw new Error('This archive contains AI Study Guide conversations belonging to a different signed-in account. Sign in with the account that created the archive; no data has been changed.');
+      }
+      const report = planWorkspaceArchiveImport(validated, readCurrentArchiveStores(userId));
+      setArchiveDecisions(Object.fromEntries(
+        Object.entries(report).flatMap(([store, item]) =>
+          item.conflicts.map(conflict => [store + ':' + conflict.id, 'keep'])
+        )
+      ) as Record<string, 'keep' | 'replace' | 'duplicate'>);
+      setArchiveReport(report);
+      setArchivePreview(validated);
+    } catch (error) {
+      setArchiveError(error instanceof Error ? error.message : 'The archive could not be validated.');
+    }
   };
 
-  const applyArchiveRestore = () => {
-    if (!archivePreview || !archiveReport) return;
-    setArchiveWorking(true); setArchiveError('');
+  const applyArchiveRestore = async () => {
+    if (!archivePreview || !archiveReport || (archivePreview.warnings?.length && !archiveWarningsAcknowledged) || (!archivePreview.ownerUserId && !archiveOwnerAcknowledged)) return;
+    setArchiveWorking(true);
+    setArchiveError('');
     try {
-      const planned = applyWorkspaceArchiveImport(archivePreview, readCurrentArchiveStores(), archiveDecisions, archiveMode);
-      const writes = Object.entries(archivePreview.stores).map(([store]) => [WORKSPACE_ARCHIVE_STORES[store as keyof typeof WORKSPACE_ARCHIVE_STORES], JSON.stringify(planned[store as keyof typeof planned])] as [string, string]);
+      const userId = await getCurrentArchiveUserId();
+      const incomingConversations = (archivePreview.stores.aiGuideConversations || []) as AiGuideConversationArchiveRecord[];
+      if (incomingConversations.some(conversation => conversation.userId !== userId)) {
+        throw new Error('The signed-in account changed after archive review. Re-open the archive preview using the correct account; nothing was restored.');
+      }
+
+      const workspaceOwner = assertWorkspaceOwner(window.localStorage, userId);
+      const currentStores = readCurrentArchiveStores(userId);
+      const planned = applyWorkspaceArchiveImport(archivePreview, currentStores, archiveDecisions, archiveMode);
+      const writes: Array<[string, string | null]> = Object.entries(archivePreview.stores).flatMap(([store]) => {
+        if (store === 'aiGuideConversations') {
+          const current = currentStores.aiGuideConversations as AiGuideConversationArchiveRecord[];
+          const next = planned.aiGuideConversations as AiGuideConversationArchiveRecord[];
+          const nextById = new Map(next.map(item => [item.id, item]));
+          const allById = new Map([...current, ...next].map(item => [item.id, item]));
+          return Array.from(allById.values()).map(item => {
+            const retained = nextById.get(item.id);
+            const key = conversationKey(item.userId, item.book, item.chapter, item.translation);
+            return [key, retained ? JSON.stringify(retained.messages) : null] as [string, string | null];
+          });
+        }
+        const key = WORKSPACE_ARCHIVE_STORES[store as keyof typeof WORKSPACE_ARCHIVE_STORES];
+        if (!key) throw new Error('The archive contains an unsupported storage destination: ' + store + '.');
+        return [[key, JSON.stringify(planned[store as keyof typeof planned])] as [string, string | null]];
+      });
+
+      if (workspaceOwner.isUnowned) writes.unshift([WORKSPACE_OWNER_STORAGE_KEY, userId]);
       persistWorkspaceArchiveWrites(window.localStorage, writes);
       if (Object.hasOwn(planned, 'drafts')) setDraftsByPassage(planned.drafts as PreviewDrafts);
       if (Object.hasOwn(planned, 'scriptureMarkup')) setPreviewMarkup(planned.scriptureMarkup as ReturnType<typeof readPreviewMarkup>);
@@ -1131,11 +1684,19 @@ export default function App() {
       if (Object.hasOwn(planned, 'dossierVersions')) setSavedDossierVersions(planned.dossierVersions as TheologicalDossierVersion[]);
       if (Object.hasOwn(planned, 'wordStudies')) setWordStudies(planned.wordStudies as WordStudyRecord[]);
       if (Object.hasOwn(planned, 'deletedStudies')) setDeletedStudies(listDeletedStudies(window.localStorage));
+      if (Object.hasOwn(planned, 'aiGuideConversations')) window.dispatchEvent(new Event('ibs-ai-guide-conversations-updated'));
       if (Object.hasOwn(planned, 'drafts') || Object.hasOwn(planned, 'deletedStudies')) setLibraryAudit(null);
-      setArchiveNotice('Archive restored successfully. Local records were handled according to the selected conflict decisions.');
-      setArchiveFile(null); setArchivePreview(null); setArchiveReport(null); setArchiveDecisions({});
-    } catch (error) { setArchiveError(error instanceof Error ? error.message : 'The archive could not be restored.'); }
-    finally { setArchiveWorking(false); }
+      setArchiveNotice('Archive restored successfully. Local records and any included AI Guide conversations were handled according to the selected conflict decisions.');
+      setArchiveFile(null);
+      setArchivePreview(null);
+      setArchiveReport(null);
+      setArchiveDecisions({});
+      setArchiveWarningsAcknowledged(false);
+    } catch (error) {
+      setArchiveError(error instanceof Error ? error.message : 'The archive could not be restored.');
+    } finally {
+      setArchiveWorking(false);
+    }
   };
 
   const downloadDossierArchive = () => {
@@ -1303,9 +1864,24 @@ export default function App() {
     setView('references');
   };
 
+  const openReaderCrossReferences = async () => {
+    if (!selectedVerseRecord) return;
+    if (showReaderCrossReferences) { setShowReaderCrossReferences(false); return; }
+    setShowReaderCrossReferences(true);
+    setReaderCrossReferenceStatus('loading');
+    try {
+      const sourceTranslation = translation === 'KJV' ? 'KJV' : 'BSB';
+      const rows = await loadStandardCrossReferences(sourceTranslation, { book, chapter });
+      setReaderCrossReferenceRows(rows.filter(row => row.verse === selectedVerseRecord.number));
+      setReaderCrossReferenceStatus('loaded');
+    } catch {
+      setReaderCrossReferenceStatus('error');
+    }
+  };
+
   const copySelectedVerse = async () => {
     if (!selectedVerseRecords.length) return;
-    const text = selectedVerseRecords.map(verse => book + ' ' + chapter + ':' + verse.number + ' (' + translation + ') — ' + verse.text).join('\n\n');
+    const text = formatCopiedVerses(book, chapter, translation, selectedVerseRecords);
     try {
       await navigator.clipboard.writeText(text);
       setReaderNotice('Verse copied.');
@@ -1314,14 +1890,77 @@ export default function App() {
     }
   };
 
+  const handleCloudApply = useCallback((nextDrafts: PreviewDrafts, nextDeletedStudies: DeletedStudyEntry[]) => {
+    setDraftsByPassageState(nextDrafts);
+    setDeletedStudies(nextDeletedStudies);
+    setLibraryAudit(null);
+    setLibraryNotice('Cloud study records were merged successfully.');
+
+    // If the browser's remembered reading position was soft-deleted, resume
+    // the most recently updated active study restored from the account's cloud.
+    const currentPassageWasDeleted = nextDeletedStudies.some(entry => entry.book === book && entry.chapter === chapter);
+    if (currentPassageWasDeleted) {
+      const latestActiveStudy = Object.entries(nextDrafts)
+        .filter(([, draft]) => getPreviewWrittenStages(draft).length > 0)
+        .sort((left, right) => {
+          const leftTime = Date.parse(left[1].updatedAt || '') || 0;
+          const rightTime = Date.parse(right[1].updatedAt || '') || 0;
+          return rightTime - leftTime;
+        })[0];
+      if (latestActiveStudy) {
+        const separator = latestActiveStudy[0].lastIndexOf('|');
+        const latestBook = latestActiveStudy[0].slice(0, separator);
+        const latestChapter = Number(latestActiveStudy[0].slice(separator + 1));
+        if (getBibleBook(latestBook) && Number.isInteger(latestChapter) && latestChapter > 0) {
+          const latestStage = latestActiveStudy[1].activeStage;
+          setBook(latestBook);
+          setChapter(latestChapter);
+          if (latestStage === 'observe' || latestStage === 'interpret' || latestStage === 'doctrine' || latestStage === 'apply') {
+            setStage(latestStage);
+          } else {
+            setStage('observe');
+          }
+          writeSavedPassage({ book: latestBook, chapter: latestChapter, translation });
+        }
+      }
+    }
+  }, [book, chapter, translation]);
+
+  const openWorkspaceIntroduction = () => {
+    setWorkspaceIntroductionStep(0);
+    setShowWorkspaceIntroduction(true);
+  };
+  const closeWorkspaceIntroduction = () => {
+    try { window.localStorage.setItem('ibs-workspace-introduction-completed-v1', 'completed'); } catch { /* Introduction remains manually available. */ }
+    setShowWorkspaceIntroduction(false);
+  };
+  const activeWorkspaceIntroductionStep = WORKSPACE_INTRODUCTION_STEPS[workspaceIntroductionStep];
+
+  useEffect(() => {
+    if (!showWorkspaceIntroduction) return;
+    const handleIntroductionEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeWorkspaceIntroduction();
+    };
+    window.addEventListener('keydown', handleIntroductionEscape);
+    return () => window.removeEventListener('keydown', handleIntroductionEscape);
+  }, [showWorkspaceIntroduction]);
+
+  const storageCopy = getWorkspaceStorageCopy(storageProvider, cloudWorkspaceBound);
+
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">W</div><div><strong>IBS</strong><span>WORD OF LIFE</span></div></div>
       <div className="workspace-label">WORKSPACE</div>
       <button className={view === 'overview' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('overview')}><Icon name="home"/>Overview</button>
       <button className={view === 'library' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('library')}><Icon name="library"/>Study library</button>
+      <button className={view === 'search' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('search')}><Icon name="search"/>Search</button>
       <button className={view === 'reader' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('reader')}><Icon name="book"/>Bible reader</button>
       <button className={view === 'study' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('study')}><Icon name="library"/>Active study</button>
+      {kerygmaAdminAccess && <>
+        <div className="sidebar-divider"/>
+        <div className="workspace-label">ADMINISTRATOR APPLICATIONS</div>
+        <a className="nav-item kerygma-app-link" href="/sermon-preview/index.html"><Icon name="file-text"/>Kerygma · Sermon Studio</a>
+      </>}
       <div className="sidebar-divider"/>
       <div className="workspace-label">RESEARCH</div>
       <button className={view === 'word-studies' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('word-studies')}><Icon name="search"/>Word studies<span className="nav-count">{wordStudies.length}</span></button>
@@ -1329,17 +1968,22 @@ export default function App() {
       <button className={view === 'tensions' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('tensions')}><Icon name="panel"/>Theological tensions<span className="nav-count">{indexedTheologicalTensions.length}</span></button>
       <button className={view === 'archive' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('archive')}><Icon name="file-text"/>Backup &amp; restore</button>
       <button className={view === 'dossiers' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('dossiers')}><Icon name="file-text"/>Research dossiers<span className="nav-count">{savedDossierVersions.length}</span></button>
-      <button className="nav-item nav-disabled" type="button" disabled title="AI guidance will be reconnected after the contextual data adapter is complete"><Icon name="spark"/>AI study guide</button>
-      <div className="sidebar-bottom"><div className="avatar">J</div><div><strong>Study workspace</strong><span>Preview environment</span></div><button className="icon-button" aria-label="Settings" type="button" disabled><Icon name="settings"/></button></div>
+      <button className={view === 'ai' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('ai')}><Icon name="spark"/>AI study guide</button>
+      <div className="sidebar-divider"/>
+      <div className="workspace-label">SUPPORT &amp; ACCOUNT</div>
+      <button className="nav-item workspace-intro-nav" type="button" onClick={openWorkspaceIntroduction}><Icon name="book"/>Workspace introduction</button>
+      <button className={view === 'feedback' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('feedback')}><Icon name="message-square"/>Test-user feedback</button>
+      <button className={view === 'account' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('account')}><Icon name="user-round"/>Account &amp; registration</button>
+      <div className="sidebar-bottom"><div className="avatar">J</div><div><strong>Study workspace</strong><span>{storageProvider === 'supabase' ? 'Approved test programme' : 'Isolated preview environment'}</span></div><button className="icon-button" aria-label="Settings" type="button" disabled><Icon name="settings"/></button></div>
     </aside>
     <main className="main-area">
       <header className="topbar">
         {view !== 'overview' && <button className="back-home-button" type="button" onClick={() => setView('overview')} aria-label="Back to start screen" title="Back to start screen"><Icon name="back"/><span>Home</span></button>}
-        <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
-        <div className="top-actions"><CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onApply={(nextDrafts, nextDeletedStudies) => { setDraftsByPassageState(nextDrafts); setDeletedStudies(nextDeletedStudies); setLibraryAudit(null); setLibraryNotice('Cloud study records were merged successfully.'); }}/>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of all preview data stores">Export workspace</button><button className="soft-button" type="button" disabled title="AI guidance is not connected in this phase"><Icon name="spark"/> AI Guide</button><button className="profile" type="button" disabled>J</button></div>
+        <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'search' ? 'Search' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'account' ? 'Account & registration' : view === 'feedback' ? 'Test-user feedback' : view === 'ai' ? 'AI Study Guide' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
+        <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button>{kerygmaAdminAccess && <button className="soft-button" type="button" onClick={() => window.location.assign('/sermon-preview/index.html')} title="Open Kerygma Expository Sermon Studio"><Icon name="file-text"/> Kerygma</button>}<CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="soft-button workspace-intro-trigger" type="button" onClick={openWorkspaceIntroduction} title="Open the IBS workspace introduction">Help / Introduction</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
       </header>
       {view === 'archive' ? <section className="archive-workspace">
-        <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export this preview workspace or inspect a saved archive. No data changes until you explicitly restore.</p></div>
+        <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export or restore a saved IBS workspace archive. No data changes until you explicitly restore.</p></div>
         <section className="archive-card">
           <div><h2>Full workspace backup</h2><p>Studies and notes, Scripture and word markups, saved word studies, user cross-references, evidence, claim synthesis, doctrine reviews, theological tensions and dossier history.</p></div>
           <button type="button" className="primary-button" onClick={downloadWorkspaceArchive}>Download full archive</button>
@@ -1352,10 +1996,31 @@ export default function App() {
           {archiveError && <p className="archive-error" role="alert">{archiveError}</p>}
           {archivePreview && archiveReport && <>
             <div className="archive-preflight"><strong>Archive validated</strong><span>{archivePreview.kind === 'dossier' ? 'Dossier-only archive' : 'Full workspace archive'} · Version {archivePreview.archiveVersion}</span><span>Exported: {archivePreview.exportedAt ? new Date(archivePreview.exportedAt).toLocaleString() : 'Date not supplied'}</span></div>
+            {!archivePreview.ownerUserId && <>
+              <section className="archive-integrity-warnings" role="alert">
+                <strong>Archive account owner is not recorded</strong>
+                <p>This older archive does not identify the IBS account that exported it. Confirm that you are authorised to import its study and research data into the currently signed-in account. No data has been changed.</p>
+              </section>
+              <label className="archive-warning-ack">
+                <input type="checkbox" checked={archiveOwnerAcknowledged} onChange={event => setArchiveOwnerAcknowledged(event.target.checked)}/>
+                <span>I confirm that I own this legacy archive or am authorised to transfer its contents into this account.</span>
+              </label>
+            </>}
+            {archivePreview.warnings?.length > 0 && <>
+              <section className="archive-integrity-warnings" role="alert">
+                <strong>Historical study-integrity warnings</strong>
+                <p>The archive is structurally valid, but some saved history entries appear to duplicate notes from another passage. No data has been changed.</p>
+                <ul>{archivePreview.warnings.map((warning, index) => <li key={warning.code + ':' + warning.passageKey + ':' + warning.historyId + ':' + index}>{warning.message}</li>)}</ul>
+              </section>
+              <label className="archive-warning-ack">
+                <input type="checkbox" checked={archiveWarningsAcknowledged} onChange={event => setArchiveWarningsAcknowledged(event.target.checked)}/>
+                <span>I have reviewed these historical integrity warnings and want to continue with the selected restore decisions.</span>
+              </label>
+            </>}
             <div className="archive-summary-table"><table><thead><tr><th>Data group</th><th>Incoming</th><th>New</th><th>Identical</th><th>Conflicts</th></tr></thead><tbody>{Object.entries(archiveReport).map(([store, report])=><tr key={store}><td>{store}</td><td>{report.incomingCount}</td><td>{report.newItems}</td><td>{report.identical}</td><td>{report.conflicting}</td></tr>)}</tbody></table></div>
-            {Object.values(archiveReport).some(report=>report.conflicts.length>0) && <section className="archive-conflict-list"><h3>Conflicting records</h3>{Object.entries(archiveReport).flatMap(([store,report])=>report.conflicts.map(conflict=><div className="archive-conflict" key={store+':'+conflict.id}><span><strong>{store}</strong> · {conflict.description || conflict.id}</span><select aria-label={'Conflict handling for '+store+' '+conflict.id} value={archiveDecisions[store+':'+conflict.id] || 'keep'} onChange={event=>setArchiveDecisions(previous=>({...previous,[store+':'+conflict.id]:event.target.value as 'keep'|'replace'|'duplicate'}))}><option value="keep">Keep local copy</option><option value="replace">Replace with archive copy</option>{!['drafts', 'markupColors', 'claimSynthesis', 'doctrineReviews'].includes(store) && <option value="duplicate">Import a separate copy</option>}</select></div>))}</section>}
+            {Object.values(archiveReport).some(report=>report.conflicts.length>0) && <section className="archive-conflict-list"><h3>Conflicting records</h3>{Object.entries(archiveReport).flatMap(([store,report])=>report.conflicts.map(conflict=><div className="archive-conflict" key={store+':'+conflict.id}><span><strong>{store}</strong> · {conflict.description || conflict.id}</span><select aria-label={'Conflict handling for '+store+' '+conflict.id} value={archiveDecisions[store+':'+conflict.id] || 'keep'} onChange={event=>setArchiveDecisions(previous=>({...previous,[store+':'+conflict.id]:event.target.value as 'keep'|'replace'|'duplicate'}))}><option value="keep">Keep local copy</option><option value="replace">Replace with archive copy</option>{!['drafts', 'markupColors', 'claimSynthesis', 'doctrineReviews', 'deletedStudies', 'aiGuideConversations'].includes(store) && <option value="duplicate">Import a separate copy</option>}</select></div>))}</section>}
             <div className="archive-mode"><label>Restore strategy<select value={archiveMode} onChange={event=>setArchiveMode(event.target.value as 'merge'|'replace')}><option value="merge">Merge (recommended — keep local by default)</option><option value="replace">Replace imported data groups</option></select></label><p>Merge preserves unrelated records. Replace affects only groups in this archive and requires explicit duplicate decisions.</p></div>
-            <button type="button" className="primary-button" onClick={applyArchiveRestore} disabled={archiveWorking}>{archiveWorking?'Restoring…':'Restore validated archive'}</button>
+            <button type="button" className="primary-button" onClick={applyArchiveRestore} disabled={archiveWorking || Boolean(archivePreview.warnings?.length && !archiveWarningsAcknowledged) || Boolean(!archivePreview.ownerUserId && !archiveOwnerAcknowledged)}>{archiveWorking?'Restoring…':'Restore validated archive'}</button>
           </>}
           {archiveNotice && <p className="archive-success" role="status">{archiveNotice}</p>}
         </section>
@@ -1363,7 +2028,7 @@ export default function App() {
       {view === 'overview' ? <section className="dashboard-view">
         <div className="dashboard-hero">
           <div className="dashboard-hero-copy">
-            <div className="dashboard-eyebrow">INDUCTIVE BIBLE STUDY · PREVIEW WORKSPACE</div>
+            <div className="dashboard-eyebrow">INDUCTIVE BIBLE STUDY · TEST WORKSPACE</div>
             <h1>Study the text.<br/><em>Follow the evidence.</em></h1>
             <p>A focused place to read Scripture, record observations, examine meaning, establish doctrine and respond faithfully.</p>
             <div className="dashboard-actions">
@@ -1379,10 +2044,10 @@ export default function App() {
           </aside>
         </div>
 
-        <div className="dashboard-stat-grid" aria-label="Preview study summary">
-          <article className="dashboard-stat"><span>Draft studies</span><strong>{dashboardStats.studyCount}</strong><small>Passages in this preview library</small></article>
+        <div className="dashboard-stat-grid" aria-label="Study workspace summary">
+          <article className="dashboard-stat"><span>Studies</span><strong>{dashboardStats.studyCount}</strong><small>Passages in this workspace</small></article>
           <article className="dashboard-stat"><span>Stage notes</span><strong>{dashboardStats.stageNoteCount}</strong><small>Across the four study stages</small></article>
-          <article className="dashboard-stat"><span>Words recorded</span><strong>{dashboardStats.wordCount.toLocaleString()}</strong><small>In this browser preview</small></article>
+          <article className="dashboard-stat"><span>Words recorded</span><strong>{dashboardStats.wordCount.toLocaleString()}</strong><small>In saved study notes</small></article>
           <article className="dashboard-stat stage-stat">
             <span>Stage coverage</span>
             <div className="dashboard-stage-counts">
@@ -1393,12 +2058,12 @@ export default function App() {
 
         <section className="dashboard-studies">
           <div className="dashboard-section-heading">
-            <div><span className="eyebrow">YOUR WORKSPACE</span><h2>{cloudWorkspaceBound ? 'Cloud-linked studies' : 'Saved preview drafts'}</h2><p>{cloudWorkspaceBound ? 'Study notes are cached in this browser and linked to the isolated Azure SQL evaluation database. Changes synchronise when the cloud connection is available; they remain separate from your production Study Library.' : 'These notes are stored in this browser preview and are separate from your production Study Library.'}</p></div>
-            <button className="dashboard-link" type="button" onClick={() => setView('library')}>View all drafts <Icon name="chevron"/></button>
+            <div><span className="eyebrow">YOUR WORKSPACE</span><h2>{storageCopy.sectionTitle}</h2><p>{storageCopy.sectionDescription}</p></div>
+            <button className="dashboard-link" type="button" onClick={() => setView('library')}>View study library <Icon name="chevron"/></button>
           </div>
           {allPreviewLibraryEntries.length > 0 ? <div className="dashboard-draft-grid">
             {allPreviewLibraryEntries.slice(0, 3).map(entry => <article className="dashboard-draft-card" key={entry.book + '|' + entry.chapter}>
-              <div className="dashboard-draft-top"><span>{cloudWorkspaceBound ? 'CLOUD-LINKED PREVIEW STUDY' : 'LOCAL PREVIEW DRAFT'}</span><span>{entry.stageCount === 0 ? 'Not started' : entry.wordCount + ' words'}</span></div>
+              <div className="dashboard-draft-top"><span>{storageCopy.studyCardLabel}</span><span>{entry.stageCount === 0 ? 'Not started' : entry.wordCount + ' words'}</span></div>
               <h3>{entry.book} {entry.chapter}</h3>
               <p>{entry.stageCount === 0 ? 'No notes yet · Begin in Observe' : entry.stageCount + ' of 4 stages with notes · Continue in ' + (stages.find(item => item.id === entry.activeStage)?.label || 'Observe')}</p>
               <div className="dashboard-draft-chips">{entry.writtenStages.length ? entry.writtenStages.map(item => <span key={item}>{stages.find(candidate => candidate.id === item)?.label}</span>) : <span>Not started</span>}</div>
@@ -1406,13 +2071,34 @@ export default function App() {
             </article>)}
           </div> : <div className="dashboard-empty">
             <div className="dashboard-empty-mark"><Icon name="book"/></div>
-            <div><h3>Begin your first study</h3><p>Choose a passage in the Bible reader and start recording notes. Your preview draft will appear here as soon as you write in a study stage.</p></div>
+            <div><h3>Begin your first study</h3><p>Choose a passage in the Bible reader and start recording notes. Your study will appear here as soon as you write in a study stage.</p></div>
             <button type="button" onClick={() => setView('reader')}>Choose a passage <Icon name="chevron"/></button>
           </div>}
         </section>
-        <p className="dashboard-preview-note"><strong>Preview environment:</strong> {cloudWorkspaceBound ? 'Dashboard figures are calculated from this browser workspace. Study notes are linked to the isolated Azure SQL evaluation database and synchronise when the connection is available. The production Study Library remains separate.' : 'Dashboard figures and study drafts are local to this browser. Account sign-in, cloud sync and the existing production library are not connected here.'}</p>
-      </section> : view === 'library' ? <section className="library-view">
-        <div className="library-header"><div><div className="eyebrow">{cloudWorkspaceBound ? 'YOUR WORKSPACE · CLOUD-LINKED PREVIEW' : 'YOUR WORKSPACE · PREVIEW DRAFTS'}</div><h1>Study library</h1><p>{cloudWorkspaceBound ? 'Studies are cached in this browser and linked to the isolated Azure SQL evaluation database. They remain separate from your production Study Library.' : 'Studies saved in this browser preview. These drafts are separate from your existing production library and are not synced to the cloud.'}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Return to Scripture</button></div>
+        <p className="dashboard-preview-note"><strong>Study storage:</strong> {storageCopy.dashboardNote}</p>
+      </section> : view === 'search' ? <GlobalSearchPage
+        drafts={draftsByPassage}
+        wordStudies={wordStudies}
+        initialTranslation={translation}
+        onOpenVerse={(targetBook, targetChapter, targetVerse, targetTranslation) => {
+          if (targetBook !== book || targetChapter !== chapter || targetTranslation !== translation) {
+            referenceNavigationRef.current = { book: targetBook, chapter: targetChapter, start: targetVerse, end: targetVerse };
+            setBook(targetBook);
+            setChapter(targetChapter);
+            setTranslation(targetTranslation);
+          } else {
+            setSelectedVerseNumbers([targetVerse]);
+          }
+          setView('reader');
+        }}
+        onOpenStudy={(targetBook, targetChapter, targetStage) => {
+          setBook(targetBook);
+          setChapter(targetChapter);
+          setStage(targetStage);
+          setView('study');
+        }}
+      /> : view === 'library' ? <section className="library-view">
+        <div className="library-header"><div><div className="eyebrow">{storageCopy.sectionEyebrow}</div><h1>Study library</h1><p>{storageCopy.libraryDescription}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Return to Scripture</button></div>
         <div className="library-recovery-tabs" role="tablist" aria-label="Study library sections">
           <button type="button" role="tab" aria-selected={librarySection === 'active'} className={librarySection === 'active' ? 'active' : ''} onClick={() => {setLibrarySection('active');setLibraryNotice('');}}>Active studies <span>{allPreviewLibraryEntries.length}</span></button>
           <button type="button" role="tab" aria-selected={librarySection === 'deleted'} className={librarySection === 'deleted' ? 'active' : ''} onClick={() => {setLibrarySection('deleted');try {setDeletedStudies(listDeletedStudies(window.localStorage));setLibraryNotice('');} catch(error) {setLibraryNotice(error instanceof Error ? error.message : 'Recently Deleted could not be read.');}}}>Recently Deleted <span>{deletedStudies.length}</span></button>
@@ -1457,7 +2143,7 @@ export default function App() {
                 ? getPreviewStageSearchMatches(entry.searchTextByStage, searchQuery)
                 : [];
               return <article className="preview-study-card" key={entry.book + '|' + entry.chapter}>
-                <div className="preview-study-content"><div className="preview-study-meta"><span className="tag">{cloudWorkspaceBound ? 'CLOUD-LINKED PREVIEW STUDY' : 'LOCAL PREVIEW DRAFT'}</span><span>{entry.stageCount === 0 ? 'New draft' : entry.wordCount + ' words'}</span></div><h2>{entry.book} {entry.chapter}</h2><p className="preview-study-progress">{entry.stageCount === 0 ? 'No notes recorded yet · Ready to begin in Observe' : entry.stageCount + ' of 4 stages have notes · Current stage: ' + (stages.find(item => item.id === entry.activeStage)?.label || 'Observe')}</p><p className="preview-study-excerpt">{entry.preview || 'This passage is saved as a draft, but no study notes have been recorded yet.'}</p>
+                <div className="preview-study-content"><div className="preview-study-meta"><span className="tag">{storageCopy.studyCardLabel}</span><span>{entry.stageCount === 0 ? 'New draft' : entry.wordCount + ' words'}</span></div><h2>{entry.book} {entry.chapter}</h2><p className="preview-study-progress">{entry.stageCount === 0 ? 'No notes recorded yet · Ready to begin in Observe' : entry.stageCount + ' of 4 stages have notes · Current stage: ' + (stages.find(item => item.id === entry.activeStage)?.label || 'Observe')}</p><p className="preview-study-excerpt">{entry.preview || 'This passage is saved as a draft, but no study notes have been recorded yet.'}</p>
                   {searchMatches.length > 0 && <>
                     <p className="preview-study-search-match"><strong>Search matched in:</strong> {searchMatches.map(match => stages.find(item => item.id === match.stage)?.label || match.stage).join(', ')}</p>
                     <div className="preview-study-search-excerpts" aria-label="Matching note excerpts">
@@ -1483,7 +2169,7 @@ export default function App() {
                 <div className="preview-study-actions"><button className="primary-button preview-resume" type="button" onClick={() => resumePreviewDraft(entry)}>{entry.stageCount === 0 ? 'Start study' : 'Resume study'} <Icon name="chevron"/></button><button className="outline-button" type="button" onClick={() => deletePreviewDraft(entry)}>Move to Recently Deleted</button></div>
               </article>;
             })}
-          </div> : <div className="library-empty"><div className="library-empty-mark"><Icon name="library"/></div><h2>{allPreviewLibraryEntries.length ? 'No matching studies' : 'Your preview library is ready'}</h2><p>{allPreviewLibraryEntries.length ? 'Try a different passage, stage or note keyword.' : 'Choose a Bible passage and begin recording notes. Your preview drafts will appear here automatically as you work.'}</p>{allPreviewLibraryEntries.length ? <button className="text-button" type="button" onClick={() => setLibraryQuery('')}>Clear search</button> : <button className="primary-button" type="button" onClick={() => setView('reader')}>Open Bible reader <Icon name="chevron"/></button>}</div>}
+          </div> : <div className="library-empty"><div className="library-empty-mark"><Icon name="library"/></div><h2>{allPreviewLibraryEntries.length ? 'No matching studies' : 'Your study workspace is ready'}</h2><p>{allPreviewLibraryEntries.length ? 'Try a different passage, stage or note keyword.' : 'Choose a Bible passage and begin recording notes. Your studies will appear here automatically as you work.'}</p>{allPreviewLibraryEntries.length ? <button className="text-button" type="button" onClick={() => setLibraryQuery('')}>Clear search</button> : <button className="primary-button" type="button" onClick={() => setView('reader')}>Open Bible reader <Icon name="chevron"/></button>}</div>}
         </> : <section className="recently-deleted-list" aria-label="Recently deleted studies">
           <div className="recently-deleted-intro"><div><h2>Recently Deleted</h2><p>Deleted studies remain here until you restore them or permanently remove them. Their original passage and all four note stages are preserved.</p></div></div>
           {deletedStudies.length ? deletedStudies.map(entry => <article className="preview-study-card recently-deleted-card" key={entry.id}>
@@ -1491,8 +2177,8 @@ export default function App() {
             <div className="preview-study-actions"><button className="primary-button" type="button" onClick={() => restorePreviewDraft(entry.id)}>Restore study</button><button className="outline-button danger-button" type="button" disabled={cloudWorkspaceBound} title={cloudWorkspaceBound ? 'Permanent deletion is not yet supported for cloud-linked studies.' : 'Permanently delete this browser-only study'} onClick={() => permanentlyDeletePreviewDraft(entry.id,entry.book,entry.chapter)}>Permanently delete</button></div>
           </article>) : <div className="library-empty"><div className="library-empty-mark"><Icon name="library"/></div><h2>Nothing in Recently Deleted</h2><p>When you remove a study from the library, it will appear here so that it can be restored.</p></div>}
         </section>}
-        <p className="library-recovery-footnote">{cloudWorkspaceBound ? 'Cloud-connected preview: active and recently deleted study records sync to the isolated Azure SQL evaluation database. Restore is available; permanent deletion of cloud records is not yet supported. The full workspace backup still includes Recently Deleted items.' : 'Storage: active and recently deleted studies are stored in this browser preview only. The full workspace backup includes Recently Deleted items; this does not change or delete production-library records.'}</p>
-      </section> : view === 'word-studies' ? <section className="word-studies-view">
+        <p className="library-recovery-footnote">{cloudWorkspaceBound ? 'Cloud-connected workspace: active and recently deleted study records sync to ' + (storageProvider === 'supabase' ? 'the production Supabase database' : storageProvider === 'azure_sql' ? 'the isolated Azure SQL evaluation database' : 'the configured cloud database') + '. Restore is available; permanent deletion of cloud records is not yet supported. The full workspace backup still includes Recently Deleted items.' : 'Storage: active and recently deleted studies are stored in this browser until cloud synchronisation is connected. The full workspace backup includes Recently Deleted items.'}</p>
+      </section> : view === 'account' ? <AccountPage onFeedback={() => setView('feedback')}/> : view === 'feedback' ? <FeedbackPage/> : view === 'ai' ? <AiStudyGuidePage book={book} chapter={chapter} translation={translation} stage={stage} passageText={(bible?.verses || []).map(verse => verse.number + '. ' + verse.text).join('\\n')} notes={note} onStageChange={changeStage}/> : view === 'word-studies' ? <section className="word-studies-view">
         <div className="library-header"><div><div className="eyebrow">RESEARCH · ORIGINAL-LANGUAGE WORD STUDIES</div><h1>Word studies</h1><p>Save source-backed Strong’s entries and their occurrence-level morphology so you can search, revisit and annotate them alongside passage research. A lexical gloss is not, by itself, an interpretation of how a word functions in context.</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Open Bible reader</button></div>
         {wordStudyNotice && <p className="library-recovery-notice" role="status">{wordStudyNotice}</p>}
         <div className="library-toolbar"><div className="library-result-count"><strong>{visibleWordStudies.length}</strong> of {wordStudies.length} saved {wordStudies.length === 1 ? 'word study' : 'word studies'}</div><input className="library-search" type="search" value={wordStudyQuery} onChange={event => setWordStudyQuery(event.target.value)} placeholder="Search Strong’s ID, lemma, passage, parsing or notes…" aria-label="Search saved word studies"/></div>
@@ -1725,11 +2411,59 @@ export default function App() {
         <div className="active-study-progress"><div><strong>Study progress</strong><span>{stagesWithNotes.size} of 4 stages have notes</span></div><div className="active-study-progress-track">{stages.map(item => <i key={item.id} className={stagesWithNotes.has(item.id) ? 'complete' : ''}/>)}</div></div>
         <nav className="stage-nav" aria-label="Study stages">{stages.map(item => <button key={item.id} className={stage===item.id?'stage-tab selected':'stage-tab'} type="button" onClick={() => changeStage(item.id)}><span className="stage-number">{item.number}</span><span>{item.label}</span>{stagesWithNotes.has(item.id) && <span className="stage-done">✓</span>}</button>)}</nav>
         <div className="active-study-grid"><section className={notesExpanded ? "active-study-editor notes-expanded" : "active-study-editor"}><div className="notes-topline"><div><span className="stage-counter">STAGE {current.number} OF 04</span><h2>{current.label}</h2></div><span className="draft-status">{draftSaveStatus === 'saved' ? 'Saved locally' : draftSaveStatus === 'saving' ? 'Saving…' : 'Local save unavailable'}</span></div><div className="question-copy"><strong>{current.question}</strong><p>{current.hint}</p></div>
-          {showGuidance && <div className="guidance-content"><p>Work from the passage itself. Record what the text supports, keep observations distinct from conclusions, and refer to specific verses wherever possible.</p></div>}
-          {stage === 'observe' && <section className="observations-made-panel" aria-label="Observations made">
+          {showGuidance && <div className="guidance-content"><p>{stage === 'observe' ? 'Stay with what the passage actually says. Record details and verse references first; do not explain their meaning, formulate doctrine or move to application yet.' : 'Work from the passage itself. Record what the text supports, keep your work distinct from unsupported conclusions, and refer to specific verses wherever possible.'}</p></div>}
+          <section className="stage-method-guide" aria-labelledby="stage-method-title" data-stage={stage}>
+            <div className="stage-method-heading">
+              <div><span className="eyebrow">{stageGuide[stage].eyebrow}</span><h3 id="stage-method-title">{stageGuide[stage].heading}</h3><p><strong>{stageMethod[stage].title}.</strong> {stageGuide[stage].intro}</p></div>
+            </div>
+            <ol className="stage-method-steps">
+              {stageMethod[stage].steps.map((step,index) => <li key={index}><span className="stage-method-number">{String(index + 1).padStart(2,'0')}</span><p>{step}</p></li>)}
+            </ol>
+            <div className="stage-method-boundary"><strong>{stageGuide[stage].boundaryTitle}</strong><span>{stageGuide[stage].boundaryText}</span></div>
+            <div className="stage-method-review"><strong>Before moving on, check:</strong>{stageMethod[stage].review.map((question,index)=><span key={index}>• {question}</span>)}</div>
+          </section>
+          <div className="active-study-notes-toolbar">
+            <label className="active-study-notes-label" htmlFor="active-study-notes">{stage === 'observe' ? 'YOUR OBSERVATION NOTES' : 'YOUR ' + current.label.toUpperCase() + ' NOTES'}</label>
+            <div className="active-study-note-controls">
+              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.max(15,value-1))} aria-label="Decrease notes text size" title="Decrease text size">A−</button>
+              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.min(26,value+1))} aria-label="Increase notes text size" title="Increase text size">A+</button>
+              <button className="tool-button" type="button" onClick={() => {setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button>
+              <button className="outline-button notes-expand-button" type="button" onClick={() => setNotesExpanded(value => !value)} aria-expanded={notesExpanded}>{notesExpanded ? 'Collapse editor' : 'Expand editor'}</button>
+            </div>
+          </div>
+          <p className="active-study-note-help">{stageGuide[stage].noteHelp}</p>
+          {showNoteHistory && <section id="study-note-history-panel" className="study-note-history" aria-label="Study note history">
+            <div className="study-note-history-heading"><div><strong>Study Note History · {book} {chapter}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
+            {noteHistoryNotice && <p className="study-note-history-notice" role="status">{noteHistoryNotice}</p>}
+            {noteVersionHistory.length ? <div className="study-note-history-list">{noteVersionHistory.map((snapshot,index)=>{
+              const counts=countStudyNoteVersionWords(snapshot);
+              return <article className="study-note-history-item" key={snapshot.id}>
+                <div className="study-note-history-item-heading"><div><strong>{new Date(snapshot.savedAt).toLocaleString()}</strong><span>Version {noteVersionHistory.length-index} · Active stage: {stages.find(item=>item.id===snapshot.activeStage)?.label || 'Observe'}</span></div><button type="button" className="outline-button" onClick={()=>restoreStudyNoteVersionFromHistory(snapshot.id)}>Restore this version</button></div>
+                <div className="study-note-history-counts">{Object.values(counts).map(item=><span key={item.label}>{item.label}: {item.words} words</span>)}</div>
+                <details className="study-note-history-preview"><summary>Preview saved notes</summary>{stages.map(item=><section key={item.id}><strong>{item.label}</strong><p>{snapshot.sections[item.id] || 'No notes in this section.'}</p></section>)}</details>
+              </article>;
+            })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
+            <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
+          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><p className="study-prompt-hint">Choose a prompt to add a stage-specific heading and guiding question to your notes. Write your own answer beneath the question; your existing notes are preserved.</p><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => {
+              const existing = notesByStage[stage] || '';
+              const selection = studyNoteSelectionRef.current;
+              const start = selection ? selection.start : existing.length;
+              const end = selection ? selection.end : start;
+              const insertion = insertStructuredPromptAtSelection(existing, start, end, prompt.text);
+              studyNoteSelectionRef.current = { start: insertion.caret, end: insertion.caret };
+              updateStudyNote(insertion.value);
+              window.requestAnimationFrame(() => {
+                const textarea = studyNoteTextareaRef.current;
+                if (!textarea) return;
+                textarea.focus({ preventScroll: true });
+                textarea.setSelectionRange(insertion.caret, insertion.caret);
+              });
+            }}>{prompt.label}</button>)}</div></details>
+          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={stageGuide[stage].notePlaceholder(book + ' ' + chapter)}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
+          {stage === 'observe' && <section className="observations-made-panel" aria-label="Bible Reader verse and phrase markups">
             <div className="observations-made-heading">
-              <div><span className="eyebrow">TEXTUAL OBSERVATIONS</span><h3>Observations made</h3><p>Verse and phrase markings recorded for {book} {chapter}. Your written Observation notes remain separate below.</p></div>
-              <span className="observations-made-count">{passageObservations.length} recorded</span>
+              <div><span className="eyebrow">VERSE MARKUPS</span><h3>Marked verses and phrases</h3><p>These are the verses and phrases you highlighted in the Bible Reader. Use them as reference points when writing your observations in your own words; the markings do not replace your notes.</p></div>
+              <span className="observations-made-count">{passageObservations.length} markings</span>
             </div>
             {passageObservations.length > 0 ? <ul className="observations-made-list">
               {passageObservations.map(entry => <li key={entry.id}>
@@ -1741,13 +2475,15 @@ export default function App() {
                 </div>
               </li>)}
             </ul> : <div className="observations-made-empty">
-              <p>No verse or phrase observations have been marked for this passage yet.</p>
-              <p>Select a verse or highlight a phrase in the Bible Reader, then choose an observation category. This panel will list those markings here; it will not treat quoted Scripture or unclassified notes as completed observations.</p>
-              <button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible reader</button>
+              <p>No verse or phrase markings have been recorded for this passage yet.</p>
+              <p>In the Bible Reader, select a verse or highlight a phrase and assign an observation category. You can still write your observations below without making any markups.</p>
+              <button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible reader to mark the text</button>
             </div>}
           </section>}
           {earlierStageEvidence.length > 0 && <div className="evidence-strip"><div><i className="evidence-dot"/>Earlier-stage notes available</div><button className="text-button" type="button" onClick={() => setShowEvidence(v=>!v)}>{showEvidence ? 'Hide' : 'Review'}</button></div>}
           {showEvidence && <div className="guidance-content">{earlierStageEvidence.map(item => <p key={item.stage}><strong>{stages.find(stageItem => stageItem.id === item.stage)?.label || item.stage}:</strong> {item.text}</p>)}</div>}
+          <details className="advanced-study-tools">
+            <summary><span><strong>Advanced research and evidence tools</strong><small>Source records, claim synthesis, evidence balance and verification</small></span><b>{currentPassageEvidence.length} saved record{currentPassageEvidence.length === 1 ? '' : 's'}</b></summary>
           <section className="evidence-manager" aria-label="Evidence manager">
             <div className="evidence-manager-heading"><div><strong>Evidence manager</strong><p>Connect a statement in your study to the Scripture or research that supports it.</p></div><span>{currentPassageEvidence.length} saved</span></div>
             <div className="evidence-manager-form">
@@ -1851,28 +2587,7 @@ export default function App() {
             </div>
             <small className="evidence-manager-disclaimer">Preview only: records are stored in this browser, separately from production study data. Source accuracy and interpretation remain the researcher’s responsibility.</small>
           </section>
-          <div className="active-study-notes-toolbar">
-            <label className="active-study-notes-label" htmlFor="active-study-notes">YOUR {current.label.toUpperCase()} NOTES</label>
-            <div className="active-study-note-controls">
-              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.max(15,value-1))} aria-label="Decrease notes text size" title="Decrease text size">A−</button>
-              <button className="tool-button" type="button" onClick={() => setNotesFontSize(value => Math.min(26,value+1))} aria-label="Increase notes text size" title="Increase text size">A+</button>
-              <button className="tool-button" type="button" onClick={() => {setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button>
-              <button className="outline-button notes-expand-button" type="button" onClick={() => setNotesExpanded(value => !value)} aria-expanded={notesExpanded}>{notesExpanded ? 'Collapse editor' : 'Expand editor'}</button>
-            </div>
-          </div>{showNoteHistory && <section id="study-note-history-panel" className="study-note-history" aria-label="Study note history">
-            <div className="study-note-history-heading"><div><strong>Study Note History · {book} {chapter}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
-            {noteHistoryNotice && <p className="study-note-history-notice" role="status">{noteHistoryNotice}</p>}
-            {noteVersionHistory.length ? <div className="study-note-history-list">{noteVersionHistory.map((snapshot,index)=>{
-              const counts=countStudyNoteVersionWords(snapshot);
-              return <article className="study-note-history-item" key={snapshot.id}>
-                <div className="study-note-history-item-heading"><div><strong>{new Date(snapshot.savedAt).toLocaleString()}</strong><span>Version {noteVersionHistory.length-index} · Active stage: {stages.find(item=>item.id===snapshot.activeStage)?.label || 'Observe'}</span></div><button type="button" className="outline-button" onClick={()=>restoreStudyNoteVersionFromHistory(snapshot.id)}>Restore this version</button></div>
-                <div className="study-note-history-counts">{Object.values(counts).map(item=><span key={item.label}>{item.label}: {item.words} words</span>)}</div>
-                <details className="study-note-history-preview"><summary>Preview saved notes</summary>{stages.map(item=><section key={item.id}><strong>{item.label}</strong><p>{snapshot.sections[item.id] || 'No notes in this section.'}</p></section>)}</details>
-              </article>;
-            })}</div> : <p className="study-note-history-empty">No earlier note versions have been saved for this passage yet. A dated snapshot is created as you edit; the current notes are also protected before any restoration.</p>}
-            <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
-          </section>}<details className="study-prompt-picker"><summary>Insert a structured study prompt</summary><div className="study-prompt-options">{stagePromptTemplates[stage].map(prompt => <button key={prompt.label} type="button" onClick={() => { const existing = notesByStage[stage] || ''; const separator = existing.trim() ? (existing.endsWith('\\n') ? '\\n' : '\\n\\n') : ''; updateStudyNote(existing+separator+prompt.text); }}>{prompt.label}</button>)}</div></details>
-          <textarea id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => updateStudyNote(event.target.value)} placeholder={'Record your '+current.label.toLowerCase()+' notes for '+book+' '+chapter+'…'}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
+          </details>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
         </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>
           {bible?.verses.length ? bible.verses.map(verse => {
@@ -1899,16 +2614,29 @@ export default function App() {
           <div><div className="eyebrow">INDUCTIVE STUDY <span>•</span> {bookInfo.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT'}</div><h1>{book} <em>{chapter}</em></h1><p>{book === 'Genesis' && chapter === 1 ? 'Creation · The beginning of all things' : 'Read the passage carefully before recording your study.'}</p></div>
           <div className="heading-actions">
             <label className="control-label" htmlFor="translation-select">TRANSLATION</label>
-            <select id="translation-select" className="reading-select" value={translation} onChange={event => setTranslation(event.target.value as BibleTranslation)}>
+            <select id="translation-select" className="reading-select" value={translation} onChange={event => {
+              const nextTranslation = event.target.value as BibleTranslation;
+              writeSavedPassage({ book, chapter, translation: nextTranslation });
+              setTranslation(nextTranslation);
+            }}>
               {BIBLE_TRANSLATIONS.map(value => <option key={value} value={value}>{value}</option>)}
             </select>
             <label className="control-label" htmlFor="book-select">BOOK</label>
-            <select id="book-select" className="reading-select book-select" value={book} onChange={event => { setBook(event.target.value); setChapter(1); }}>
+            <select id="book-select" className="reading-select book-select" value={book} onChange={event => {
+              const nextBook = event.target.value;
+              writeSavedPassage({ book: nextBook, chapter: 1, translation });
+              setBook(nextBook);
+              setChapter(1);
+            }}>
               <optgroup label="Old Testament">{BIBLE_BOOKS.filter(item => item.testament === 'OT').map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</optgroup>
               <optgroup label="New Testament">{BIBLE_BOOKS.filter(item => item.testament === 'NT').map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</optgroup>
             </select>
             <label className="control-label" htmlFor="chapter-select">CHAPTER</label>
-            <select id="chapter-select" className="reading-select chapter-select" value={chapter} onChange={event => setChapter(Number(event.target.value))}>
+            <select id="chapter-select" className="reading-select chapter-select" value={chapter} onChange={event => {
+              const nextChapter = Number(event.target.value);
+              writeSavedPassage({ book, chapter: nextChapter, translation });
+              setChapter(nextChapter);
+            }}>
               {Array.from({ length: bookInfo.chapters }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}
             </select>
             <button className="primary-button open-study-workspace" type="button" onClick={() => setView('study')}>Open study workspace <Icon name="chevron"/></button>
@@ -2047,7 +2775,7 @@ export default function App() {
               {!loadingBible && bibleError && <div className="reader-error" role="alert"><strong>Scripture could not be loaded.</strong><p>{bibleError}</p><button className="outline-button" type="button" onClick={() => setReaderReload(value => value + 1)}>Try again</button></div>}
               {!loadingBible && !bibleError && bible?.verses.map(verse => {
                 const tags = previewMarkup[passageDraftKey]?.[String(verse.number)] || [];
-                return <div key={verse.number} role="button" tabIndex={0} className={selectedVerseNumbers.includes(verse.number)?'verse selected-verse':'verse'} aria-pressed={selectedVerseNumbers.includes(verse.number)} onKeyDown={event=>{if((event.target as HTMLElement).closest('.strongs-token'))return;if(event.key==='Enter'||event.key===' '){event.preventDefault();if(event.shiftKey && verseSelectionAnchorRef.current !== null){setSelectedVerseNumbers(selectVerseRange(verseSelectionAnchorRef.current,verse.number));}else{setSelectedVerseNumbers(current => toggleVerseSelection(current,verse.number));verseSelectionAnchorRef.current=verse.number;}setShowAddToStudy(false);setReaderNotice('');}}} onClick={(event)=>{if((event.target as HTMLElement).closest('.strongs-token'))return;if(event.shiftKey && verseSelectionAnchorRef.current !== null){setSelectedVerseNumbers(selectVerseRange(verseSelectionAnchorRef.current,verse.number));}else{setSelectedVerseNumbers(current => toggleVerseSelection(current,verse.number));verseSelectionAnchorRef.current=verse.number;}setShowAddToStudy(false);setReaderNotice('');}}><span>{verse.number}</span><p onMouseUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected)setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}} onKeyUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected)setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}}>{renderVerseWithAnnotations(verse.text, bible?.annotations?.[String(verse.number)] || [], showStrongs, previewWordMarkup[passageDraftKey]?.[String(verse.number)] || [], (start, end) => {
+                return <div key={verse.number} className={selectedVerseNumbers.includes(verse.number)?'verse selected-verse':'verse'}><button type="button" className="verse-number" aria-label={'Select verse ' + verse.number} aria-pressed={selectedVerseNumbers.includes(verse.number)} onClick={event=>{if(event.shiftKey && verseSelectionAnchorRef.current !== null){setSelectedVerseNumbers(selectVerseRange(verseSelectionAnchorRef.current,verse.number));}else{setSelectedVerseNumbers(current => toggleVerseSelection(current,verse.number));verseSelectionAnchorRef.current=verse.number;}setSelectedTextMarkup(null);window.getSelection()?.removeAllRanges();setShowAddToStudy(false);setReaderNotice('');}}>{verse.number}</button><p onMouseUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected){setSelectedVerseNumbers([]);verseSelectionAnchorRef.current=null;setShowAddToStudy(false);setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}}} onKeyUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected){setSelectedVerseNumbers([]);verseSelectionAnchorRef.current=null;setShowAddToStudy(false);setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}}}>{renderVerseWithAnnotations(verse.text, bible?.annotations?.[String(verse.number)] || [], showStrongs, previewWordMarkup[passageDraftKey]?.[String(verse.number)] || [], (start, end) => {
                   setPreviewWordMarkup(previous => {
                     const passage = { ...(previous[passageDraftKey] || {}) };
                     const remaining = (passage[String(verse.number)] || []).filter(range => range.end <= start || range.start >= end);
@@ -2067,9 +2795,28 @@ export default function App() {
               <div className="verse-action-buttons">
                 <button type="button" className="verse-action primary" onClick={() => void copySelectedVerse()}><span aria-hidden="true">▢</span>{selectedVerseRecords.length === 1 ? "Copy verse" : "Copy verses"}</button>
                 <button type="button" className="verse-action" onClick={() => setShowAddToStudy(value => !value)} disabled={!selectedVerseRecord}><span aria-hidden="true">＋</span>Add to study</button>
+                <button type="button" className="verse-action" onClick={() => void openReaderCrossReferences()} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} aria-expanded={showReaderCrossReferences} title="Show standard Scripture references for the selected verse"><span aria-hidden="true">↔</span>Cross references</button>
                 <button type="button" className="verse-action" onClick={openVerseCrossReference} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} title={selectedVerseRecords.length > 1 ? "Link passage is available when one verse is selected." : "Link selected verse to another passage"}><span aria-hidden="true">↗</span>{selectedVerseRecords.length > 1 ? "Link one verse" : "Link passage"}</button>
                 <label className="observation-category-control">Observation type<select className="reading-select" value={observationCategory} onChange={event => setObservationCategory(event.target.value)}><option>General observation</option><option>Repeated word or phrase</option><option>Command or instruction</option><option>Promise</option><option>Contrast or comparison</option><option>Question</option><option>Cause and effect</option><option>Connecting word</option><option>Person, action or response</option><option>Structure</option></select></label><button type="button" className="verse-action" onClick={addVerseAsObservation} disabled={!selectedVerseRecord}><span aria-hidden="true">✎</span>Add observation</button>
               </div>
+              {showReaderCrossReferences && <section className="add-to-study-panel reader-cross-reference-panel" aria-label={'Cross references for '+selectedVerseCitation}>
+                <div><strong>Cross references · {selectedVerseCitation}</strong><button type="button" className="text-button" onClick={() => setShowReaderCrossReferences(false)}>Close</button></div>
+                {readerCrossReferenceStatus === 'loading' && <p role="status">Loading related Scripture passages…</p>}
+                {readerCrossReferenceStatus === 'error' && <p role="alert">Cross references could not be loaded. You can try again.</p>}
+                {readerCrossReferenceStatus === 'loaded' && (() => {
+                  const rows = readerCrossReferenceRows;
+                  const links = rows.flatMap(row => row.references.map(ref => ({row,ref})));
+                  return links.length ? <><div className="standard-reference-links">{links.map(({row,ref},index)=><button type="button" key={row.id+'-'+index} onClick={() => {
+                    if (ref.book === book && ref.chapter === chapter) {
+                      if (ref.verse !== null) { setSelectedVerseNumbers(Array.from({length:(ref.endVerse || ref.verse)-ref.verse+1},(_,i)=>ref.verse!+i)); verseSelectionAnchorRef.current=ref.verse; }
+                    } else {
+                      referenceNavigationRef.current={book:ref.book,chapter:ref.chapter,start:ref.verse || 1,end:ref.endVerse || ref.verse || 1};
+                      setBook(ref.book); setChapter(ref.chapter);
+                    }
+                    setShowReaderCrossReferences(false);
+                  }}>{ref.label}</button>)}</div><p>These are textual links, not conclusions. Read each passage in its own context.</p></> : <p>No standard cross-references are listed for this verse.</p>;
+                })()}
+              </section>}
               {showAddToStudy && <div className="add-to-study-panel">
                 <div><strong>Add {selectedVerseRecords.length === 1 ? 'verse' : selectedVerseRecords.length + ' verses'} · {selectedVerseCitation} to a study</strong><button type="button" className="text-button" onClick={() => setShowAddToStudy(false)}>Close</button></div>
                 <label htmlFor="add-verse-study-target">Choose a study</label>
@@ -2085,12 +2832,70 @@ export default function App() {
             <div className="reader-footer"><span>Text source: {bible?.source || 'Bible text provider'} · Strong’s annotations are {showStrongs ? 'on' : 'off'}.</span></div>
               </div>
             </div>
+            {selectedTextMarkup && <div className="selected-text-markup-dock" role="region" aria-label="Quick markup for selected Scripture text">
+              <div className="selected-text-markup-heading">
+                <div className="selected-text-markup-context">
+                  <span className="eyebrow">SELECTED TEXT · {book} {chapter}:{selectedTextMarkup.verse}</span>
+                  <strong>“{selectedTextMarkup.text}”</strong>
+                  <small>Choose a category to mark these words without leaving the passage.</small>
+                </div>
+                <button type="button" className="selected-text-markup-clear" onClick={() => { setSelectedTextMarkup(null); window.getSelection()?.removeAllRanges(); }} aria-label="Clear selected text">Clear ×</button>
+              </div>
+              <div className="selected-text-markup-options" role="toolbar" aria-label="Observation markup categories">
+                {observationMarkupTypes.map(type => {
+                  const active = (previewWordMarkup[passageDraftKey]?.[String(selectedTextMarkup.verse)] || []).some(range =>
+                    range.start === selectedTextMarkup.start && range.end === selectedTextMarkup.end && range.tags.includes(type.id)
+                  );
+                  return <button key={type.id} type="button"
+                    className={active ? 'selected-text-markup-chip active' : 'selected-text-markup-chip'}
+                    aria-pressed={active}
+                    title={type.label + (active ? ' · remove from selected text' : ' · apply to selected text')}
+                    onClick={() => {
+                      setPreviewWordMarkup(previous =>
+                        toggleWordMarkup(previous, passageDraftKey, selectedTextMarkup.verse, selectedTextMarkup.start, selectedTextMarkup.end, type.id)
+                      );
+                      setReaderNotice(type.label + (active ? ' markup removed.' : ' markup applied.'));
+                      setSelectedTextMarkup(null);
+                      window.getSelection()?.removeAllRanges();
+                    }}>
+                    <span className="markup-symbol">{type.symbol}</span>{type.label}
+                  </button>;
+                })}
+              </div>
+            </div>}
             {selectedMorphology || lexiconLoading || lexiconError || lexicon ? <section className={lexiconExpanded ? 'lexicon-panel word-study-sheet expanded' : 'lexicon-panel word-study-sheet'} aria-live="polite" aria-label="Strong's lexicon entry">
               <button type="button" className="word-study-handle" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}><span aria-hidden="true"/><span>{lexiconExpanded ? 'Show less' : 'Expand word study'}</span></button>
-              <div className="lexicon-heading"><div><span className="eyebrow">WORD STUDY · {lexicon?.id || 'LOADING'}</span><h3>{lexiconWord}</h3></div><div className="word-study-heading-actions"><button className="word-study-expand-button" type="button" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}>{lexiconExpanded ? 'Collapse' : 'Expand'}</button><button className="tool-button" type="button" onClick={() => { lexiconRequestRef.current += 1; setLexicon(null); setSelectedMorphology(null); setLexiconError(''); setLexiconWord(''); setLexiconLoading(false); setLexiconExpanded(false); }} aria-label="Close lexicon entry">×</button></div></div>
+              <div className="lexicon-heading"><div><span className="eyebrow">WORD STUDY · {lexicon?.id || 'LOADING'}</span><h3>{lexiconWord}</h3></div><div className="word-study-heading-actions"><button className="word-study-expand-button" type="button" onClick={() => setLexiconExpanded(value => !value)} aria-expanded={lexiconExpanded}>{lexiconExpanded ? 'Collapse' : 'Expand'}</button><button className="tool-button" type="button" onClick={() => { lexiconRequestRef.current += 1; lexiconOccurrencesRequestRef.current += 1; pendingLexiconOccurrenceNavigationRef.current = null; setLexicon(null); setLexiconHistory([]); setSelectedMorphology(null); setLexiconError(''); setLexiconWord(''); setLexiconLoading(false); setLexiconOccurrences([]); setLexiconOccurrencesStatus('idle'); setLexiconOccurrencesError(''); setLexiconOccurrencesVisibleCount(30); setLexiconExpanded(false); }} aria-label="Close lexicon entry">×</button></div></div>
+              {lexiconHistory.length > 0 && <button type="button" className="lexicon-back-link" onClick={returnToPreviousLexicon}>← Back to {lexiconHistory[lexiconHistory.length - 1].entry.id} · {lexiconHistory[lexiconHistory.length - 1].entry.lemma}</button>}
               {lexiconLoading && <p className="lexicon-status">Loading verified lexicon data…</p>}
               {lexiconError && <p className="lexicon-error" role="alert">{lexiconError}</p>}
-              {selectedMorphologyLabel && <section className="morphology-explainer" aria-label="Grammar and morphology explanation"><div className="morphology-explainer-heading"><div><span className="eyebrow">WORD FORM · PLAIN-LANGUAGE GUIDE</span><h4>Understanding the grammar</h4></div><span className="morphology-language">{selectedMorphology?.language || 'Original language'}</span></div><p className="morphology-raw">{selectedMorphologyLabel}</p>{selectedMorphologyExplanation.length ? <div className="morphology-term-list">{selectedMorphologyExplanation.map((item,index)=><article className="morphology-term" key={item.title + index}><strong>{item.term} <span>— {item.title}</span></strong><p>{item.explanation}</p></article>)}</div> : <p className="morphology-unavailable">A plain-language explanation is not yet available for this particular parsing label. The original morphology label is shown above.</p>}<p className="morphology-caution">Grammar identifies the form; it does not by itself settle the meaning of the verse. Check the verb, clause, author’s argument and wider context before drawing an interpretation.</p></section>}{selectedMorphology && !selectedMorphologyLabel && <div className="morphology-unavailable">This KJV source provides a Strong’s number for the selected word, but not its occurrence morphology. <button type="button" className="text-button" onClick={() => { lexiconRequestRef.current += 1; setTranslation('BSB'); setLexicon(null); setSelectedMorphology(null); setLexiconWord(''); setLexiconError(''); setLexiconLoading(false); }}>Open this passage in BSB interlinear</button> to inspect source-backed word morphology.</div>}{lexicon && <><div className="lexicon-meta"><strong>{lexicon.lemma}</strong><span>{lexicon.transliteration}</span><span>{lexicon.partOfSpeech}</span></div><p className="lexicon-gloss">{lexicon.gloss}</p>{lexicon.senses.map((sense,index)=><div className="lexicon-sense" key={index}><strong>{sense.gloss}</strong><p>{sense.definition}</p></div>)}{selectedMorphology && !canSaveCurrentWordStudy && <p className="lexicon-status" role="status">Saving requires the original-language word form, language, grammatical parsing and matching verse offsets. For a Strong’s tag without these details, open this passage in BSB interlinear and select the word there.</p>}{wordStudyNotice && <p className="lexicon-status" role="status">{wordStudyNotice}</p>}<div className="lexicon-evidence-actions"><a href={lexicon.sourceUrl} target="_blank" rel="noopener noreferrer">{lexicon.source} · Open source record</a><button type="button" className="outline-button" onClick={saveCurrentWordStudy} disabled={!canSaveCurrentWordStudy || currentWordStudySaved}>{currentWordStudySaved ? 'Saved to Word Studies' : 'Save to Word Studies'}</button><button type="button" className="outline-button" onClick={attachLexiconEvidence}>Attach to Evidence Manager</button></div></>}
+              {selectedMorphologyLabel && <section className="morphology-explainer" aria-label="Grammar and morphology explanation"><div className="morphology-explainer-heading"><div><span className="eyebrow">WORD FORM · PLAIN-LANGUAGE GUIDE</span><h4>Understanding the grammar</h4></div><span className="morphology-language">{selectedMorphology?.language || 'Original language'}</span></div><p className="morphology-raw">{selectedMorphologyLabel}</p>{selectedMorphologyExplanation.length ? <div className="morphology-term-list">{selectedMorphologyExplanation.map((item,index)=><article className="morphology-term" key={item.title + index}><strong>{item.term} <span>— {item.title}</span></strong><p>{item.explanation}</p></article>)}</div> : <p className="morphology-unavailable">A plain-language explanation is not yet available for this particular parsing label. The original morphology label is shown above.</p>}<p className="morphology-caution">Grammar identifies the form; it does not by itself settle the meaning of the verse. Check the verb, clause, author’s argument and wider context before drawing an interpretation.</p></section>}{selectedMorphology && !selectedMorphologyLabel && <div className="morphology-unavailable">This KJV source provides a Strong’s number for the selected word, but not its occurrence morphology. <button type="button" className="text-button" onClick={() => { lexiconRequestRef.current += 1; setTranslation('BSB'); setLexicon(null); setSelectedMorphology(null); setLexiconWord(''); setLexiconError(''); setLexiconLoading(false); }}>Open this passage in BSB interlinear</button> to inspect source-backed word morphology.</div>}{lexicon && <><div className="lexicon-meta"><strong>{lexicon.lemma}</strong><span>{lexicon.transliteration}</span><span>{lexicon.partOfSpeech}</span>{lexicon.language && <span className="lexicon-language-label">{lexicon.language}</span>}</div><p className="lexicon-gloss">{lexicon.gloss}</p>{lexicon.senses.map((sense,index)=><div className="lexicon-sense" key={index}><strong>{sense.gloss}</strong><p>{splitLexiconDefinition(sense.definition, lexicon.id).map((segment,segmentIndex) => segment.type === 'strongs' && segment.id ? <button type="button" className="lexicon-reference-inline" key={segmentIndex} onClick={() => void openReferencedLexicon(segment.id!)} title={'Open lexicon entry ' + segment.id}>{segment.id}</button> : <Fragment key={segmentIndex}>{segment.text}</Fragment>)}</p></div>)}{lexiconReferencedStrongNumbers.length > 0 && <section className="lexicon-related-references" aria-label="Strong's entries cited in this definition"><div><strong>Other Strong’s entries cited</strong><span>Open a cited dictionary entry</span></div><div className="lexicon-related-reference-list">{lexiconReferencedStrongNumbers.map(id => <button key={id} type="button" onClick={() => void openReferencedLexicon(id)}>{id}</button>)}</div></section>}<section className="lexicon-occurrences" aria-label="Scripture occurrences">
+                <div className="lexicon-occurrences-heading">
+                  <div><strong>Scripture occurrences</strong><span>Find this Strong’s entry throughout the Bible without leaving IBS.</span></div>
+                  {lexiconOccurrencesStatus === 'idle' && <button type="button" className="outline-button" onClick={() => void findLexiconOccurrences()}>Find occurrences</button>}
+                  {lexiconOccurrencesStatus === 'error' && <button type="button" className="outline-button" onClick={() => void findLexiconOccurrences()}>Try again</button>}
+                </div>
+                {lexiconOccurrencesStatus === 'loading' && <p className="lexicon-status">Loading verified occurrences from the BSB interlinear index…</p>}
+                {lexiconOccurrencesError && <p className="lexicon-error" role="alert">{lexiconOccurrencesError}</p>}
+                {lexiconOccurrencesStatus === 'loaded' && (lexiconOccurrences.length ? <>
+                  <p className="lexicon-occurrences-count">{lexiconOccurrences.length.toLocaleString()} tagged word occurrences in {lexiconOccurrencePassageCount.toLocaleString()} verses.</p>
+                  <ul className="lexicon-occurrence-list">
+                    {lexiconOccurrences.slice(0, lexiconOccurrencesVisibleCount).map((occurrence, index) => {
+                      const occurrenceBook = BIBLE_BOOKS.find(item => item.helloAoId === occurrence.bookId)?.name || occurrence.bookId;
+                      const isRtl = occurrence.language === 'hebrew' || occurrence.language === 'aramaic';
+                      return <li key={occurrence.bookId + '-' + occurrence.chapter + '-' + occurrence.verse + '-' + (occurrence.position ?? index)}>
+                        <button type="button" onClick={() => openLexiconOccurrence(occurrence)}>
+                          <strong>{occurrenceBook} {occurrence.chapter}:{occurrence.verse}</strong>
+                          <span className={isRtl ? 'lexicon-occurrence-original rtl' : 'lexicon-occurrence-original'} dir={isRtl ? 'rtl' : 'ltr'}>{occurrence.originalText || 'Original form not supplied'}</span>
+                          <small>{[occurrence.transliteration, occurrence.language, occurrence.parsing].filter(Boolean).join(' · ')}</small>
+                        </button>
+                      </li>;
+                    })}
+                  </ul>
+                  {lexiconOccurrencesVisibleCount < lexiconOccurrences.length && <button type="button" className="text-button lexicon-occurrences-more" onClick={() => setLexiconOccurrencesVisibleCount(count => Math.min(count + 30, lexiconOccurrences.length))}>Show {Math.min(30, lexiconOccurrences.length - lexiconOccurrencesVisibleCount)} more occurrences</button>}
+                </> : <p className="lexicon-status">No matching Strong’s occurrences were found in the published BSB interlinear index.</p>)}
+                <p className="lexicon-occurrences-source">Occurrence data: Berean Standard Bible Interlinear · Public domain. The list follows the Strong’s identifiers supplied by that source and does not replace contextual interpretation.</p>
+              </section>{selectedMorphology && !canSaveCurrentWordStudy && <p className="lexicon-status" role="status">Saving requires the original-language word form, language, grammatical parsing and matching verse offsets. For a Strong’s tag without these details, open this passage in BSB interlinear and select the word there.</p>}{wordStudyNotice && <p className="lexicon-status" role="status">{wordStudyNotice}</p>}<div className="lexicon-evidence-actions"><a href={lexicon.sourceUrl} target="_blank" rel="noopener noreferrer">{lexicon.source} · Open source record</a><button type="button" className="outline-button" onClick={saveCurrentWordStudy} disabled={!canSaveCurrentWordStudy || currentWordStudySaved}>{currentWordStudySaved ? 'Saved to Word Studies' : 'Save to Word Studies'}</button><button type="button" className="outline-button" onClick={attachLexiconEvidence}>Attach to Evidence Manager</button></div></>}
             </section> : null}
 
             <div className="reader-notice" role="status" aria-live="polite">{readerNotice}</div>
@@ -2376,12 +3181,205 @@ export default function App() {
               <p className="study-note-history-footnote">History is stored with this passage in the browser preview and is included in full workspace backups. Restoring changes only the four stage notes and active stage; Scripture markup, evidence, claims, cross-references and research dossiers are left unchanged.</p>
             </section>}
             <div className="editor-heading"><label htmlFor="study-notes">STUDY NOTES</label><div className="editor-tools"><button className="tool-button" type="button" onClick={()=>setNotesFontSize(v=>Math.max(15,v-1))} aria-label="Decrease notes text size">A−</button><button className="tool-button" type="button" onClick={()=>setNotesFontSize(v=>Math.min(24,v+1))} aria-label="Increase notes text size">A+</button><button className="tool-button" type="button" onClick={()=>{setShowNoteHistory(value=>!value);setNoteHistoryNotice('');}} aria-expanded={showNoteHistory} aria-controls="study-note-history-panel" title="View and restore earlier versions of all four stage notes">History{noteVersionHistory.length ? ' ('+noteVersionHistory.length+')' : ''}</button><button className="tool-button notes-expand-button" type="button" onClick={()=>setNotesExpanded(value=>!value)} aria-expanded={notesExpanded}>{notesExpanded?'Collapse editor':'Expand editor'}</button><span>{wordCount} words</span></div></div>
-            <textarea id="study-notes" className={notesExpanded?'notes-textarea-expanded':''} style={{fontSize: notesFontSize}} value={note} onChange={e=>updateStudyNote(e.target.value)} placeholder={'Begin your '+current.label.toLowerCase()+' notes here…\n\nUse Cloud sync to connect this preview to the isolated Azure SQL study store.'}/>
-            <div className="editor-footer"><span>{draftSaveStatus === 'saving' ? 'Saving preview draft…' : draftSaveStatus === 'saved' ? 'Auto-saved in this browser · cloud status shown above' : 'Browser storage unavailable · draft not saved'}</span><span>Text size {notesFontSize}px</span></div>
+            <textarea id="study-notes" className={notesExpanded?'notes-textarea-expanded':''} style={{fontSize: notesFontSize}} value={note} onChange={e=>updateStudyNote(e.target.value)} placeholder={'Begin your '+current.label.toLowerCase()+' notes here…\n\nUse Cloud sync to connect this study workspace to your secure cloud storage.'}/>
+            <div className="editor-footer"><span>{draftSaveStatus === 'saving' ? 'Saving study notes…' : draftSaveStatus === 'saved' ? 'Auto-saved in this browser · cloud status shown above' : 'Browser storage unavailable · draft not saved'}</span><span>Text size {notesFontSize}px</span></div>
             <div className="stage-footer"><button className="outline-button" type="button" onClick={()=>move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={()=>move(1)} disabled={stage==='apply'}>Continue to next stage <Icon name="chevron"/></button></div>
           </section>
         </div>
       </div>}
+      {showWorkspaceIntroduction && <div className="ibs-intro-overlay">
+        <section className="ibs-intro-dialog" role="dialog" aria-modal="true" aria-labelledby="ibs-intro-title" aria-describedby="ibs-intro-description">
+          <header className="ibs-intro-header">
+            <div>
+              <span className="ibs-intro-kicker">INDUCTIVE BIBLE STUDY · WORKSPACE INTRODUCTION</span>
+              <div className="ibs-intro-heading-row"><span className="ibs-intro-step-count">{String(workspaceIntroductionStep + 1).padStart(2, '0')}</span><div><h1 id="ibs-intro-title">{activeWorkspaceIntroductionStep.title}</h1><p id="ibs-intro-description">{activeWorkspaceIntroductionStep.intro}</p></div></div>
+            </div>
+            <button className="ibs-intro-close" type="button" onClick={closeWorkspaceIntroduction} aria-label="Close introduction">×</button>
+          </header>
+          <div className="ibs-intro-progress" role="progressbar" aria-label="Introduction progress" aria-valuemin={1} aria-valuemax={WORKSPACE_INTRODUCTION_STEPS.length} aria-valuenow={workspaceIntroductionStep + 1}>
+            <span style={{ width: ((workspaceIntroductionStep + 1) / WORKSPACE_INTRODUCTION_STEPS.length * 100) + '%' }} />
+          </div>
+          <div className="ibs-intro-body">
+            <nav className="ibs-intro-step-selector" aria-label="Introduction sections">
+              {WORKSPACE_INTRODUCTION_STEPS.map((item, index) => <button key={item.label} type="button" className={index === workspaceIntroductionStep ? 'active' : index < workspaceIntroductionStep ? 'completed' : ''} aria-current={index === workspaceIntroductionStep ? 'step' : undefined} aria-label={'Go to section ' + (index + 1) + ': ' + item.label} onClick={() => setWorkspaceIntroductionStep(index)}><span>{String(index + 1).padStart(2, '0')}</span><small>{item.label}</small></button>)}
+            </nav>
+            <div className="ibs-intro-content">
+              <div className="ibs-intro-content-kicker">{activeWorkspaceIntroductionStep.label} · SECTION {workspaceIntroductionStep + 1} OF {WORKSPACE_INTRODUCTION_STEPS.length}</div>
+              <div className="ibs-intro-feature-grid">
+                {activeWorkspaceIntroductionStep.items.map((item, index) => <article className="ibs-intro-feature" key={item.heading}>
+                  <span className="ibs-intro-feature-number">{String(index + 1).padStart(2, '0')}</span>
+                  <div><h2>{item.heading}</h2><p>{item.text}</p></div>
+                </article>)}
+              </div>
+              <aside className="ibs-intro-tip"><strong>Helpful reminder</strong><p>{activeWorkspaceIntroductionStep.tip}</p></aside>
+            </div>
+          </div>
+          <footer className="ibs-intro-footer">
+            <button className="ibs-intro-skip" type="button" onClick={closeWorkspaceIntroduction}>Close introduction</button>
+            <div className="ibs-intro-footer-actions">
+              <button className="outline-button" type="button" onClick={() => setWorkspaceIntroductionStep(step => Math.max(0, step - 1))} disabled={workspaceIntroductionStep === 0}>Previous</button>
+              {workspaceIntroductionStep < WORKSPACE_INTRODUCTION_STEPS.length - 1
+                ? <button className="primary-button" type="button" onClick={() => setWorkspaceIntroductionStep(step => Math.min(WORKSPACE_INTRODUCTION_STEPS.length - 1, step + 1))}>Next section <Icon name="chevron"/></button>
+                : <button className="primary-button" type="button" onClick={closeWorkspaceIntroduction}>Finish introduction</button>}
+            </div>
+          </footer>
+        </section>
+      </div>}
     </main>
   </div>;
+}
+
+
+/**
+ * Application-wide access boundary. Account and access-request screens remain
+ * available to visitors; the study workspace is mounted only after server
+ * verification confirms an approved tester or configured administrator.
+ */
+function IbsAccessGate({ children }: { children: React.ReactNode }) {
+  const [status, setStatus] = useState<'checking' | 'signed_out' | 'verifying' | 'pending' | 'approved' | 'recovery' | 'password_required' | 'unavailable'>('checking');
+  const [message, setMessage] = useState('');
+  const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>('reset');
+  const [passwordLoginRequired, setPasswordLoginRequired] = useState(false);
+  // Supabase may refresh its access token while the user is working. Keep an
+  // already-approved workspace mounted during that routine recheck so its
+  // reader state and other in-memory UI state are not destroyed.
+  const hasVerifiedAccessRef = useRef(false);
+
+  const verifyAccess = async (accessToken: string) => {
+    if (!hasVerifiedAccessRef.current) setStatus('verifying');
+    setMessage('');
+    try {
+      const adminResponse = await fetch('/api/admin/status', {
+        headers: { Authorization: 'Bearer ' + accessToken },
+        cache: 'no-store'
+      });
+      if (!adminResponse.ok) throw new Error('Your sign-in session could not be verified. Please sign in again.');
+      const admin = await adminResponse.json();
+      if (admin.passwordAuthenticated === false) {
+        hasVerifiedAccessRef.current = false;
+        setPasswordLoginRequired(true);
+        setStatus('password_required');
+        return;
+      }
+      setPasswordLoginRequired(false);
+      if (admin.isAdmin === true) {
+        hasVerifiedAccessRef.current = true;
+        setStatus('approved');
+        return;
+      }
+      const activationResponse = await fetch('/api/account/activate', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + accessToken },
+        cache: 'no-store'
+      });
+      const activation = await activationResponse.json().catch(() => ({}));
+      if (!activationResponse.ok) {
+        if (activationResponse.status === 403) {
+          hasVerifiedAccessRef.current = false;
+          setMessage(activation.error || 'Your account has not yet been approved for the IBS test programme.');
+          setStatus('pending');
+          return;
+        }
+        throw new Error(activation.error || 'Access could not be verified. Please try again.');
+      }
+      hasVerifiedAccessRef.current = true;
+      setStatus('approved');
+    } catch (reason) {
+      hasVerifiedAccessRef.current = false;
+      setMessage(reason instanceof Error ? reason.message : 'Access could not be verified.');
+      setStatus('unavailable');
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    // Capture the recovery type before Supabase processes the one-time URL
+    // and removes its hash fragment from the browser address.
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const queryParams = new URLSearchParams(window.location.search);
+    const initialAuthType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
+    const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : ['recovery', 'reset'].includes(initialAuthType || '') ? 'reset' : null;
+    const recoveryLinkDetected = initialRecoveryPurpose !== null;
+    let skipInitialRecoverySession = recoveryLinkDetected;
+    if (initialRecoveryPurpose) {
+      setRecoveryPurpose(initialRecoveryPurpose || 'reset');
+      setStatus('recovery');
+    }
+
+    fetch('/api/config', { cache: 'no-store' })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.supabaseUrl || !data.supabaseAnonKey) {
+          throw new Error(data.error || 'The IBS sign-in service is not configured.');
+        }
+        if (cancelled) return;
+        const supabase = getIbsSupabaseClient(data.supabaseUrl, data.supabaseAnonKey);
+
+        // Subscribe before getSession(): processing a recovery URL can emit
+        // PASSWORD_RECOVERY during Supabase initialisation.
+        const listener = supabase.auth.onAuthStateChange((event, session) => {
+          if (cancelled) return;
+          if (event === 'PASSWORD_RECOVERY') {
+            hasVerifiedAccessRef.current = false;
+            setRecoveryPurpose('reset');
+            setStatus('recovery');
+            return;
+          }
+          if (event === 'INITIAL_SESSION') return;
+          if (session?.access_token) {
+            if (skipInitialRecoverySession) return;
+            void verifyAccess(session.access_token);
+          } else {
+            skipInitialRecoverySession = false;
+            hasVerifiedAccessRef.current = false;
+            setStatus('signed_out');
+            setMessage('');
+          }
+        });
+        unsubscribe = () => listener.data.subscription.unsubscribe();
+
+        const result = await supabase.auth.getSession();
+        if (result.error) throw new Error(result.error.message);
+        if (cancelled) return;
+        if (recoveryLinkDetected) {
+          setRecoveryPurpose(initialRecoveryPurpose);
+          setStatus('recovery');
+        } else if (result.data.session?.access_token) {
+          await verifyAccess(result.data.session.access_token);
+        } else {
+          setStatus('signed_out');
+        }
+      })
+      .catch(reason => {
+        if (!cancelled) {
+          setMessage(reason instanceof Error ? reason.message : 'The IBS sign-in service is unavailable.');
+          setStatus('unavailable');
+        }
+      });
+    return () => { cancelled = true; unsubscribe?.(); };
+  }, []);
+
+  if (status === 'approved') return <>{children}</>;
+  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose}/></main>;
+  if (status === 'checking' || status === 'verifying') {
+    return <main className="release-page account-page"><section className="release-card account-auth-card"><h1>Verifying IBS access</h1><p>Please wait while your account and test-programme approval are checked.</p></section></main>;
+  }
+  return <main className="release-page account-page">
+    {status === 'pending' && <section className="release-card account-auth-card" role="status">
+      <div className="eyebrow">TEST USER ACCESS</div><h1>Access pending approval</h1>
+      <p>{message || 'Your account is signed in, but it is not approved to use the IBS workspace.'}</p>
+      <p>The study workspace remains locked until an administrator approves your test account.</p>
+    </section>}
+    {status === 'unavailable' && <section className="release-card account-auth-card" role="alert">
+      <div className="eyebrow">ACCOUNT VERIFICATION</div><h1>IBS access could not be verified</h1>
+      <p>{message}</p><p>Please refresh the page or sign in again. The workspace will remain locked.</p>
+    </section>}
+    {passwordLoginRequired && <section className="release-card account-auth-card" role="status"><div className="eyebrow">PASSWORD SIGN-IN REQUIRED</div><h1>Use your email and password</h1><p>The IBS workspace does not accept magic-link or email-code sign-ins. Sign out, then sign in with your email address and password. If you have not set a password, use Reset password first.</p></section>}
+    <AccountPage />
+  </main>;
+}
+
+export default function App() {
+  return <IbsAccessGate><WorkspaceApp /></IbsAccessGate>;
 }

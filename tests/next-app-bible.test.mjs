@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { formatCopiedVerses, formatVerseReference } from '../next-app/src/lib/verse-copy-format.mjs';
 import {
   BIBLE_BOOKS,
   fetchBibleChapter,
@@ -513,4 +514,59 @@ test('preview draft persistence discards invalid note history without discarding
   const restored = readPreviewDrafts(storage)['John|1'];
   assert.equal(restored.observe, 'Keep this note');
   assert.equal(restored.versionHistory, undefined);
+});
+
+
+test('Bible Reader keeps verse selection on the verse-number control and text selection independent', () => {
+  const appSource = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  const verseRender = appSource.slice(appSource.indexOf("bible?.verses.map(verse => {"), appSource.indexOf("!bible?.verses.length"));
+  assert.match(verseRender, /<div key=\{verse\.number\} className=\{selectedVerseNumbers\.includes\(verse\.number\)\?['"]verse selected-verse['"]:['"]verse['"]\}>/);
+  assert.match(verseRender, /<button type="button" className="verse-number"[\s\S]*?toggleVerseSelection/);
+  assert.doesNotMatch(verseRender, /<div key=\{verse\.number\} role="button"/);
+  assert.match(verseRender, /onMouseUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
+  assert.match(verseRender, /onKeyUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
+});
+
+
+test('selected verse references compact consecutive numbers into readable ranges', () => {
+  assert.equal(formatVerseReference([1, 2, 3, 4, 5, 6]), '1–6');
+  assert.equal(formatVerseReference([1, 2, 4, 5, 8]), '1–2,4–5,8');
+});
+
+test('copied single verse includes its verse number and full reference after the text', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [{ number: 23, text: 'Then Jesus said to all of them, “If anyone wants to come after Me, he must deny himself and take up his cross daily and follow Me.”' }]),
+    '23 Then Jesus said to all of them, “If anyone wants to come after Me, he must deny himself and take up his cross daily and follow Me.” — Luke 9:23 (BSB)'
+  );
+});
+
+test('copied consecutive verses are numbered on separate lines with one range citation', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [
+      { number: 26, text: 'If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels.' },
+      { number: 24, text: 'For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.' },
+      { number: 25, text: 'What does it profit a man to gain the whole world, yet lose or forfeit his very self?' }
+    ]),
+    '24 For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.\n25 What does it profit a man to gain the whole world, yet lose or forfeit his very self?\n26 If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels. — Luke 9:24–26 (BSB)'
+  );
+});
+
+test('copied non-consecutive verses use an accurate comma-separated reference', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [
+      { number: 26, text: 'Verse twenty-six.' },
+      { number: 24, text: 'Verse twenty-four.' }
+    ]),
+    '24 Verse twenty-four.\n26 Verse twenty-six. — Luke 9:24,26 (BSB)'
+  );
+});
+
+test('cloud sync exposes automatic-save progress and completion status', () => {
+  const cloudSync = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(cloudSync, /Unsaved changes · cloud save scheduled/);
+  assert.match(cloudSync, /Saving changes to cloud/);
+  assert.match(cloudSync, /Saved to cloud · changes are up to date/);
+  assert.match(cloudSync, /Cloud save failed · browser data remains available/);
+  assert.match(app, /cloud-sync-live-status/);
 });

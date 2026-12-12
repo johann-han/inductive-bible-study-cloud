@@ -4,10 +4,13 @@ on:
   pull_request:
     branches:
       - main
+      - "feat/ibs-test-user-onboarding-feedback"
   push:
     branches:
       - main
       - "feat/**"
+      - "fix/**"
+      - ibs-preview
 
 permissions:
   contents: read
@@ -25,9 +28,13 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Audit installed dependencies
+        run: npm audit --audit-level=high
       - name: Type-check next-generation front end
         run: npm run check:next
       - name: Build next-generation front end
         run: npm run build:next
+      - name: Build separate production IBS service
+        run: npm run build:next:production
       - name: Run test suite
         run: npm test

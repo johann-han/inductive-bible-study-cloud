@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildWorkspaceArchive,
+  buildWorkspaceArchive as buildWorkspaceArchiveWithOwner,
   validateWorkspaceArchive,
   planWorkspaceArchiveImport,
   applyWorkspaceArchiveImport,
   WORKSPACE_ARCHIVE_STORES
 } from './workspace-archive.mjs';
+import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
+import { conversationKey } from './ai-guide-storage.mjs';
+
+const TEST_OWNER_ID = '2b5f8c9e-2d3a-4b91-8f11-8f1234567890';
+const buildWorkspaceArchive = (stores, metadata = {}) => buildWorkspaceArchiveWithOwner(stores, { ownerUserId: TEST_OWNER_ID, ...metadata });
 
 const dossierVersion = {
   id: 'version-1', tensionKey: 'Genesis|1::creation', tensionId: 'tension-1',
@@ -62,12 +67,32 @@ test('exports a versioned workspace archive with exact per-store counts', () => 
   const archive = buildWorkspaceArchive(sample(), { exportedAt: '2026-11-17T08:00:00.000Z' });
   const validated = validateWorkspaceArchive(archive);
   assert.equal(archive.format, 'ibs-workspace-archive');
-  assert.equal(archive.archiveVersion, 2);
+  assert.equal(archive.archiveVersion, 4);
   assert.equal(validated.counts.dossierVersions, 1);
   assert.equal(validated.counts.theologicalTensions, 1);
   assert.equal(validated.counts.drafts, 1);
   assert.equal(validated.counts.wordStudies, 1);
-  assert.equal(Object.keys(WORKSPACE_ARCHIVE_STORES).length, 12);
+  assert.equal(Object.keys(WORKSPACE_ARCHIVE_STORES).length, 13);
+});
+
+
+test('exports and restores every supported observation and relationship markup type and colour', () => {
+  const allTags = SCRIPTURE_MARKUP_TYPES.map(type => type.id);
+  const allColours = Object.fromEntries(allTags.map(tag => [tag, '#abcdef']));
+  const stores = {
+    ...sample(),
+    scriptureMarkup: { 'Genesis|1': { '1': allTags } },
+    wordMarkup: { 'Genesis|1': { '1': [{ start: 0, end: 5, tags: allTags }] } },
+    markupColors: allColours
+  };
+
+  const archive = buildWorkspaceArchive(stores, { exportedAt: '2026-12-08T08:00:00.000Z' });
+  const validated = validateWorkspaceArchive(archive);
+
+  assert.deepEqual(validated.stores.markupColors, allColours);
+  assert.deepEqual(validated.stores.scriptureMarkup['Genesis|1']['1'], allTags);
+  assert.deepEqual(validated.stores.wordMarkup['Genesis|1']['1'][0].tags, allTags);
+  assert.equal(allTags.some(tag => tag.startsWith('relationship-')), true);
 });
 
 test('rejects malformed JSON, unsupported versions, count tampering and unknown stores', () => {
@@ -76,6 +101,167 @@ test('rejects malformed JSON, unsupported versions, count tampering and unknown 
   assert.throws(() => validateWorkspaceArchive({ ...archive, archiveVersion: 99 }), /Unsupported/);
   assert.throws(() => validateWorkspaceArchive({ ...archive, counts: { ...archive.counts, evidence: 3 } }), /count/);
   assert.throws(() => validateWorkspaceArchive({ ...archive, stores: { ...archive.stores, surprise: {} } }), /unsupported store/);
+});
+
+
+test('version-4 archives validate and restore AI Guide conversations with account and passage metadata', () => {
+  const userId = TEST_OWNER_ID;
+  const conversations = [{
+    id: conversationKey(userId, 'Colossians', 1, 'BSB'),
+    userId,
+    book: 'Colossians',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [
+      { role: 'user', content: 'What does the repeated contrast contribute?' },
+      { role: 'assistant', content: '**It develops the author’s argument.**' }
+    ]
+  }];
+  const archive = buildWorkspaceArchive({ ...sample(), aiGuideConversations: conversations });
+  const validated = validateWorkspaceArchive(archive);
+  assert.equal(validated.archiveVersion, 4);
+  assert.deepEqual(validated.stores.aiGuideConversations, conversations);
+  assert.equal(validated.counts.aiGuideConversations, 1);
+
+  const current = { ...sample(), aiGuideConversations: [] };
+  const restored = applyWorkspaceArchiveImport(validated, current, {}, 'merge');
+  assert.deepEqual(restored.aiGuideConversations, conversations);
+});
+
+test('AI Guide archive validator rejects cross-account IDs, unsupported translations and unsafe messages', () => {
+  const userId = '2b5f8c9e-2d3a-4b91-8f11-8f1234567890';
+  const valid = {
+    id: conversationKey(userId, 'Colossians', 1, 'BSB'),
+    userId, book: 'Colossians', chapter: 1, translation: 'BSB',
+    messages: [{ role: 'user', content: 'A valid question?' }]
+  };
+  for (const mutate of [
+    item => { item.userId = 'not-a-user-id'; },
+    item => { item.id = conversationKey('3c6f9d0a-4e5b-4c82-9a22-9a2345678901', 'Colossians', 1, 'BSB'); },
+    item => { item.translation = 'UNKNOWN'; },
+    item => { item.messages[0].role = 'system'; },
+    item => { item.messages[0].content = ''; },
+    item => { item.messages[0] = JSON.parse('{"role":"user","content":"safe","__proto__":{"polluted":true}}'); }
+  ]) {
+    const invalid = structuredClone(valid);
+    mutate(invalid);
+    assert.throws(() => buildWorkspaceArchive({ ...sample(), aiGuideConversations: [invalid] }), /unsupported or invalid/);
+  }
+});
+
+test('passage history reuse between different Bible studies is flagged without changing archive records', () => {
+  const reusedObservation = "Paul identifies himself as an apostle of Christ Jesus by God's will. He addresses the saints and faithful believers in Christ at Colossae and gives thanks for their faith and love among the saints.";
+  const drafts = {
+    'Colossians|1': {
+      observe: reusedObservation, interpret: '', doctrine: '', apply: '', activeStage: 'observe',
+      versionHistory: []
+    },
+    'Genesis|1': {
+      observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe',
+      versionHistory: [{
+        id: 'genesis-history-copy',
+        savedAt: '2026-12-07T17:07:33.359Z',
+        activeStage: 'observe',
+        sections: { observe: reusedObservation, interpret: '', doctrine: '', apply: '' }
+      }]
+    }
+  };
+  const archive = buildWorkspaceArchive({ ...sample(), drafts });
+  const validated = validateWorkspaceArchive(archive);
+  assert.equal(validated.warnings.length, 1);
+  assert.equal(validated.warnings[0].code, 'history_matches_other_passage');
+  assert.equal(validated.warnings[0].passageKey, 'Genesis|1');
+  assert.equal(validated.warnings[0].relatedPassageKey, 'Colossians|1');
+  assert.deepEqual(validated.stores.drafts, drafts);
+});
+
+test('passage history integrity scanner does not flag distinct notes or short repeated phrases', () => {
+  const drafts = {
+    'Colossians|1': { observe: 'A sufficiently long current observation about Colossians that is not repeated in the other study.', versionHistory: [] },
+    'Genesis|1': {
+      observe: 'A different current observation about Genesis and its creation sequence.',
+      versionHistory: [{
+        id: 'genesis-history-1',
+        savedAt: '2026-12-07T17:07:33.359Z',
+        activeStage: 'observe',
+        sections: { observe: 'A different historical observation about Genesis and its creation sequence.', interpret: '', doctrine: '', apply: '' }
+      }]
+    }
+  };
+  const validated = validateWorkspaceArchive(buildWorkspaceArchive({ ...sample(), drafts }));
+  assert.deepEqual(validated.warnings, []);
+});
+
+test('existing version-2 and version-3 workspace archives remain importable after the version-4 upgrade', () => {
+  const versionTwo = buildWorkspaceArchive(sample());
+  versionTwo.archiveVersion = 2;
+  delete versionTwo.ownerUserId;
+  const validatedTwo = validateWorkspaceArchive(versionTwo);
+  assert.equal(validatedTwo.archiveVersion, 2);
+  assert.equal(validatedTwo.ownerUserId, null);
+  assert.equal(validatedTwo.counts.drafts, 1);
+
+  const versionThree = buildWorkspaceArchive(sample());
+  versionThree.archiveVersion = 3;
+  delete versionThree.ownerUserId;
+  const validatedThree = validateWorkspaceArchive(versionThree);
+  assert.equal(validatedThree.archiveVersion, 3);
+  assert.equal(validatedThree.ownerUserId, null);
+  assert.equal(validatedThree.counts.drafts, 1);
+});
+
+
+test('version-4 archive owner metadata is required and binds every included AI transcript', () => {
+  const ownedConversation = {
+    id: conversationKey(TEST_OWNER_ID, 'John', 1, 'BSB'),
+    userId: TEST_OWNER_ID,
+    book: 'John',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [{ role: 'user', content: 'Question?' }]
+  };
+  const valid = buildWorkspaceArchive({ ...sample(), aiGuideConversations: [ownedConversation] }, { ownerUserId: TEST_OWNER_ID });
+  assert.equal(valid.archiveVersion, 4);
+  assert.equal(valid.ownerUserId, TEST_OWNER_ID);
+  assert.equal(validateWorkspaceArchive(valid).ownerUserId, TEST_OWNER_ID);
+
+  assert.throws(
+    () => buildWorkspaceArchiveWithOwner(sample(), { ownerUserId: '' }),
+    /valid signed-in account ID/
+  );
+
+  const otherUserId = '3c6f9d0a-4e5b-4c82-9a22-9a2345678901';
+  const conversation = {
+    id: conversationKey(otherUserId, 'John', 1, 'BSB'),
+    userId: otherUserId,
+    book: 'John',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [{ role: 'user', content: 'Question?' }]
+  };
+  assert.throws(
+    () => buildWorkspaceArchive({ ...sample(), aiGuideConversations: [conversation] }),
+    /must belong to the owning account/
+  );
+
+  const tampered = structuredClone(valid);
+  tampered.ownerUserId = otherUserId;
+  assert.throws(() => validateWorkspaceArchive(tampered), /does not belong to the workspace archive owner/);
+});
+
+test('version-3 archives infer their owner from a single account-scoped AI transcript', () => {
+  const conversation = {
+    id: conversationKey(TEST_OWNER_ID, 'Colossians', 1, 'BSB'),
+    userId: TEST_OWNER_ID,
+    book: 'Colossians',
+    chapter: 1,
+    translation: 'BSB',
+    messages: [{ role: 'assistant', content: 'A saved response.' }]
+  };
+  const legacy = buildWorkspaceArchive({ ...sample(), aiGuideConversations: [conversation] });
+  legacy.archiveVersion = 3;
+  delete legacy.ownerUserId;
+  assert.equal(validateWorkspaceArchive(legacy).ownerUserId, TEST_OWNER_ID);
 });
 
 test('supports the existing dossier-only archive format', () => {

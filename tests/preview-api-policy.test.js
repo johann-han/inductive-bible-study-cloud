@@ -96,12 +96,13 @@ test('preview API rejects missing dedicated credentials instead of falling back 
   assert.equal(getPreviewApiConfiguration(withoutPreviewSql).enabled, false);
 });
 
-test('preview API is restricted to config and the two storage endpoints', () => {
+test('preview API allows only its explicit config, read-only admin identity and storage endpoints', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), false);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/tester-dashboard'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
   assert.equal(isPreviewApiPathAllowed('/api/sermon-ai'), false);
@@ -116,7 +117,8 @@ test('server selects preview credentials for preview storage and does not use th
   assert.match(source, /supabaseUrl: previewConfig\.supabaseUrl/);
   assert.match(source, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
   assert.match(source, /getAzureSqlStore\(IS_PULL_REQUEST_PREVIEW \? previewConfig\.sqlEnv : process\.env\)/);
-  assert.match(source, /IS_PULL_REQUEST_PREVIEW\s*\?\s*!!\(previewConfig && previewConfig\.enabled\)\s*:\s*process\.env\.IBS_AZURE_SQL_ENABLED === 'true'/);
+  assert.match(source, /const storageProvider = IS_PULL_REQUEST_PREVIEW\s*\?\s*'azure_sql'\s*:\s*IS_NEXT_APP_PRODUCTION/);
+  assert.match(source, /process\.env\.IBS_AZURE_SQL_ENABLED === 'true' \? 'azure_sql' : 'disabled'/);
 });
 
 test('preview connectivity diagnostic is authenticated and probes only the configured evaluation SQL host and port', () => {
@@ -144,7 +146,8 @@ test('new IBS resumes automatic cloud sync only when the restored preview sessio
   assert.equal(source.includes('assertWorkspaceOwner(window.localStorage, existing.data.session.user.id)'), true);
   assert.equal(source.includes('existing.data.session && workspaceOwnership && workspaceOwnership.ownerId'), true);
   assert.equal(source.includes('setCloudConnected(true)'), true);
-  assert.equal(source.includes('const workspaceOwnership = assertWorkspaceOwner(window.localStorage, result.data.session.user.id)'), true);
+  assert.equal(source.includes('const ownership = assertWorkspaceOwner(window.localStorage, nextSession.user.id)'), true);
+  assert.equal(source.includes('created.auth.onAuthStateChange'), true);
   assert.equal(source.includes('if (!cloudConnected || !client || !session || working) return;'), true);
 });
 
@@ -157,10 +160,50 @@ test('successful cloud merge clears the stale read-only preview and diagnostic s
   const clearPreview = source.indexOf("setPreview(null);", saveComplete);
   const clearDiagnostic = source.indexOf("setDiagnostic(null);", saveComplete);
   const connected = source.indexOf("setCloudConnected(true);", saveComplete);
-  const successStatus = source.indexOf("study records saved to Azure SQL", saveComplete);
+  const successStatus = source.indexOf("study records saved to cloud storage", saveComplete);
   assert.ok(saveComplete >= 0);
   assert.ok(clearPreview > saveComplete);
   assert.ok(clearDiagnostic > clearPreview);
   assert.ok(connected > clearDiagnostic);
   assert.ok(successStatus > connected);
+});
+
+
+test('production account, feedback and Cloudflare AI routes remain unavailable in PR previews', () => {
+  for (const pathname of [
+    '/api/access-requests',
+    '/api/account/activate',
+    '/api/account/limits',
+    '/api/tester/feedback',
+    '/api/admin/tester-dashboard',
+    '/api/admin/tester-settings',
+    '/api/admin/tester-feedback',
+    '/api/ibs/ai'
+  ]) {
+    assert.equal(isPreviewApiPathAllowed(pathname), false, pathname + ' must not be exposed by the isolated PR preview');
+  }
+});
+
+test('the isolated PR preview only exposes its explicit Azure study storage routes', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/config'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
+});
+
+test('PR preview admin status verifies the bearer token against isolated preview Auth and returns only identity status', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+  const previewBranch = source.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/'))");
+  const adminStatus = source.indexOf("if (req.method === 'GET' && url.pathname === '/api/admin/status')", previewBranch);
+  const blockedRoutes = source.indexOf("if (url.pathname !== '/api/storage/studies'", adminStatus);
+  assert.ok(previewBranch >= 0);
+  assert.ok(adminStatus > previewBranch);
+  assert.ok(blockedRoutes > adminStatus);
+  const handler = source.slice(adminStatus, blockedRoutes);
+  assert.match(handler, /verifySupabaseRequestUser\(req, \{/);
+  assert.match(handler, /supabaseUrl: previewConfig\.supabaseUrl/);
+  assert.match(handler, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
+  assert.match(handler, /isAdmin: isConfiguredIbsAdmin\(auth\.user\)/);
+  assert.match(handler, /passwordAuthenticated: auth\.passwordAuthenticated/);
+  assert.doesNotMatch(handler, /tester-dashboard|access-requests|tester-feedback|invite/);
 });

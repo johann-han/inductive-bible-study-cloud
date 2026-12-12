@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PreviewDrafts } from './lib/bible.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
+import type { CloudStudyRow } from './lib/study-records.mjs';
 import { DELETED_STUDIES_STORAGE_KEY } from './lib/study-recovery.mjs';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
+import { getIbsSupabaseClient, type SupabaseBrowserClient, type SupabaseSession } from './lib/ibs-auth';
 import { assertWorkspaceOwner, bindWorkspaceOwner } from './lib/workspace-owner.mjs';
 import './cloud-sync.css';
 
@@ -11,27 +13,17 @@ type PreviewConfig = {
   supabaseAnonKey: string;
   storageProvider: string;
 };
-type Session = { access_token: string; user: { id: string; email?: string } };
-type SupabaseClient = {
-  auth: {
-    getSession(): Promise<{ data: { session: Session | null }; error: { message: string } | null }>;
-    signInWithPassword(credentials: { email: string; password: string }): Promise<{ data: { session: Session | null }; error: { message: string } | null }>;
-    signOut(): Promise<{ error: { message: string } | null }>;
-  };
-};
-declare global {
-  interface Window {
-    supabase?: { createClient(url: string, key: string, options?: unknown): SupabaseClient };
-  }
-}
+type Session = SupabaseSession;
 type Plan = ReturnType<typeof buildStudySyncPlan>;
 type Props = {
   drafts: PreviewDrafts;
   deletedStudies: DeletedStudyEntry[];
   onApply: (drafts: PreviewDrafts, deletedStudies: DeletedStudyEntry[]) => void;
   onWorkspaceBound?: () => void;
+  onOpenAccount?: () => void;
+  onStatusChange?: (status: string) => void;
 };
-type CloudPreview = { plan: Plan; cloudRows: number };
+type CloudPreview = { plan: Plan; cloudRows: CloudStudyRow[]; localSignature: string; cloudSignature: string };
 type ConnectivityDiagnostic = {
   host: string;
   port: number;
@@ -51,44 +43,40 @@ function signature(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWorkspaceBound }: Props) {
+export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWorkspaceBound, onOpenAccount, onStatusChange }: Props) {
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<PreviewConfig | null>(null);
-  const [client, setClient] = useState<SupabaseClient | null>(null);
+  const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [status, setStatus] = useState('Checking preview storage configuration…');
+  const [status, setStatus] = useState('Checking cloud storage configuration…');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const [preview, setPreview] = useState<CloudPreview | null>(null);
   const [diagnostic, setDiagnostic] = useState<ConnectivityDiagnostic | null>(null);
   const [cloudConnected, setCloudConnected] = useState(false);
+  const [resolutions, setResolutions] = useState<Record<string, 'local' | 'cloud'>>({});
+  useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
   const syncedSignatureRef = useRef('');
   const syncInFlightRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
     fetch('/api/config', { cache: 'no-store' })
       .then(async response => {
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || 'Isolated preview storage is not enabled on this Render preview.');
-        if (payload.storageProvider !== 'azure_sql' || !payload.supabaseUrl || !payload.supabaseAnonKey) {
-          throw new Error('This preview is not configured for the isolated Azure SQL evaluation database.');
+        if (!response.ok) throw new Error(payload.error || 'Cloud storage is not configured for this IBS service.');
+        if (!['azure_sql', 'supabase'].includes(payload.storageProvider) || !payload.supabaseUrl || !payload.supabaseAnonKey) {
+          throw new Error('Cloud storage is not configured for this IBS environment.');
         }
         return payload as PreviewConfig;
       })
       .then(async resolved => {
         if (cancelled) return;
-        if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-          throw new Error('The Supabase browser client did not load. Refresh the preview and try again.');
-        }
-        const created = window.supabase.createClient(resolved.supabaseUrl, resolved.supabaseAnonKey, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-        });
+        const created = getIbsSupabaseClient(resolved.supabaseUrl, resolved.supabaseAnonKey);
         const existing = await created.auth.getSession();
         if (cancelled) return;
-        if (existing.error) throw new Error(existing.error.message || 'The preview sign-in session could not be restored.');
+        if (existing.error) throw new Error(existing.error.message || 'The account sign-in session could not be restored.');
         const workspaceOwnership = existing.data.session
           ? assertWorkspaceOwner(window.localStorage, existing.data.session.user.id)
           : null;
@@ -104,49 +92,50 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           setCloudConnected(false);
           setStatus(existing.data.session
             ? 'Signed in · review cloud studies before syncing'
-            : 'Cloud storage ready · sign in with your invited preview account');
+            : 'Cloud storage ready · sign in with your approved IBS account');
         }
+        const listener = created.auth.onAuthStateChange((_event, nextSession) => {
+          if (cancelled) return;
+          setSession(nextSession);
+          setPreview(null);
+          setDiagnostic(null);
+          if (!nextSession) {
+            setCloudConnected(false);
+            setStatus('Signed out · sign in from Account to use cloud storage');
+            syncedSignatureRef.current = '';
+            return;
+          }
+          try {
+            const ownership = assertWorkspaceOwner(window.localStorage, nextSession.user.id);
+            if (ownership.ownerId) {
+              setCloudConnected(true);
+              setStatus('Cloud workspace recognised · checking for unsynchronised changes…');
+            } else {
+              setCloudConnected(false);
+              setStatus('Signed in · review the cloud workspace before its first sync');
+            }
+          } catch (reason) {
+            setCloudConnected(false);
+            setError(reason instanceof Error ? reason.message : 'This browser workspace belongs to another account.');
+          }
+        });
+        unsubscribe = () => listener.data.subscription.unsubscribe();
       })
       .catch(reason => {
-        if (!cancelled) setStatus(reason instanceof Error ? reason.message : 'Cloud storage is unavailable in this preview.');
+        if (!cancelled) setStatus(reason instanceof Error ? reason.message : 'Cloud storage is unavailable.');
       });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; unsubscribe?.(); };
   }, []);
 
   const currentSession = async () => {
-    if (!client) throw new Error('The preview sign-in client is not ready.');
+    if (!client) throw new Error('The account sign-in service is not ready.');
     const result = await client.auth.getSession();
     if (result.error || !result.data.session?.access_token) {
-      throw new Error(result.error?.message || 'Sign in to the isolated preview account before accessing study records.');
+      throw new Error(result.error?.message || 'Sign in to your IBS account before accessing study records.');
     }
     assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
     setSession(result.data.session);
     return result.data.session;
-  };
-
-  const signIn = async () => {
-    if (!client) return;
-    setWorking(true);
-    setError('');
-    setPreview(null);
-    try {
-      const result = await client.auth.signInWithPassword({ email: email.trim(), password });
-      if (result.error || !result.data.session) throw new Error(result.error?.message || 'Preview sign-in did not return a session.');
-      const workspaceOwnership = assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
-      setSession(result.data.session);
-      setPassword('');
-      if (workspaceOwnership.ownerId) {
-        setCloudConnected(true);
-        setStatus('Cloud workspace recognised · checking for unsynchronised changes…');
-      } else {
-        setCloudConnected(false);
-        setStatus('Signed in · no study records have been read or changed yet');
-      }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Preview sign-in failed.');
-    } finally {
-      setWorking(false);
-    }
   };
 
   const runConnectivityDiagnostic = async () => {
@@ -161,7 +150,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         cache: 'no-store'
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'The Azure SQL connectivity diagnostic failed.');
+      if (!response.ok) throw new Error(payload.error || 'The storage connectivity diagnostic failed.');
       const result = payload as ConnectivityDiagnostic;
       setDiagnostic(result);
       if (!result.dns.ok) {
@@ -195,10 +184,16 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         localDeletedStudies: deletedStudies,
         cloudRows: result.rows
       });
-      setPreview({ plan, cloudRows: result.rows.length });
-      setStatus('Read-only cloud preview complete · no records have been written');
+      setResolutions({});
+      setPreview({
+        plan,
+        cloudRows: result.rows,
+        localSignature: signature([drafts, deletedStudies]),
+        cloudSignature: signature(result.rows)
+      });
+      setStatus('Cloud review complete · no records have been written');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The cloud study preview failed.');
+      setError(reason instanceof Error ? reason.message : 'The cloud study review failed.');
     } finally {
       setWorking(false);
     }
@@ -212,15 +207,32 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       const activeSession = await currentSession();
       // Re-read immediately before the first write so the merge uses the latest cloud rows.
       const result = await requestStudyRows({ accessToken: activeSession.access_token });
+      // Never apply an earlier conflict choice to a changed local or cloud revision.
+      // If either side changed since the preview, require a fresh review and new choices.
+      const localSignature = signature([drafts, deletedStudies]);
+      const cloudSignature = signature(result.rows);
+      if (localSignature !== preview.localSignature || cloudSignature !== preview.cloudSignature) {
+        const refreshedPlan = buildStudySyncPlan({
+          userId: activeSession.user.id,
+          localDrafts: drafts,
+          localDeletedStudies: deletedStudies,
+          cloudRows: result.rows
+        });
+        setResolutions({});
+        setPreview({ plan: refreshedPlan, cloudRows: result.rows, localSignature, cloudSignature });
+        setStatus('Sync paused · study data changed since your review. Review the refreshed merge preview.');
+        return;
+      }
       const plan = buildStudySyncPlan({
         userId: activeSession.user.id,
         localDrafts: drafts,
         localDeletedStudies: deletedStudies,
-        cloudRows: result.rows
+        cloudRows: result.rows,
+        conflictResolutions: resolutions
       });
       if (plan.conflicts.length) {
-        setPreview({ plan, cloudRows: result.rows.length });
-        setStatus('Sync paused · resolve the listed study conflicts before writing');
+        setPreview({ plan, cloudRows: result.rows, localSignature, cloudSignature });
+        setStatus('Sync paused · review the remaining study conflicts before writing');
         return;
       }
       // The explicit confirmation also binds this browser-local workspace to this account.
@@ -238,9 +250,10 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       // Clear the stale read-only plan and prior diagnostics after a successful write.
       // Keeping the old confirmation button visible makes a completed merge look pending.
       setPreview(null);
+      setResolutions({});
       setDiagnostic(null);
       setCloudConnected(true);
-      setStatus('Cloud sync connected · ' + saved.saved + ' study records saved to Azure SQL');
+      setStatus('Cloud sync connected · ' + saved.saved + ' study records saved to cloud storage');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The study sync failed.');
       setStatus('Sync stopped · your browser copy remains available');
@@ -249,32 +262,29 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     }
   };
 
-  const signOut = async () => {
-    if (!client) return;
-    setWorking(true);
-    try {
-      const result = await client.auth.signOut();
-      if (result.error) throw new Error(result.error.message);
-      setSession(null);
-      setCloudConnected(false);
-      setPreview(null);
-      setDiagnostic(null);
-      syncedSignatureRef.current = '';
-      setStatus('Signed out · local study data retained');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Sign-out failed.');
-    } finally {
-      setWorking(false);
-    }
+  const chooseConflictResolution = (key: string, choice: 'local' | 'cloud') => {
+    const next = { ...resolutions, [key]: choice };
+    setResolutions(next);
+    if (!preview || !session) return;
+    const plan = buildStudySyncPlan({
+      userId: session.user.id,
+      localDrafts: drafts,
+      localDeletedStudies: deletedStudies,
+      cloudRows: preview.cloudRows,
+      conflictResolutions: next
+    });
+    setPreview({ ...preview, plan });
   };
 
   useEffect(() => {
     if (!cloudConnected || !client || !session || working) return;
     const currentSignature = signature([drafts, deletedStudies]);
     if (currentSignature === syncedSignatureRef.current) return;
+    setStatus('Unsaved changes · cloud save scheduled…');
     const timer = window.setTimeout(async () => {
       if (syncInFlightRef.current) return;
       syncInFlightRef.current = true;
+      setStatus('Saving changes to cloud…');
       try {
         const activeSession = await currentSession();
         const result = await requestStudyRows({ accessToken: activeSession.access_token });
@@ -285,27 +295,33 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           cloudRows: result.rows
         });
         if (plan.conflicts.length) {
-          setPreview({ plan, cloudRows: result.rows.length });
+          setResolutions({});
+          setPreview({
+            plan,
+            cloudRows: result.rows,
+            localSignature: signature([drafts, deletedStudies]),
+            cloudSignature: signature(result.rows)
+          });
           setCloudConnected(false);
           setStatus('Automatic sync paused · a study changed elsewhere. Review the conflict before continuing.');
           return;
         }
         await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
         const mergedSignature = signature([plan.drafts, plan.deletedStudies]);
-        if (mergedSignature !== currentSignature) {
-          try {
-            window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
-          } catch {
-            throw new Error('The local Recently Deleted list could not be saved. Cloud data remains intact.');
-          }
-          onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
+        try {
+          window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
+        } catch {
+          throw new Error('The local Recently Deleted list could not be saved. Cloud data remains intact.');
         }
+        // Reconcile the app's active-passage state after every successful cloud
+        // read, including when note content is already identical locally.
+        onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
         syncedSignatureRef.current = mergedSignature;
-        setStatus('Cloud sync current · changes saved to Azure SQL');
+        setStatus('Saved to cloud · changes are up to date');
       } catch (reason) {
         setCloudConnected(false);
         setError(reason instanceof Error ? reason.message : 'Automatic cloud sync stopped.');
-        setStatus('Cloud sync paused · browser data remains available');
+        setStatus('Cloud save failed · browser data remains available');
       } finally {
         syncInFlightRef.current = false;
       }
@@ -318,26 +334,30 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     <button className="soft-button" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="ibs-cloud-sync-panel">
       {cloudConnected ? 'Cloud synced' : 'Cloud sync'}
     </button>
-    {open && <section className="cloud-sync-panel" id="ibs-cloud-sync-panel" aria-label="Azure SQL cloud sync">
+    {open && <section className="cloud-sync-panel" id="ibs-cloud-sync-panel" aria-label="Cloud sync">
       <div className="cloud-sync-heading">
-        <div><span className="eyebrow">ISOLATED TEST STORAGE</span><h2>Cloud sync</h2></div>
+        <div><span className="eyebrow">{config?.storageProvider === 'azure_sql' ? 'ISOLATED TEST STORAGE' : 'SUPABASE CLOUD STORAGE'}</span><h2>Cloud sync</h2></div>
         <button className="cloud-sync-close" type="button" onClick={() => setOpen(false)} aria-label="Close cloud sync panel">×</button>
       </div>
       <p className="cloud-sync-status" role="status">{status}</p>
       {error && <p className="cloud-sync-error" role="alert">{error}</p>}
       {!session ? <div className="cloud-sync-form">
-        <p>Sign in with the invited account in the separate IBS Azure Preview authentication project. This does not create an account.</p>
-        <label>Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" disabled={!client || working}/></label>
-        <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" disabled={!client || working}/></label>
-        <button className="primary-button" type="button" onClick={signIn} disabled={!client || !email.trim() || !password || working}>{working ? 'Signing in…' : 'Sign in'}</button>
+        <p>Sign in or request an approved test account from the Account page. Authentication and logout are managed separately from cloud synchronisation.</p>
+        <button className="primary-button" type="button" onClick={onOpenAccount}>Open Account &amp; registration</button>
       </div> : <div className="cloud-sync-account">
-        <p>Signed in as <strong>{session.user.email || 'preview user'}</strong></p>
-        <p className="cloud-sync-boundary">Only this preview account can access its Azure SQL study records. After the first confirmed sync, this browser workspace is bound to this account. Use a separate browser profile for another test user.</p>
+        <p>Signed in as <strong>{session.user.email || 'IBS user'}</strong></p>
+        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Account access and sign-out are managed from Account &amp; registration.</p>
         <div className="cloud-sync-actions">
-          <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>
-          <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Preview cloud studies'}</button>
-          <button className="cloud-sync-text-button" type="button" onClick={signOut} disabled={working}>Sign out</button>
+          {config?.storageProvider === 'azure_sql' && <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>}
+          <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Review cloud studies'}</button>
         </div>
+        {config?.storageProvider === 'supabase' && <p className="cloud-sync-boundary">Study records are stored in the production Supabase database and protected by account-level Row Level Security.</p>}
+        <aside className="cloud-sync-scope-notice" aria-label="Cloud synchronisation scope">
+          <strong>What Cloud Sync saves</strong>
+          <p>Bible study notes, active study stage and Recently Deleted studies are synchronised to your signed-in account.</p>
+          <p><strong>Saved in this browser only:</strong> Scripture and word markup, Word Studies, Cross-references, Evidence Manager records, Claim Synthesis, Doctrine Reviews, the Theological Tension Register, dossier versions and AI Study Guide conversations.</p>
+          <p>Use <strong>Export workspace</strong> to back up these browser-local research collections before changing browser profiles, clearing browser data or moving to another device.</p>
+        </aside>
       </div>}
       {diagnostic && <div className="cloud-sync-diagnostic" role="status">
         <h3>Network diagnostic</h3>
@@ -367,8 +387,16 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           <span><strong>{plan.summary.mergedActive}</strong> after sync</span>
         </div>
         {plan.summary.localDeleted > 0 && <p>{plan.summary.localDeleted} local deletion(s) will be retained as recoverable cloud tombstones.</p>}
+        {Object.entries(resolutions).length > 0 && <div className="cloud-sync-resolved-choices">
+          <strong>Selected copies · awaiting confirmation</strong>
+          <ul>{Object.entries(resolutions).map(([key, choice]) => <li key={key}>
+            <span>{key.replaceAll('|', ' ')}</span>
+            <strong>{choice === 'local' ? 'Browser copy' : 'Cloud copy'}</strong>
+          </li>)}</ul>
+        </div>}
         {plan.conflicts.length > 0 && <div className="cloud-sync-conflicts">
           <strong>{plan.conflicts.length} conflict(s) require review</strong>
+          <p>For each conflict that can be resolved, choose which complete study copy should be kept. Nothing is written until you confirm the merge.</p>
           <ul>{plan.conflicts.map((item, index) => <li key={item.passage + index}>
             <strong>{item.passage}:</strong> {item.reason}
             {item.differences && <div className="cloud-sync-conflict-details">
@@ -380,15 +408,47 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <span>Local revision: {item.localUpdatedAt || 'missing'}</span>
               <span>Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
             </div>}
+            {item.differences && item.differences.versionHistoryConflicts?.map(history => <details className="cloud-sync-history-diff" key={history.id}>
+              <summary>Compare saved history snapshot {history.id}</summary>
+              <div className="cloud-sync-history-columns">
+                <section>
+                  <strong>Browser copy</strong>
+                  {history.local && <small>{new Date(history.local.savedAt).toLocaleString()} · active stage: {history.local.activeStage}</small>}
+                </section>
+                <section>
+                  <strong>Cloud copy</strong>
+                  {history.cloud && <small>{new Date(history.cloud.savedAt).toLocaleString()} · active stage: {history.cloud.activeStage}</small>}
+                </section>
+              </div>
+              {(['observe', 'interpret', 'doctrine', 'apply'] as const).map(stage => <div className="cloud-sync-history-stage" key={stage}>
+                <strong>{stage === 'apply' ? 'Discipleship' : stage.charAt(0).toUpperCase() + stage.slice(1)}</strong>
+                <div><span>Browser:</span> {history.local?.sections[stage] ? history.local.sections[stage] : '(empty)'}</div>
+                <div><span>Cloud:</span> {history.cloud?.sections[stage] ? history.cloud.sections[stage] : '(empty)'}</div>
+              </div>)}
+              <p>Full saved stage text is shown for comparison. Scroll the review panel to inspect longer studies.</p>
+            </details>)}
+            {item.canResolve && item.resolutionKey ? <fieldset className="cloud-sync-resolution">
+              <legend>Choose the copy to keep</legend>
+              <label>
+                <input type="radio" name={'cloud-conflict-' + index} checked={resolutions[item.resolutionKey] === 'local'} onChange={() => chooseConflictResolution(item.resolutionKey!, 'local')}/>
+                <span><strong>Browser copy</strong> · {item.localKind === 'deleted' ? 'Recently Deleted' : 'Active study'}</span>
+              </label>
+              <label>
+                <input type="radio" name={'cloud-conflict-' + index} checked={resolutions[item.resolutionKey] === 'cloud'} onChange={() => chooseConflictResolution(item.resolutionKey!, 'cloud')}/>
+                <span><strong>Cloud copy</strong> · {item.cloudKind === 'deleted' ? 'Recently Deleted' : 'Active study'}</span>
+              </label>
+            </fieldset> : <p className="cloud-sync-unresolvable">This record cannot be safely resolved here. No data has been changed. Export the workspace and contact the administrator before syncing.</p>}
           </li>)}</ul>
-          <p>No cloud rows have been changed. Export your local workspace before resolving these conflicts.</p>
+          <p className="cloud-sync-warning">The selected copy becomes authoritative for that passage. The other copy will be replaced when you confirm. Export your workspace first if you need to retain both versions.</p>
         </div>}
-        {plan.conflicts.length === 0 && <p>{plan.summary.rowsToSave} study record(s) will be saved. The preview has not written to Azure SQL.</p>}
+        {plan.conflicts.length === 0 && <p>{Object.keys(resolutions).length > 0
+          ? 'Your conflict choices are ready. Review the merged counts, then confirm to apply them.'
+          : plan.summary.rowsToSave + ' study record(s) will be saved.'} The preview has not written to {config?.storageProvider === 'azure_sql' ? 'Azure SQL' : 'Supabase'}.</p>}
         <button className="primary-button" type="button" onClick={confirmSync} disabled={working || plan.conflicts.length > 0}>
           {working ? 'Saving…' : 'Confirm merge and sync'}
         </button>
       </div>}
-      <p className="cloud-sync-footnote">The first cloud write requires this separate confirmation. Sign-in and preview are read-only.</p>
+      <p className="cloud-sync-footnote">{cloudConnected ? 'This browser workspace is already linked to this account. New study changes synchronise automatically; use Review cloud studies to inspect the current merge.' : 'The first cloud write requires this separate confirmation. Sign-in and the merge preview are read-only.'}</p>
     </section>}
   </div>;
 }

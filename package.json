@@ -7,7 +7,10 @@
     "start": "node scripts/start.js",
     "test": "node --test",
     "build:next": "vite build --config next-app/vite.config.ts",
-    "check:next": "tsc -p next-app/tsconfig.json"
+    "check:next": "tsc -p next-app/tsconfig.json",
+    "build:next:production": "vite build --config next-app/vite.production.config.ts",
+    "build:strongs-occurrences": "node scripts/build-strongs-occurrences-index.mjs",
+    "prebuild:next:production": "node scripts/build-strongs-occurrences-index.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -22,6 +25,11 @@
     "mssql": "12.8.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "vite": "^6.1.0"
+    "vite": "^6.1.0",
+    "@supabase/supabase-js": "2.120.0",
+    "rollup": "4.70.0"
+  },
+  "optionalDependencies": {
+    "@rollup/rollup-linux-x64-gnu": "4.70.0"
   }
 }

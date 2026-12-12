@@ -33,6 +33,7 @@ type Props = {
 export default function AiStudyGuidePage({ book, chapter, translation, stage, passageText, notes }: Props) {
   const [session, setSession] = useState<SupabaseSession | null>(null);
   const [aiConfigured, setAiConfigured] = useState(false);
+  const [previewAiMode, setPreviewAiMode] = useState(false);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [loadedConversationKey, setLoadedConversationKey] = useState('');
@@ -50,6 +51,11 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
         const config = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(config.error || 'AI configuration could not be loaded.');
         setAiConfigured(Boolean(config.aiConfigured && config.aiProvider === 'cloudflare'));
+        const isPreviewAiMode = config.previewAiMode === true;
+        setPreviewAiMode(isPreviewAiMode);
+        if (isPreviewAiMode) {
+          setQuota({ requests_used: 0, requests_limit: 8, neurons_used: 0, neurons_limit: 0, requests_remaining: 8, neurons_remaining: 0 });
+        }
         if (!config.supabaseUrl || !config.supabaseAnonKey) return;
         const client = getIbsSupabaseClient(config.supabaseUrl, config.supabaseAnonKey);
         const result = await client.auth.getSession();
@@ -89,7 +95,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
   }, [messages, storageKey, loadedConversationKey]);
 
   useEffect(() => {
-    if (!session?.access_token) return;
+    if (!session?.access_token || previewAiMode) return;
     let cancelled = false;
     fetch('/api/account/limits', { headers: { Authorization: 'Bearer ' + session.access_token }, cache: 'no-store' })
       .then(async response => {
@@ -99,7 +105,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
       })
       .catch(reason => { if (!cancelled) setNotice(reason instanceof Error ? reason.message : 'AI allowance could not be loaded.'); });
     return () => { cancelled = true; };
-  }, [session?.access_token]);
+  }, [session?.access_token, previewAiMode]);
 
   const submitQuestion = async () => {
     if (!session || !question.trim() || working || !aiConfigured) return;
@@ -162,7 +168,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
       </div>
       {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}
       <label className="ai-question-label">Your question<textarea rows={4} value={question} onChange={event => setQuestion(event.target.value)} maxLength={5000} placeholder="What does the repeated contrast in this passage contribute to the author's argument?"/></label>
-      <div className="release-form-footer"><span>Each submitted question uses one daily AI request.</span><button className="primary-button" type="button" onClick={submitQuestion} disabled={!aiConfigured || !question.trim() || working || !quota?.requests_remaining}>{working ? 'Working…' : 'Ask the Study Guide'}</button></div>
+      <div className="release-form-footer"><span>{previewAiMode ? 'Preview testing is limited to eight AI requests per hour for the administrator.' : 'Each submitted question uses one daily AI request.'}</span><button className="primary-button" type="button" onClick={submitQuestion} disabled={!aiConfigured || !question.trim() || working || !quota?.requests_remaining}>{working ? 'Working…' : 'Ask the Study Guide'}</button></div>
     </section>}
   </div>;
 }

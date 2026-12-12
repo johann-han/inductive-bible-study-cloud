@@ -736,14 +736,6 @@ const server = http.createServer(async (req, res) => {
         return send(res, 403, { error: 'Only the password-authenticated IBS preview administrator can use preview AI.' });
       }
 
-      const previewQuota = consumePreviewAiRequest(auth.user.id);
-      if (!previewQuota.allowed) {
-        return send(res, 429, {
-          error: 'The preview AI test allowance has been reached. It resets after one hour.',
-          quota: previewQuota
-        });
-      }
-
       try {
         const body = await readJson(req, 48000);
         const question = String(body.question || '').trim().slice(0, 4000);
@@ -772,6 +764,13 @@ const server = http.createServer(async (req, res) => {
           ...prior,
           { role: 'user', content: userContent }
         ];
+        const previewQuota = consumePreviewAiRequest(auth.user.id);
+        if (!previewQuota.allowed) {
+          return send(res, 429, {
+            error: 'The preview AI test allowance has been reached. It resets after one hour.',
+            quota: previewQuota
+          });
+        }
         const response = await fetch(
           'https://api.cloudflare.com/client/v4/accounts/' +
             encodeURIComponent(previewConfig.ai.accountId) + '/ai/v1/chat/completions',

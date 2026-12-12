@@ -17,7 +17,7 @@ Set these variables on the dedicated **ibs-preview PR #238** service only:
 | `IBS_PREVIEW_CLOUDFLARE_API_TOKEN` | A separate Cloudflare Workers AI API token for preview testing |
 | `IBS_PREVIEW_CLOUDFLARE_AI_MODEL` | Optional. Defaults to `@cf/google/gemma-4-26b-a4b-it` |
 
-Do not copy the production `CLOUDFLARE_API_TOKEN` into the preview. The preview token must be different from the production token. The application rejects the preview AI configuration if the two token values are identical. The preview settings have no production-variable fallback.
+Do not copy the production `CLOUDFLARE_API_TOKEN` into the preview. The preview token must be different from the production token. The application rejects identical values when the production token is also present in the preview environment; the current PR preview does not inherit that production secret, so the administrator must ensure that a newly created token is used. The preview settings have no production-variable fallback.
 
 Create the token in the Cloudflare dashboard under **Workers AI → Use REST API → Create a Workers AI API Token**. Cloudflare's provided Workers AI token flow supplies the required permissions for the REST API. Keep the token in Render's secret environment-variable field; never place it in GitHub, application source, a Vite variable, or the browser. See the [Cloudflare Workers AI REST API setup](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) and [API token permission reference](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
 

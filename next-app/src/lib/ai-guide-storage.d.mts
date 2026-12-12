@@ -1,4 +1,6 @@
-export type AiGuideMessage = { role: 'user' | 'assistant'; content: string };
+export type AiGuideStage = 'observe' | 'interpret' | 'doctrine' | 'apply';
+export type AiGuideMessage = { role: 'user' | 'assistant'; content: string; stage?: AiGuideStage };
+export function conversationMessagesForStage(value: unknown, stage: AiGuideStage): AiGuideMessage[];
 export function conversationKey(userId: string, book: string, chapter: number, translation: string): string;
 export function normalizeMessages(value: unknown): AiGuideMessage[];
 export function readConversation(storage: Storage | null, key: string): AiGuideMessage[];

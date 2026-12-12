@@ -13,7 +13,7 @@ services:
     name: inductive-bible-study-next
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build:strongs-occurrences && npm run build:next:production
+    buildCommand: npm install && npm run build:next:production
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeploy: false

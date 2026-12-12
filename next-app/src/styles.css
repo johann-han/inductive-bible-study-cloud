@@ -1521,6 +1521,7 @@
 .ai-chat-card{display:grid;gap:16px}
 .ai-context-strip{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 12px;border-radius:9px;background:#f2f6f2;color:#587060;font-size:11px}
 .ai-context-strip strong{color:#2a4d37;font-size:13px}
+.ai-stage-history-note{margin:-8px 0 0;color:#687a6d;font-size:11px;line-height:1.5}
 .ai-quota-line{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#597060}
 .ai-chat-messages{display:grid;gap:12px;min-height:190px;max-height:56vh;overflow:auto;padding:4px 2px}
 .ai-chat-welcome{align-self:center;max-width:560px;margin:auto;text-align:center;color:#718077;padding:28px 14px}
@@ -1860,3 +1861,76 @@
  .ibs-intro-footer-actions .outline-button,.ibs-intro-footer-actions .primary-button{font-size:12px;padding:9px 12px}
  .workspace-intro-trigger{font-size:11px;padding:8px 9px}
 }
+
+
+/* Linked Strong's references within the Word Study lexicon panel */
+.lexicon-back-link{
+  display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:6px 9px;
+  border:1px solid #dce6dd;border-radius:7px;background:#f7faf7;color:#315c42;
+  font:600 11px 'DM Sans',sans-serif;cursor:pointer
+}
+.lexicon-back-link:hover{background:#edf4ed;border-color:#bfd1c2}
+.lexicon-language-label{
+  display:inline-flex;align-items:center;padding:3px 7px;border-radius:5px;
+  background:#edf3ef;color:#43624e;font-size:9px;font-weight:750;text-transform:uppercase;letter-spacing:.06em
+}
+.lexicon-reference-inline{
+  display:inline;padding:0 2px;border:0;border-bottom:1px dotted #467b58;background:transparent;
+  color:#17613d;font:inherit;font-weight:750;text-decoration:none;cursor:pointer
+}
+.lexicon-reference-inline:hover{color:#103f2a;border-bottom-style:solid}
+.lexicon-reference-inline:focus-visible,.lexicon-related-reference-list button:focus-visible,.lexicon-back-link:focus-visible{
+  outline:2px solid #8eae98;outline-offset:2px
+}
+.lexicon-related-references{
+  display:grid;gap:8px;margin:15px 0 10px;padding:11px 12px;
+  border:1px solid #dce7de;border-radius:9px;background:#f7faf7
+}
+.lexicon-related-references>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lexicon-related-references>div:first-child strong{color:#345541;font-size:11px}
+.lexicon-related-references>div:first-child span{color:#78847b;font-size:10px}
+.lexicon-related-reference-list{display:flex;flex-wrap:wrap;gap:6px}
+.lexicon-related-reference-list button{
+  min-height:29px;padding:5px 9px;border:1px solid #d1dfd4;border-radius:6px;
+  background:#fff;color:#27583c;font:700 10px 'DM Sans',sans-serif;cursor:pointer
+}
+.lexicon-related-reference-list button:hover{background:#eaf3ec;border-color:#b4cdb9}
+.lexicon-occurrence-search{
+  display:inline-flex;align-items:center;gap:5px;margin:5px 0 11px;
+  color:#245b40;font-size:11px;font-weight:700;text-decoration:underline;text-underline-offset:3px
+}
+.lexicon-occurrence-search:hover{color:#123e2a}
+@media(max-width:640px){
+  .lexicon-related-references>div:first-child{align-items:flex-start;flex-direction:column;gap:3px}
+  .lexicon-related-reference-list{gap:5px}
+  .lexicon-related-reference-list button{min-height:34px}
+  .lexicon-back-link{max-width:100%;white-space:normal;text-align:left}
+}
+
+.lexicon-occurrences{margin-top:14px;padding-top:12px;border-top:1px solid #e3e9e1}
+.lexicon-occurrences-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lexicon-occurrences-heading>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.lexicon-occurrences-heading strong{font-size:12px;color:#294b38}
+.lexicon-occurrences-heading span,.lexicon-occurrences-source{font-size:11px;line-height:1.5;color:#748178}
+.lexicon-occurrences-heading .outline-button{font-size:11px;padding:7px 10px;flex:none}
+.lexicon-occurrences-count{font-size:11px;color:#586a5e;margin:11px 0 7px}
+.lexicon-occurrence-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:5px;max-height:310px;overflow:auto}
+.lexicon-occurrence-list li{min-width:0}
+.lexicon-occurrence-list li>button{display:grid;grid-template-columns:minmax(95px,auto) minmax(0,1fr);gap:3px 10px;width:100%;padding:8px 9px;border:1px solid #e5ebe4;border-radius:7px;background:#fff;text-align:left;color:#425449}
+.lexicon-occurrence-list li>button:hover{background:#f2f7f2;border-color:#c9d9ca}
+.lexicon-occurrence-list li>button>strong{color:#2c543d;font-size:11px;white-space:nowrap}
+.lexicon-occurrence-original{min-width:0;font-size:14px;color:#243d30;overflow-wrap:anywhere}
+.lexicon-occurrence-original.rtl{text-align:right}
+.lexicon-occurrence-list li>button>small{grid-column:1/-1;color:#78847b;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.lexicon-occurrences-more{margin-top:8px;padding:4px 0;font-size:11px}
+.lexicon-occurrences-source{margin:10px 0 0}
+@media(max-width:560px){.lexicon-occurrences-heading{align-items:flex-start;flex-direction:column}.lexicon-occurrence-list{max-height:240px}.lexicon-occurrence-list li>button{grid-template-columns:minmax(85px,auto) minmax(0,1fr);gap:4px 7px;padding:8px}}
+
+
+/* AI Study Guide stage navigation */
+.ai-stage-navigation{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 18px;padding:12px 14px;border:1px solid var(--border-color,#d8e0dc);border-radius:12px;background:var(--surface-subtle,#f7faf8)}
+.ai-stage-navigation-progress{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.ai-stage-navigation-progress strong{font-size:14px}
+.ai-stage-navigation-progress span{font-size:12px;color:var(--muted,#66736d)}
+.ai-stage-navigation button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:560px){.ai-stage-navigation{gap:8px;padding:10px}.ai-stage-navigation button{font-size:12px;padding:9px 10px}.ai-stage-navigation-progress strong{font-size:12px}}

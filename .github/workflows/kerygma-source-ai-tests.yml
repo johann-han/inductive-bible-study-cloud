@@ -5,12 +5,20 @@ on:
     paths:
       - "index.html"
       - "sermon/index.html"
+      - "sermon/**"
+      - "sermon-preview/**"
+      - "lib/preview-api-policy.js"
+      - "lib/static-route-resolver.js"
       - "server.js"
       - "tests/*.test.cjs"
+      - "tests/*.test.js"
       - ".github/workflows/kerygma-source-ai-tests.yml"
   push:
     branches:
       - main
+      - ibs-preview
+      - "feat/**"
+      - "fix/**"
     paths:
       - "index.html"
       - "sermon/index.html"

@@ -169,7 +169,7 @@ test('isolated Kerygma preview requires dedicated Auth and evaluation database s
 
 test('Kerygma administrator status, Bible retrieval and protected assets use preview Auth', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(server, /url\\.pathname !== '\\/api\\/kerygma\\/bible-passage'/);
+  assert.match(server, /url\.pathname !== '\/api\/kerygma\/bible-passage'/);
   assert.match(server, /url\.pathname === '\/api\/admin\/status'[\s\S]*verifySupabaseRequestUser\(req, IS_PULL_REQUEST_PREVIEW \?/);
   assert.match(server, /url\.pathname === '\/api\/kerygma\/bible-passage'[\s\S]*verifySupabaseRequestUser\(req, IS_PULL_REQUEST_PREVIEW \?/);
   assert.match(server, /staticRoute\.requiresKerygmaAdmin && \(IS_NEXT_APP_PRODUCTION \|\| IS_PULL_REQUEST_PREVIEW\)/);

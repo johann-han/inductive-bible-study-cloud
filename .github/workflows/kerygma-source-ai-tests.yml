@@ -49,4 +49,4 @@ jobs:
       - name: Check server JavaScript syntax
         run: node --check server.js
       - name: Run IBS and Kerygma regression tests
-        run: node --test tests/*.test.cjs
+        run: npm test

@@ -159,7 +159,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
     {session && <section className="release-card ai-chat-card">
       <div className="ai-context-strip"><strong>{book} {chapter}</strong><span>{translation} · {STAGE_LABELS[stage]}</span><span>{notes.trim() ? 'Study notes included' : 'No study notes entered yet'}</span></div>
       <p className="ai-stage-history-note">Only messages from {STAGE_LABELS[stage]} are sent as AI conversation context. Messages from other stages remain in your transcript but are not deleted or sent with this stage's questions.</p>
-      {quota && <div className="ai-quota-line"><span>{quota.requests_remaining} of {quota.requests_limit} AI requests remaining today</span><span>{quota.neurons_remaining.toLocaleString()} shared neurons remaining</span></div>}
+      {quota && <div className="ai-quota-line"><span>{quota.requests_remaining} of {quota.requests_limit} {previewAiMode ? 'preview test requests remaining this hour' : 'AI requests remaining today'}</span>{!previewAiMode && <span>{quota.neurons_remaining.toLocaleString()} shared neurons remaining</span>}</div>}
       {notice && <p className="release-alert release-alert-info" role="status">{notice}</p>}
       <div className="ai-chat-messages" aria-live="polite">
         {!messages.length && <div className="ai-chat-welcome"><strong>Begin with the text.</strong><p>Ask one question about the wording, structure, repeated ideas, linking words or meaning of {book} {chapter}.</p></div>}

@@ -28,9 +28,12 @@ type Props = {
   stage: AiGuideStage;
   passageText: string;
   notes: string;
+  onStageChange: (stage: AiGuideStage) => void;
 };
 
-export default function AiStudyGuidePage({ book, chapter, translation, stage, passageText, notes }: Props) {
+const STAGE_ORDER: AiGuideStage[] = ['observe', 'interpret', 'doctrine', 'apply'];
+
+export default function AiStudyGuidePage({ book, chapter, translation, stage, passageText, notes, onStageChange }: Props) {
   const [session, setSession] = useState<SupabaseSession | null>(null);
   const [aiConfigured, setAiConfigured] = useState(false);
   const [previewAiMode, setPreviewAiMode] = useState(false);
@@ -158,6 +161,11 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
     {!session && <section className="release-card"><h2>Sign in to use the AI Study Guide</h2><p>AI access is available only to approved test users. Open Account &amp; Registration to sign in or request access.</p></section>}
     {session && <section className="release-card ai-chat-card">
       <div className="ai-context-strip"><strong>{book} {chapter}</strong><span>{translation} · {STAGE_LABELS[stage]}</span><span>{notes.trim() ? 'Study notes included' : 'No study notes entered yet'}</span></div>
+      <nav className="ai-stage-navigation" aria-label="Study stage navigation">
+        <button className="outline-button" type="button" onClick={() => onStageChange(STAGE_ORDER[STAGE_ORDER.indexOf(stage) - 1])} disabled={STAGE_ORDER.indexOf(stage) === 0 || working}>← Previous stage</button>
+        <div className="ai-stage-navigation-progress" aria-live="polite"><strong>{STAGE_LABELS[stage]}</strong><span>Stage {STAGE_ORDER.indexOf(stage) + 1} of 4</span></div>
+        <button className="primary-button" type="button" onClick={() => onStageChange(STAGE_ORDER[STAGE_ORDER.indexOf(stage) + 1])} disabled={STAGE_ORDER.indexOf(stage) === STAGE_ORDER.length - 1 || working}>Next stage →</button>
+      </nav>
       <p className="ai-stage-history-note">Only messages from {STAGE_LABELS[stage]} are sent as AI conversation context. Messages from other stages remain in your transcript but are not deleted or sent with this stage's questions.</p>
       {quota && <div className="ai-quota-line"><span>{quota.requests_remaining} of {quota.requests_limit} {previewAiMode ? 'preview test requests remaining this hour' : 'AI requests remaining today'}</span>{!previewAiMode && <span>{quota.neurons_remaining.toLocaleString()} shared neurons remaining</span>}</div>}
       {notice && <p className="release-alert release-alert-info" role="status">{notice}</p>}

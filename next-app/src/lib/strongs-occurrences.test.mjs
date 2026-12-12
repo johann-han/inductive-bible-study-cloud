@@ -26,7 +26,10 @@ test('loads the manifest and only the requested Strong shard', async () => {
         schemaVersion: 1,
         shard: 'H0',
         entries: {
-          H0430: [[0, 1, 1, 0, 'אֱלֹהִים', 'elohim', 'Noun - masculine plural', 2]]
+          H0430: [
+            [0, 1, 1, 0, 'אֱלֹהִים', 'elohim', 'Noun - masculine plural', 2],
+            [0, 2, 3, 0, 'אֱלֹהִים', null, null, null]
+          ]
         }
       })
     };
@@ -34,7 +37,7 @@ test('loads the manifest and only the requested Strong shard', async () => {
 
   const result = await fetchStrongsOccurrences('H430', { fetcher: mockFetch, baseUrl: '/assets/' });
   assert.equal(result.id, 'H0430');
-  assert.equal(result.occurrences.length, 1);
+  assert.equal(result.occurrences.length, 2);
   assert.deepEqual(result.occurrences[0], {
     bookId: 'GEN',
     chapter: 1,
@@ -45,6 +48,8 @@ test('loads the manifest and only the requested Strong shard', async () => {
     parsing: 'Noun - masculine plural',
     position: 2
   });
+  assert.equal(result.occurrences[1].position, null);
+  assert.equal(result.occurrences[1].transliteration, '');
   assert.deepEqual(calls, [
     '/assets/strongs-occurrences/manifest.json',
     '/assets/strongs-occurrences/H0.json'

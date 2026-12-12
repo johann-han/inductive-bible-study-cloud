@@ -5,15 +5,19 @@
  * partial indexes are never published.
  */
 import { createRequire } from 'node:module';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const {
+  ALLOWED_SHARD_IDS,
+  CANONICAL_BOOK_IDS,
   buildChapterTargets,
   indexChapterPayload,
-  sortOccurrenceShards
+  sortOccurrenceShards,
+  validateCanonicalBookCatalog,
+  validateWordCount
 } = require('../lib/strongs-occurrence-index.cjs');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -97,6 +101,7 @@ async function main() {
   const booksPayload = await fetchWithRetry(API_BASE + '/d/bsb-interlinear/books.json');
   const books = booksPayload && booksPayload.books;
   const dataset = booksPayload && booksPayload.dataset || {};
+  const canonicalBookIds = validateCanonicalBookCatalog(books);
   const targets = buildChapterTargets(books);
   const expectedChapters = Number.isInteger(dataset.totalNumberOfChapters)
     ? dataset.totalNumberOfChapters
@@ -105,7 +110,7 @@ async function main() {
     throw new Error('Dataset metadata lists ' + expectedChapters + ' chapters but the books index lists ' + targets.length + '.');
   }
 
-  const bookIndexes = new Map(books.map((book, index) => [book.id, index]));
+  const bookIndexes = new Map(canonicalBookIds.map((id, index) => [id, index]));
   const shards = new Map();
   const totals = { wordTokens: 0, strongTokens: 0, chapters: 0 };
   const failures = await runPool(targets, async target => {
@@ -123,11 +128,15 @@ async function main() {
       ' chapters failed. No partial index was published.\n' + sample);
   }
 
+  const expectedWords = Number.isInteger(dataset.totalNumberOfWords) ? dataset.totalNumberOfWords : null;
+  validateWordCount(totals.wordTokens, expectedWords);
   sortOccurrenceShards(shards);
   await rm(STAGING_DIR, { recursive: true, force: true });
   await mkdir(STAGING_DIR, { recursive: true });
 
-  const shardIds = Array.from(shards.keys()).sort();
+  // Output filenames come exclusively from this fixed allowlist, never from
+  // a book ID, Strong value, or other network-controlled path component.
+  const shardIds = ALLOWED_SHARD_IDS.filter(shardId => shards.has(shardId));
   for (const shardId of shardIds) {
     const entries = Object.fromEntries(shards.get(shardId));
     await writeFile(
@@ -137,7 +146,8 @@ async function main() {
     );
   }
 
-  const expectedWords = Number.isInteger(dataset.totalNumberOfWords) ? dataset.totalNumberOfWords : null;
+  // The manifest's book and shard names are canonical local constants. The
+  // counts have been checked against the dataset catalogue before serialization.
   const manifest = {
     schemaVersion: 1,
     dataset: 'bsb-interlinear',
@@ -148,7 +158,7 @@ async function main() {
       license: 'The BSB interlinear tables are public domain; the API states that the data was reformatted for its API.'
     },
     coverage: {
-      bookCount: books.length,
+      bookCount: CANONICAL_BOOK_IDS.length,
       chapterCount: totals.chapters,
       expectedChapterCount: expectedChapters,
       wordTokenCount: totals.wordTokens,
@@ -156,7 +166,7 @@ async function main() {
       strongTaggedTokenCount: totals.strongTokens,
       wordCountMatchesDatasetMetadata: expectedWords === null ? null : expectedWords === totals.wordTokens
     },
-    books: books.map(book => book.id),
+    books: CANONICAL_BOOK_IDS,
     shards: shardIds
   };
   await writeFile(path.join(STAGING_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
@@ -164,6 +174,7 @@ async function main() {
 
   process.stdout.write(JSON.stringify({
     output: path.relative(ROOT, OUTPUT_DIR),
+    books: CANONICAL_BOOK_IDS.length,
     chapters: totals.chapters,
     wordTokens: totals.wordTokens,
     strongTaggedTokens: totals.strongTokens,

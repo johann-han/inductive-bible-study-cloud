@@ -100,7 +100,7 @@ export async function fetchStrongsOccurrences(strongsId, options = {}) {
       originalText: String(row[4] || ''),
       transliteration: String(row[5] || ''),
       parsing: String(row[6] || ''),
-      position: Number.isInteger(Number(row[7])) ? Number(row[7]) : null
+      position: Number.isInteger(row[7]) && row[7] > 0 ? row[7] : null
     }];
   });
 

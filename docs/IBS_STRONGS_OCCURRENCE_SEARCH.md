@@ -31,9 +31,14 @@ Optional build settings:
 - `HELLOAO_TIMEOUT_MS` (default 30000)
 - `HELLOAO_API_BASE` (default `https://bible.helloao.org/api`)
 
-The builder discovers all books and chapter ranges from the dataset catalogue, requests every listed chapter with bounded concurrency, and fails if any chapter cannot be retrieved or parsed. It writes compact occurrence shards grouped by Strong's prefix and first digit. Output is staged and swapped into place only after the full chapter set succeeds; a partial index is never published.
+The builder discovers all books and chapter ranges from the dataset catalogue, requests every listed chapter with bounded concurrency, and fails if any chapter cannot be retrieved or parsed. It writes compact occurrence shards grouped by Strong's prefix and first digit. Output is staged and swapped into place only after the full chapter set succeeds; a partial index is never published. It also validates the canonical 66-book order, checks each chapter response's dataset/book/chapter identity, and requires the retrieved word-token total to match the dataset metadata (currently documented as 443,625). Shard filenames and manifest book identifiers are selected from fixed local allowlists rather than copied from API strings.
 
 Files are written to `next-app/public/strongs-occurrences/` and included in the Vite build as static assets. The IBS occurrence lookup loads the manifest and only the shard needed for the selected Strong's number.
+
+
+## Pull-request preview behaviour
+
+The Render pull-request preview startup runs the same full occurrence-index builder before Vite copies the `next-app/public` assets into the preview bundle. This is guarded by `IS_PULL_REQUEST=true`; normal legacy IBS startup does not build the index or change behaviour. The production next-generation service runs the index builder in its Render build command before its production Vite build. The generated index remains a build artifact and is not stored in Supabase or in a user's study data.
 
 ## Indexed fields
 

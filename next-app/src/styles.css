@@ -1925,3 +1925,12 @@
 .lexicon-occurrences-more{margin-top:8px;padding:4px 0;font-size:11px}
 .lexicon-occurrences-source{margin:10px 0 0}
 @media(max-width:560px){.lexicon-occurrences-heading{align-items:flex-start;flex-direction:column}.lexicon-occurrence-list{max-height:240px}.lexicon-occurrence-list li>button{grid-template-columns:minmax(85px,auto) minmax(0,1fr);gap:4px 7px;padding:8px}}
+
+
+/* AI Study Guide stage navigation */
+.ai-stage-navigation{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 18px;padding:12px 14px;border:1px solid var(--border-color,#d8e0dc);border-radius:12px;background:var(--surface-subtle,#f7faf8)}
+.ai-stage-navigation-progress{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.ai-stage-navigation-progress strong{font-size:14px}
+.ai-stage-navigation-progress span{font-size:12px;color:var(--muted,#66736d)}
+.ai-stage-navigation button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:560px){.ai-stage-navigation{gap:8px;padding:10px}.ai-stage-navigation button{font-size:12px;padding:9px 10px}.ai-stage-navigation-progress strong{font-size:12px}}

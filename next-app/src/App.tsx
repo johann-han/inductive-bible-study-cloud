@@ -1950,6 +1950,7 @@ function WorkspaceApp() {
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">W</div><div><strong>IBS</strong><span>WORD OF LIFE</span></div></div>
+      <nav className="sidebar-navigation" aria-label="Workspace navigation">
       <div className="workspace-label">WORKSPACE</div>
       <button className={view === 'overview' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('overview')}><Icon name="home"/>Overview</button>
       <button className={view === 'library' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('library')}><Icon name="library"/>Study library</button>
@@ -1970,10 +1971,14 @@ function WorkspaceApp() {
       <button className={view === 'dossiers' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('dossiers')}><Icon name="file-text"/>Research dossiers<span className="nav-count">{savedDossierVersions.length}</span></button>
       <button className={view === 'ai' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('ai')}><Icon name="spark"/>AI study guide</button>
       <div className="sidebar-divider"/>
-      <div className="workspace-label">SUPPORT &amp; ACCOUNT</div>
+      <div className="workspace-label">SUPPORT</div>
       <button className="nav-item workspace-intro-nav" type="button" onClick={openWorkspaceIntroduction}><Icon name="book"/>Workspace introduction</button>
       <button className={view === 'feedback' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('feedback')}><Icon name="message-square"/>Test-user feedback</button>
-      <button className={view === 'account' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setView('account')}><Icon name="user-round"/>Account &amp; registration</button>
+      </nav>
+      <div className="sidebar-account-area">
+        <div className="workspace-label">ACCOUNT</div>
+        <button className={view === 'account' ? 'nav-item sidebar-account-link active' : 'nav-item sidebar-account-link'} type="button" onClick={() => setView('account')}><Icon name="user-round"/>Account &amp; registration</button>
+      </div>
       <div className="sidebar-bottom"><div className="avatar">J</div><div><strong>Study workspace</strong><span>{storageProvider === 'supabase' ? 'Approved test programme' : 'Isolated preview environment'}</span></div><button className="icon-button" aria-label="Settings" type="button" disabled><Icon name="settings"/></button></div>
     </aside>
     <main className="main-area">

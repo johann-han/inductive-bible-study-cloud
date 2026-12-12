@@ -796,11 +796,12 @@ const server = http.createServer(async (req, res) => {
           return send(res, response.status === 429 ? 429 : 502, {
             error: response.status === 429
               ? 'Preview AI is temporarily rate-limited or at capacity.'
-              : 'The preview AI request could not be completed.'
+              : 'The preview AI request could not be completed.',
+            quota: previewQuota
           });
         }
         const answer = extractCloudflareAssistantText(data);
-        if (!answer) return send(res, 502, { error: 'Preview AI returned an empty response.' });
+        if (!answer) return send(res, 502, { error: 'Preview AI returned an empty response.', quota: previewQuota });
         return send(res, 200, {
           answer: removeNonConnectorEntries(answer.trim()),
           model: data.model || previewConfig.ai.model,

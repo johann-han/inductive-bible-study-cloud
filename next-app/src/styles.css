@@ -1934,3 +1934,59 @@
 .ai-stage-navigation-progress span{font-size:12px;color:var(--muted,#66736d)}
 .ai-stage-navigation button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:560px){.ai-stage-navigation{gap:8px;padding:10px}.ai-stage-navigation button{font-size:12px;padding:9px 10px}.ai-stage-navigation-progress strong{font-size:12px}}
+
+
+/* Keep support navigation scrollable and pin the Account link above the user footer. */
+.sidebar {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar .brand {
+  flex: 0 0 auto;
+}
+.sidebar-navigation {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(220, 232, 223, .4) transparent;
+  padding-bottom: 12px;
+}
+.sidebar-navigation::-webkit-scrollbar {
+  width: 7px;
+}
+.sidebar-navigation::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: rgba(220, 232, 223, .35);
+}
+.sidebar-account-area {
+  flex: 0 0 auto;
+  padding: 10px 0 8px;
+  border-top: 1px solid #ffffff24;
+}
+.sidebar-account-area .workspace-label {
+  padding: 0 12px 6px;
+}
+.sidebar-account-link {
+  margin: 0;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  font-weight: 650;
+}
+.sidebar-account-link:hover,
+.sidebar-account-link.active {
+  border-color: #7ca58b;
+  background: #2a6049;
+  color: #fff;
+}
+.sidebar-bottom {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding-top: 12px;
+  background: #173f31;
+}

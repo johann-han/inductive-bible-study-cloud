@@ -8,8 +8,9 @@
     "test": "node --test",
     "build:next": "vite build --config next-app/vite.config.ts",
     "check:next": "tsc -p next-app/tsconfig.json",
-    "build:next:production": "node scripts/build-strongs-occurrences-index.mjs && vite build --config next-app/vite.production.config.ts",
-    "build:strongs-occurrences": "node scripts/build-strongs-occurrences-index.mjs"
+    "build:next:production": "vite build --config next-app/vite.production.config.ts",
+    "build:strongs-occurrences": "node scripts/build-strongs-occurrences-index.mjs",
+    "prebuild:next:production": "node scripts/build-strongs-occurrences-index.mjs"
   },
   "engines": {
     "node": ">=18"

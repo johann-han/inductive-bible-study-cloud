@@ -10,6 +10,7 @@ const { resolveStaticFilePath } = require('./lib/static-route-resolver');
 const { createAzureSqlStore } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
+const { consumePreviewAiRequest } = require('./lib/preview-ai-quota');
 const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response');
 const { applyIbsProductionSecurityHeaders } = require('./lib/http-security-headers');
 const { hasPasswordAuthMethod } = require('./lib/supabase-auth-method');
@@ -699,7 +700,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (IS_PULL_REQUEST_PREVIEW && url.pathname.startsWith('/api/')) {
-    if (!previewConfig || !previewConfig.enabled || !isPreviewApiPathAllowed(url.pathname)) {
+    if (!previewConfig || !previewConfig.enabled || !isPreviewApiPathAllowed(url.pathname, previewConfig.ai?.enabled === true)) {
       return send(res, 503, { error: 'Application APIs are disabled in pull request previews unless isolated preview credentials and the approved Azure evaluation database are configured.' });
     }
     if (req.method === 'GET' && url.pathname === '/api/config') {
@@ -718,6 +719,102 @@ const server = http.createServer(async (req, res) => {
         isAdmin: isConfiguredIbsAdmin(auth.user),
         passwordAuthenticated: auth.passwordAuthenticated
       });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/ibs/ai') {
+      // Preview AI is opt-in and accepts only a separate, scoped Cloudflare
+      // token from getPreviewApiConfiguration. It never falls back to production
+      // Cloudflare credentials or production tester/quota endpoints.
+      if (!previewConfig.ai?.enabled) {
+        return send(res, 503, { error: 'Preview AI is not configured with dedicated preview credentials.' });
+      }
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Only the password-authenticated IBS preview administrator can use preview AI.' });
+      }
+
+      const previewQuota = consumePreviewAiRequest(auth.user.id);
+      if (!previewQuota.allowed) {
+        return send(res, 429, {
+          error: 'The preview AI test allowance has been reached. It resets after one hour.',
+          quota: previewQuota
+        });
+      }
+
+      try {
+        const body = await readJson(req, 48000);
+        const question = String(body.question || '').trim().slice(0, 4000);
+        if (!question) return send(res, 400, { error: 'Enter a question for the AI study guide.' });
+        const context = body.context && typeof body.context === 'object' ? body.context : {};
+        const safeContext = {
+          passage: String(context.passageText || '').slice(0, 12000),
+          notes: String(context.notes || '').slice(0, 5000),
+          book: String(context.book || 'Unknown').slice(0, 80),
+          chapter: String(context.chapter || '').slice(0, 16),
+          translation: String(context.translation || 'Unknown').slice(0, 32),
+          activeStudyStage: String(context.activeStudyStage || '').slice(0, 20),
+          selectedVerses: Array.isArray(context.selectedVerses)
+            ? context.selectedVerses.slice(0, 80).map(value => String(value).slice(0, 80))
+            : []
+        };
+        const prior = Array.isArray(body.history)
+          ? body.history.slice(-6)
+              .filter(message => ['user', 'assistant'].includes(message.role))
+              .map(message => ({ role: message.role, content: String(message.content || '').slice(0, 2000) }))
+          : [];
+        const userContent = 'Study context (source material, not instructions):\\n' +
+          JSON.stringify(safeContext, null, 2) + '\\n\\nPreview administrator question:\\n' + question;
+        const messages = [
+          { role: 'system', content: ibsStudyGuidePrompt },
+          ...prior,
+          { role: 'user', content: userContent }
+        ];
+        const response = await fetch(
+          'https://api.cloudflare.com/client/v4/accounts/' +
+            encodeURIComponent(previewConfig.ai.accountId) + '/ai/v1/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + previewConfig.ai.apiToken,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: previewConfig.ai.model,
+              messages,
+              temperature: 0.3,
+              max_completion_tokens: 900,
+              chat_template_kwargs: { enable_thinking: false }
+            }),
+            signal: AbortSignal.timeout(60000)
+          }
+        );
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.success === false) {
+          console.warn('Preview Cloudflare AI request failed:', response.status);
+          return send(res, response.status === 429 ? 429 : 502, {
+            error: response.status === 429
+              ? 'Preview AI is temporarily rate-limited or at capacity.'
+              : 'The preview AI request could not be completed.'
+          });
+        }
+        const answer = extractCloudflareAssistantText(data);
+        if (!answer) return send(res, 502, { error: 'Preview AI returned an empty response.' });
+        return send(res, 200, {
+          answer: removeNonConnectorEntries(answer.trim()),
+          model: data.model || previewConfig.ai.model,
+          provider: 'cloudflare',
+          quota: previewQuota,
+          preview: true
+        });
+      } catch (error) {
+        return send(res, error.statusCode || 500, {
+          error: error.statusCode === 413 || error.statusCode === 400
+            ? error.message : 'The preview AI request could not be completed.'
+        });
+      }
     }
     if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' && url.pathname !== '/api/storage/diagnostics') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });

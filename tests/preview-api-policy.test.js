@@ -16,6 +16,7 @@ const PREVIEW_ENV = {
   IBS_PREVIEW_STORAGE_PROVIDER: 'azure_sql',
   SUPABASE_URL: 'https://ibs-production.supabase.co',
   SUPABASE_ANON_KEY: 'production-anon-key',
+  CLOUDFLARE_API_TOKEN: 'production-cloudflare-token',
   IBS_PREVIEW_SUPABASE_URL: 'https://ibs-preview-testing.supabase.co',
   IBS_PREVIEW_SUPABASE_ANON_KEY: 'preview-only-anon-key',
   IBS_PREVIEW_AZURE_SQL_SERVER: EVALUATION_SQL_SERVER,
@@ -94,6 +95,51 @@ test('preview API rejects missing dedicated credentials instead of falling back 
   const withoutPreviewSql = { ...PREVIEW_ENV };
   delete withoutPreviewSql.IBS_PREVIEW_AZURE_SQL_PASSWORD;
   assert.equal(getPreviewApiConfiguration(withoutPreviewSql).enabled, false);
+});
+
+
+test('preview AI requires a dedicated opt-in Cloudflare token and keeps it server-only', () => {
+  const config = getPreviewApiConfiguration({
+    ...PREVIEW_ENV,
+    IBS_PREVIEW_AI_ENABLED: 'true',
+    IBS_PREVIEW_CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    IBS_PREVIEW_CLOUDFLARE_API_TOKEN: 'preview-cloudflare-token'
+  });
+  assert.equal(config.enabled, true);
+  assert.equal(config.ai.enabled, true);
+  assert.equal(config.ai.accountId, '0123456789abcdef0123456789abcdef');
+  assert.equal(config.ai.apiToken, 'preview-cloudflare-token');
+  assert.equal(config.clientConfig.aiConfigured, true);
+  assert.equal(config.clientConfig.aiProvider, 'cloudflare');
+  assert.equal(config.clientConfig.previewAiMode, true);
+  assert.equal(JSON.stringify(config.clientConfig).includes('preview-cloudflare-token'), false);
+  assert.equal(JSON.stringify(config.clientConfig).includes('0123456789abcdef0123456789abcdef'), false);
+});
+
+test('preview AI remains disabled unless explicitly enabled with valid dedicated credentials', () => {
+  const base = {
+    ...PREVIEW_ENV,
+    IBS_PREVIEW_CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    IBS_PREVIEW_CLOUDFLARE_API_TOKEN: 'preview-cloudflare-token'
+  };
+  assert.equal(getPreviewApiConfiguration(base).ai.enabled, false);
+  assert.equal(getPreviewApiConfiguration({ ...base, IBS_PREVIEW_AI_ENABLED: 'true' }).ai.enabled, true);
+  assert.equal(getPreviewApiConfiguration({ ...base, IBS_PREVIEW_AI_ENABLED: 'false' }).ai.enabled, false);
+  assert.equal(getPreviewApiConfiguration({
+    ...base, IBS_PREVIEW_AI_ENABLED: 'true', IBS_PREVIEW_CLOUDFLARE_API_TOKEN: PREVIEW_ENV.CLOUDFLARE_API_TOKEN
+  }).ai.enabled, false);
+  assert.equal(getPreviewApiConfiguration({
+    ...base, IBS_PREVIEW_AI_ENABLED: 'true', IBS_PREVIEW_CLOUDFLARE_ACCOUNT_ID: 'not-an-account-id'
+  }).ai.enabled, false);
+  assert.equal(getPreviewApiConfiguration({
+    ...base, IBS_PREVIEW_AI_ENABLED: 'true', IBS_PREVIEW_CLOUDFLARE_AI_MODEL: 'not-a-cloudflare-model'
+  }).ai.enabled, false);
+});
+
+test('preview AI endpoint is allowed only when isolated preview AI is positively configured', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/ibs/ai'), false);
+  assert.equal(isPreviewApiPathAllowed('/api/ibs/ai', false), false);
+  assert.equal(isPreviewApiPathAllowed('/api/ibs/ai', true), true);
 });
 
 test('preview API allows only its explicit config, read-only admin identity and storage endpoints', () => {

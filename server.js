@@ -823,7 +823,9 @@ const server = http.createServer(async (req, res) => {
         });
       }
     }
-    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' && url.pathname !== '/api/storage/diagnostics') {
+    if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' &&
+        url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/kerygma/bible-passage' &&
+        url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
   }
@@ -2041,7 +2043,7 @@ const server = http.createServer(async (req, res) => {
   if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
   if (staticRoute.requiresKerygmaAdmin && (IS_NEXT_APP_PRODUCTION || IS_PULL_REQUEST_PREVIEW)) {
     if (IS_PULL_REQUEST_PREVIEW && (!previewConfig || !previewConfig.enabled)) {
-      return send(res, 503, { error: 'Kerygma preview assets require the isolated preview Auth configuration.' });
+      return send(res, 503, { error: 'Kerygma preview access requires isolated preview credentials.' });
     }
     const auth = await verifySupabaseRequestUser(req, IS_PULL_REQUEST_PREVIEW ? {
       supabaseUrl: previewConfig.supabaseUrl,

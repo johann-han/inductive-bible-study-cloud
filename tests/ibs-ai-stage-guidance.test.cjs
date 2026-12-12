@@ -53,3 +53,15 @@ test('the frontend supplies the active stage and passage context, and the server
   assert.match(server, /activeStudyStage: String\(context\.activeStudyStage \|\| ''\)\.slice\(0, 30\)/);
   assert.match(server, /\{ role: 'system', content: ibsStudyGuidePrompt \}/);
 });
+
+
+test('AI Study Guide provides in-place previous and next stage navigation', () => {
+  const guide = fs.readFileSync(path.join(__dirname, '..', 'next-app', 'src', 'AiStudyGuidePage.tsx'), 'utf8');
+  assert.match(guide, /aria-label="Study stage navigation"/);
+  assert.match(guide, /Previous stage/);
+  assert.match(guide, /Next stage/);
+  assert.match(guide, /onStageChange\(STAGE_ORDER\[STAGE_ORDER\.indexOf\(stage\) \+ 1\]\)/);
+  assert.match(guide, /onStageChange\(STAGE_ORDER\[STAGE_ORDER\.indexOf\(stage\) - 1\]\)/);
+  assert.match(guide, /disabled=\{STAGE_ORDER\.indexOf\(stage\) === STAGE_ORDER\.length - 1 \|\| working\}/);
+  assert.match(app, /onStageChange=\{changeStage\}/);
+});

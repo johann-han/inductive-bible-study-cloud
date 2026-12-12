@@ -172,7 +172,7 @@ async function main() {
     wordTokens: totals.wordTokens,
     strongTaggedTokens: totals.strongTokens,
     shardCount: shardIds.length,
-    wordCountMatchesDatasetMetadata: manifest.coverage.wordCountMatchesDatasetMetadata
+    wordCountMatchesDatasetMetadata: expectedWords === null ? null : totals.wordTokens === expectedWords
   }, null, 2) + '\n');
 }
 

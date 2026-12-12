@@ -30,8 +30,8 @@ test('Account and Registration remains visible outside the scrollable sidebar na
 });
 
 test('sidebar navigation scrolls independently while the account link and profile footer stay pinned', () => {
-  assert.match(css, /\\.sidebar-navigation\\s*\\{[^}]*overflow-y:\\s*auto/s);
-  assert.match(css, /\\.sidebar-navigation\\s*\\{[^}]*min-height:\\s*0/s);
-  assert.match(css, /\\.sidebar-account-area\\s*\\{[^}]*flex:\\s*0\\s+0\\s+auto/s);
-  assert.match(css, /\\.sidebar-bottom\\s*\\{[^}]*flex:\\s*0\\s+0\\s+auto/s);
+  assert.match(css, /\.sidebar-navigation\s*\{[^}]*overflow-y:\s*auto/s);
+  assert.match(css, /\.sidebar-navigation\s*\{[^}]*min-height:\s*0/s);
+  assert.match(css, /\.sidebar-account-area\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
+  assert.match(css, /\.sidebar-bottom\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
 });

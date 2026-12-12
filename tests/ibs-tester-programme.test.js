@@ -78,6 +78,7 @@ test('production service has its own root build and does not replace the legacy 
   assert.ok(productionVite.includes("base: '/'"));
   assert.ok(productionVite.includes("next-app-dist"));
   assert.equal(packageJson.scripts['build:next:production'], 'vite build --config next-app/vite.production.config.ts');
+  assert.equal(packageJson.scripts['prebuild:next:production'], 'node scripts/build-strongs-occurrences-index.mjs');
   assert.match(render, /name: inductive-bible-study-workspace[\s\S]*?buildCommand: npm install[\s\S]*?startCommand: npm start/);
   assert.match(render, /name: inductive-bible-study-next[\s\S]*?build:next:production[\s\S]*?IBS_NEXT_APP_PRODUCTION/);
   assert.match(render, /IBS_STORAGE_PROVIDER[\s\S]*?value: supabase/);

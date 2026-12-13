@@ -10,7 +10,7 @@ const STAGES = Object.freeze(['observe', 'interpret', 'doctrine', 'apply']);
 const CLOUD_METADATA_FIELDS = Object.freeze([
   'scriptureMarkups', 'crossReferences', 'relatedPassages', 'verseMaps',
   'passageOutline', 'versionHistory', 'evidenceLinks', 'studyClaims', 'stageReviews',
-  'cloudSectionExtras'
+  'studyVerseNumbers', 'cloudSectionExtras'
 ]);
 
 function isObject(value) {
@@ -40,6 +40,7 @@ function parseLocalKey(key) {
 function metadataForDraft(draft) {
   const metadata = isObject(draft && draft.cloudMetadata) ? { ...draft.cloudMetadata } : {};
   if (Array.isArray(draft && draft.versionHistory)) metadata.versionHistory = draft.versionHistory;
+  if (Array.isArray(draft && draft.studyVerseNumbers)) metadata.studyVerseNumbers = draft.studyVerseNumbers;
   return metadata;
 }
 

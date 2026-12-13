@@ -71,7 +71,7 @@ test('workspace archives preserve validated study-focus verse selections and rej
 
   const invalid = sample();
   invalid.drafts['Genesis|1'].studyVerseNumbers = [1, 1, 0, '3'];
-  assert.throws(() => validateWorkspaceArchive(buildWorkspaceArchive(invalid)), /archive data is invalid/i);
+  assert.throws(() => buildWorkspaceArchive(invalid), /Workspace archive store \\"drafts\\" is unsupported or invalid/i);
 });
 
 test('exports a versioned workspace archive with exact per-store counts', () => {

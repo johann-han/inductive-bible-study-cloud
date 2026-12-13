@@ -35,7 +35,8 @@ const STORE_VALIDATORS = {
       ['observe', 'interpret', 'doctrine', 'apply'].every(stage =>
         typeof item.record[stage] === 'string' && item.record[stage].length <= 200000) &&
       ['observe', 'interpret', 'doctrine', 'apply'].includes(item.record.activeStage) &&
-      isNoteVersionHistory(item.record.versionHistory)) &&
+      isNoteVersionHistory(item.record.versionHistory) &&
+      isStudyVerseNumbers(item.record.studyVerseNumbers)) &&
     hasUniqueIds(value) && new Set(value.map(item => item.book + '|' + item.chapter)).size === value.length,
   drafts: value => isObject(value) && Object.entries(value).every(([key, record]) => {
     const match = key.match(/^(.+)\|(\d+)$/);
@@ -44,7 +45,8 @@ const STORE_VALIDATORS = {
       ['observe', 'interpret', 'doctrine', 'apply'].every(stage =>
         record[stage] === undefined || typeof record[stage] === 'string') &&
       (record.activeStage === undefined || ['observe', 'interpret', 'doctrine', 'apply'].includes(record.activeStage)) &&
-      isNoteVersionHistory(record.versionHistory);
+      isNoteVersionHistory(record.versionHistory) &&
+      isStudyVerseNumbers(record.studyVerseNumbers);
   }),
   scriptureMarkup: value => isPassageMap(value, tags => Array.isArray(tags) &&
     tags.every(tag => VALID_TAGS.has(tag))),
@@ -83,6 +85,17 @@ const VALID_TAGS = new Set(SCRIPTURE_MARKUP_TYPES.map(type => type.id));
 const ASSESSMENTS = new Set(['unclassified', 'apparent_tension', 'complementary', 'unresolved', 'perceived_contradiction']);
 const STATUSES = new Set(['open', 'under_review', 'provisionally_addressed', 'researcher_resolved']);
 const HISTORY_EVENT_TYPES = new Set(['initial_position', 'interpretive_revision', 'assessment_change', 'resolution_proposed', 'resolution_revised', 'reopened', 'other']);
+
+function isStudyVerseNumbers(value) {
+  if (value === undefined) return true;
+  if (!Array.isArray(value) || value.length > 176) return false;
+  const numbers = new Set();
+  for (const number of value) {
+    if (!Number.isInteger(number) || number < 1 || number > 176 || numbers.has(number)) return false;
+    numbers.add(number);
+  }
+  return true;
+}
 
 function isNoteVersionHistory(value) {
   if (value === undefined) return true;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './cloud-study-storage.mjs';
-import { studyRecordToCloudRow } from './study-records.mjs';
+import { cloudRowToStudyRecord, studyRecordToCloudRow } from './study-records.mjs';
 import { PREVIEW_DRAFTS_STORAGE_KEY, readPreviewDrafts, writePreviewDrafts } from './bible.mjs';
 
 const owner = '9288ffb5-f08f-441f-92b4-2730e2d5d8f9';
@@ -47,6 +47,20 @@ test('plans a local-only study for upload with all four stages and Doctrine mark
   assert.equal(plan.rows[0].sections._activeStage, 'doctrine');
   assert.equal(plan.rows[0].sections._activeStageUpdatedAt, plan.rows[0].updated_at);
   assert.equal(plan.drafts['Obadiah|1'].updatedAt, '2026-12-04T12:00:00.000Z');
+});
+
+test('selected study-focus verses round-trip through the authenticated cloud study record', () => {
+  const focus = [10, 11, 13, 14, 15, 17];
+  const row = studyRecordToCloudRow({
+    book: 'Romans',
+    chapter: 10,
+    sections: { observe: 'Observe the text.', interpret: '', doctrine: '', apply: '' },
+    activeSection: 'observe',
+    studyVerseNumbers: focus
+  }, owner);
+  assert.deepEqual(row.sections._studyVerseNumbers, focus);
+  const restored = cloudRowToStudyRecord(row);
+  assert.deepEqual(restored.studyVerseNumbers, focus);
 });
 
 test('imports a cloud-only study and retains unrecognised cloud metadata', () => {

@@ -63,6 +63,17 @@ const sample = () => ({
   }]
 });
 
+test('workspace archives preserve validated study-focus verse selections and reject invalid focus data', () => {
+  const stores = sample();
+  stores.drafts['Genesis|1'].studyVerseNumbers = [1, 3, 5];
+  const validated = validateWorkspaceArchive(buildWorkspaceArchive(stores));
+  assert.deepEqual(validated.stores.drafts['Genesis|1'].studyVerseNumbers, [1, 3, 5]);
+
+  const invalid = sample();
+  invalid.drafts['Genesis|1'].studyVerseNumbers = [1, 1, 0, '3'];
+  assert.throws(() => buildWorkspaceArchive(invalid), /unsupported or invalid/i);
+});
+
 test('exports a versioned workspace archive with exact per-store counts', () => {
   const archive = buildWorkspaceArchive(sample(), { exportedAt: '2026-11-17T08:00:00.000Z' });
   const validated = validateWorkspaceArchive(archive);

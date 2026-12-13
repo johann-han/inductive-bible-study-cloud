@@ -43,6 +43,7 @@ export interface BibleChapter {
 export type StudyStage = 'observe' | 'interpret' | 'doctrine' | 'apply';
 export interface PreviewStudyDraft extends Record<StudyStage, string> {
   activeStage: StudyStage;
+  studyVerseNumbers?: number[];
   updatedAt?: string | null;
   cloudMetadata?: Record<string, unknown>;
   versionHistory?: import('./study-note-history.mjs').StudyNoteVersion[];

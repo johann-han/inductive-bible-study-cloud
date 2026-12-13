@@ -703,6 +703,7 @@ function WorkspaceApp() {
   const [referenceNote, setReferenceNote] = useState('');
   const [referenceNotice, setReferenceNotice] = useState('');
   const [showAddToStudy, setShowAddToStudy] = useState(false);
+  const [showFullChapterInStudy, setShowFullChapterInStudy] = useState(false);
   const [readerCrossReferenceRows, setReaderCrossReferenceRows] = useState<StandardCrossReferenceRow[]>([]);
   const [readerCrossReferenceStatus, setReaderCrossReferenceStatus] = useState<'idle'|'loading'|'loaded'|'error'>('idle');
   const [showReaderCrossReferences, setShowReaderCrossReferences] = useState(false);
@@ -727,6 +728,11 @@ function WorkspaceApp() {
   const emptyNotes: PreviewStudyDraft = { observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe' };
   const notesByStage = draftsByPassage[passageDraftKey] || emptyNotes;
   const note = notesByStage[stage];
+  const studyFocusVerseNumbers = Array.isArray(notesByStage.studyVerseNumbers) ? notesByStage.studyVerseNumbers : [];
+  const studyFocusVerses = bible?.verses.filter(verse => studyFocusVerseNumbers.includes(verse.number)) || [];
+  const hasStudyFocus = studyFocusVerses.length > 0;
+  const studyFocusCitation = hasStudyFocus ? formatVerseReference(studyFocusVerses.map(verse => verse.number)) : '';
+  const sourceVersesForStudy = hasStudyFocus && !showFullChapterInStudy ? studyFocusVerses : (bible?.verses || []);
   const noteVersionHistory = useMemo(() => normalizeStudyNoteVersionHistory(notesByStage.versionHistory), [notesByStage.versionHistory]);
   const selectedVerse = selectedVerseNumbers.length ? selectedVerseNumbers[selectedVerseNumbers.length - 1] : null;
   const earlierStageEvidence = useMemo(() => getPreviewStageEvidence(notesByStage, stage), [notesByStage, stage]);
@@ -1835,6 +1841,44 @@ function WorkspaceApp() {
     setReaderNotice(additions.length + ' selected verse' + (additions.length === 1 ? '' : 's') + ' added to ' + targetBook + ' ' + targetChapter + ' · ' + targetStage + '.');
   };
 
+  const setStudyFocusFromSelection = () => {
+    if (!selectedVerseRecords.length) return;
+    const verseNumbers = selectedVerseRecords.map(item => item.number);
+    setDraftsByPassage(previous => {
+      const currentDraft = { ...emptyNotes, ...(previous[passageDraftKey] || emptyNotes) };
+      return {
+        ...previous,
+        [passageDraftKey]: { ...currentDraft, studyVerseNumbers: verseNumbers }
+      };
+    });
+    setShowFullChapterInStudy(false);
+    setShowAddToStudy(false);
+    setStage(notesByStage.activeStage || 'observe');
+    setView('study');
+    setReaderNotice(
+      'Study focus saved: ' + book + ' ' + chapter + ':' + formatVerseReference(verseNumbers) +
+      '. The full chapter remains available for context.'
+    );
+  };
+
+  const editStudyFocusInReader = () => {
+    if (!studyFocusVerseNumbers.length) return;
+    setSelectedVerseNumbers(studyFocusVerseNumbers);
+    verseSelectionAnchorRef.current = studyFocusVerseNumbers[studyFocusVerseNumbers.length - 1];
+    setShowAddToStudy(false);
+    setView('reader');
+    setReaderNotice('Your saved study-focus verses are selected. Adjust the selection and set the focus again when ready.');
+  };
+
+  const clearStudyFocus = () => {
+    setDraftsByPassage(previous => {
+      const currentDraft = { ...emptyNotes, ...(previous[passageDraftKey] || emptyNotes) };
+      delete currentDraft.studyVerseNumbers;
+      return { ...previous, [passageDraftKey]: currentDraft };
+    });
+    setShowFullChapterInStudy(false);
+  };
+
   const addVerseAsObservation = () => {
     if (!selectedVerseRecords.length) return;
     const existing = notesByStage.observe || '';
@@ -2412,7 +2456,7 @@ function WorkspaceApp() {
         </> : <div className="library-empty"><h2>Dossier record is unavailable</h2><p>The selected tension record may have been removed from this preview. Return to the register and select an existing record.</p><button className="primary-button" type="button" onClick={()=>setView('tensions')}>Return to Tension Register</button></div>}
       </section> :
       view === 'study' ? <section className="active-study-view">
-        <div className="active-study-header"><div><div className="eyebrow">ACTIVE INDUCTIVE STUDY</div><h1>{book} <em>{chapter}</em></h1><p>Work through the passage systematically. Your notes remain attached to this passage and stage.</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}><Icon name="book"/> Open Bible reader</button></div>
+        <div className="active-study-header"><div><div className="eyebrow">ACTIVE INDUCTIVE STUDY</div><h1>{book} <em>{chapter}</em></h1><p>{hasStudyFocus ? 'Study focus: ' + book + ' ' + chapter + ':' + studyFocusCitation + '. The full chapter remains available for contextual reading.' : 'Work through the passage systematically. Your notes remain attached to this passage and stage.'}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}><Icon name="book"/> Open Bible reader</button></div>
         <div className="active-study-progress"><div><strong>Study progress</strong><span>{stagesWithNotes.size} of 4 stages have notes</span></div><div className="active-study-progress-track">{stages.map(item => <i key={item.id} className={stagesWithNotes.has(item.id) ? 'complete' : ''}/>)}</div></div>
         <nav className="stage-nav" aria-label="Study stages">{stages.map(item => <button key={item.id} className={stage===item.id?'stage-tab selected':'stage-tab'} type="button" onClick={() => changeStage(item.id)}><span className="stage-number">{item.number}</span><span>{item.label}</span>{stagesWithNotes.has(item.id) && <span className="stage-done">✓</span>}</button>)}</nav>
         <div className="active-study-grid"><section className={notesExpanded ? "active-study-editor notes-expanded" : "active-study-editor"}><div className="notes-topline"><div><span className="stage-counter">STAGE {current.number} OF 04</span><h2>{current.label}</h2></div><span className="draft-status">{draftSaveStatus === 'saved' ? 'Saved locally' : draftSaveStatus === 'saving' ? 'Saving…' : 'Local save unavailable'}</span></div><div className="question-copy"><strong>{current.question}</strong><p>{current.hint}</p></div>
@@ -2594,26 +2638,45 @@ function WorkspaceApp() {
           </section>
           </details>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
-        </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>
-          {bible?.verses.length ? bible.verses.map(verse => {
-            const verseTags = previewMarkup[passageDraftKey]?.[String(verse.number)] || [];
-            const selected = selectedVerseNumbers.includes(verse.number);
-            return <button key={verse.number} type="button" className={selected ? 'active-study-source-verse selected' : 'active-study-source-verse'} aria-pressed={selected} onClick={() => {
-              setSelectedVerseNumbers([verse.number]);
-              verseSelectionAnchorRef.current = verse.number;
-              setReaderNotice('Selected ' + book + ' ' + chapter + ':' + verse.number + ' from the study passage.');
-            }}>
-              <b>{verse.number}</b>
-              <span>{verse.text}</span>
-              {verseTags.length > 0 && <small>{verseTags.map(tag => scriptureMarkupLabel(tag)).join(' · ')}</small>}
-            </button>;
-          }) : <p>Scripture passage loading…</p>}
-        </div>
-        {selectedVerseRecords.length > 0 && <div className="active-study-source-selection" role="status">
-          <strong>Selected {selectedVerseCitation}</strong>
-          <button type="button" className="text-button" onClick={() => {setEvidenceKind('Scripture');setEvidenceReference(selectedVerseCitation + ' · ' + translation);setEvidenceDetail(selectedVerseRecords.map(item => item.number + '. ' + item.text).join('\n'));setEvidenceSource('Bible text displayed in this preview · ' + translation);}}>Use selected verses as evidence</button>
-        </div>}
-        <button className="primary-button" type="button" onClick={() => setView('reader')}>Open Bible reader <Icon name="chevron"/></button></aside></div>
+        </section><aside className="active-study-source">
+          <span className="eyebrow">{hasStudyFocus ? 'STUDY FOCUS' : 'SOURCE SCRIPTURE'}</span>
+          <h2>{book} {chapter}{hasStudyFocus ? ':' + studyFocusCitation : ''}</h2>
+          <p>{translation} · {hasStudyFocus ? studyFocusVerses.length + ' selected of ' + (bible?.verses.length || 0) + ' chapter verses' : (bible?.verses.length || 0) + ' verses'}</p>
+          {hasStudyFocus && <div className="active-study-focus-actions" aria-label="Study focus controls">
+            <button type="button" className="text-button" onClick={() => setShowFullChapterInStudy(value => !value)}>
+              {showFullChapterInStudy ? 'Show selected verses only' : 'Show full chapter context'}
+            </button>
+            <button type="button" className="text-button" onClick={editStudyFocusInReader}>Edit selection</button>
+            <button type="button" className="text-button" onClick={clearStudyFocus}>Clear focus</button>
+          </div>}
+          <div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + (hasStudyFocus && !showFullChapterInStudy ? ' selected study verses' : ' full Scripture passage')}>
+            {sourceVersesForStudy.length ? sourceVersesForStudy.map(verse => {
+              const verseTags = previewMarkup[passageDraftKey]?.[String(verse.number)] || [];
+              const selected = selectedVerseNumbers.includes(verse.number);
+              const inStudyFocus = hasStudyFocus && studyFocusVerseNumbers.includes(verse.number);
+              const classNames = [
+                'active-study-source-verse',
+                inStudyFocus ? 'study-focus' : '',
+                selected ? 'selected' : ''
+              ].filter(Boolean).join(' ');
+              return <button key={verse.number} type="button" className={classNames} aria-pressed={selected} onClick={() => {
+                setSelectedVerseNumbers([verse.number]);
+                verseSelectionAnchorRef.current = verse.number;
+                setReaderNotice('Selected ' + book + ' ' + chapter + ':' + verse.number + ' from the study passage.');
+              }}>
+                <b>{verse.number}</b>
+                <span>{verse.text}</span>
+                {inStudyFocus && <small className="active-study-focus-flag">Study focus</small>}
+                {verseTags.length > 0 && <small>{verseTags.map(tag => scriptureMarkupLabel(tag)).join(' · ')}</small>}
+              </button>;
+            }) : <p>Scripture passage loading…</p>}
+          </div>
+          {selectedVerseRecords.length > 0 && <div className="active-study-source-selection" role="status">
+            <strong>Selected {selectedVerseCitation}</strong>
+            <button type="button" className="text-button" onClick={() => {setEvidenceKind('Scripture');setEvidenceReference(selectedVerseCitation + ' · ' + translation);setEvidenceDetail(selectedVerseRecords.map(item => item.number + '. ' + item.text).join('\n'));setEvidenceSource('Bible text displayed in this preview · ' + translation);}}>Use selected verses as evidence</button>
+          </div>}
+          <button className="primary-button" type="button" onClick={() => setView('reader')}>Open Bible reader <Icon name="chevron"/></button>
+        </aside></div>
       </section> : <div className="study-page">
         <section className="study-heading">
           <div><div className="eyebrow">INDUCTIVE STUDY <span>•</span> {bookInfo.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT'}</div><h1>{book} <em>{chapter}</em></h1><p>{book === 'Genesis' && chapter === 1 ? 'Creation · The beginning of all things' : 'Read the passage carefully before recording your study.'}</p></div>
@@ -2800,6 +2863,7 @@ function WorkspaceApp() {
               <div className="verse-action-buttons">
                 <button type="button" className="verse-action primary" onClick={() => void copySelectedVerse()}><span aria-hidden="true">▢</span>{selectedVerseRecords.length === 1 ? "Copy verse" : "Copy verses"}</button>
                 <button type="button" className="verse-action" onClick={() => setShowAddToStudy(value => !value)} disabled={!selectedVerseRecord}><span aria-hidden="true">＋</span>Add to study</button>
+                <button type="button" className="verse-action" onClick={setStudyFocusFromSelection} disabled={!selectedVerseRecords.length} title="Save the selected verses as the focus of this chapter study"><span aria-hidden="true">◎</span>Set study focus</button>
                 <button type="button" className="verse-action" onClick={() => void openReaderCrossReferences()} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} aria-expanded={showReaderCrossReferences} title="Show standard Scripture references for the selected verse"><span aria-hidden="true">↔</span>Cross references</button>
                 <button type="button" className="verse-action" onClick={openVerseCrossReference} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} title={selectedVerseRecords.length > 1 ? "Link passage is available when one verse is selected." : "Link selected verse to another passage"}><span aria-hidden="true">↗</span>{selectedVerseRecords.length > 1 ? "Link one verse" : "Link passage"}</button>
                 <label className="observation-category-control">Observation type<select className="reading-select" value={observationCategory} onChange={event => setObservationCategory(event.target.value)}><option>General observation</option><option>Repeated word or phrase</option><option>Command or instruction</option><option>Promise</option><option>Contrast or comparison</option><option>Question</option><option>Cause and effect</option><option>Connecting word</option><option>Person, action or response</option><option>Structure</option></select></label><button type="button" className="verse-action" onClick={addVerseAsObservation} disabled={!selectedVerseRecord}><span aria-hidden="true">✎</span>Add observation</button>

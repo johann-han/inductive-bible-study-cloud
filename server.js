@@ -1615,7 +1615,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, passage);
     } catch (error) {
       const message = String(error && error.message || 'The Bible passage could not be retrieved.');
-      const invalidRequest = /Enter a passage|Choose a book|has \\d+ chapters|valid verse range|supported Bible translation|complete requested verse range/.test(message);
+      const invalidRequest = /Enter a passage|Choose a book|has \d+ chapters|valid verse range|supported Bible translation|complete requested verse range/.test(message);
       console.error('Kerygma Bible passage retrieval failed:', message.slice(0, 240));
       return send(res, invalidRequest ? 400 : 502, {
         error: invalidRequest ? message : 'The selected Bible source is temporarily unavailable. No substitute translation was used.'
@@ -1655,7 +1655,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const jsonInstruction = responseSchema
-        ? '\\n\\nSTRUCTURED RESPONSE REQUIREMENT: Return only valid JSON matching the supplied response schema. Do not add Markdown fences or explanatory text.'
+        ? '\n\nSTRUCTURED RESPONSE REQUIREMENT: Return only valid JSON matching the supplied response schema. Do not add Markdown fences or explanatory text.'
         : '';
       const messages = [
         { role: 'system', content: systemPrompt + jsonInstruction },

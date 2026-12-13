@@ -59,7 +59,8 @@ test('the Kerygma direct URL loads application code only after the shared IBS ad
   assert.match(gate, /\/sermon-preview\/cloud-sync\.js/);
   assert.match(kerygmaApp, /fetch\('\/api\/config'/);
   assert.match(kerygmaApp, /fetch\('\/api\/kerygma\/sermon-ai'/);
-  assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai' && !isConfiguredIbsAdmin\(auth\.user\)/);
+  assert.match(server, /url\\.pathname === '\\/api\\/kerygma\\/sermon-ai' \|\| url\\.pathname === '\\/api\\/kerygma\\/bible-passage'/);
+  assert.match(server, /!isConfiguredIbsAdmin\\(auth\\.user\\)/);
   assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai'/);
   assert.match(server, /resolveStaticFilePath\(\{ rootDir: __dirname, staticRoot, pathname \}\)/);
   const staticRoutePosition = server.indexOf('const staticRoute = resolveStaticFilePath');

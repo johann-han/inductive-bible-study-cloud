@@ -84,3 +84,10 @@ test('Kerygma preview AI is admin-gated and cannot fall back to production provi
   assert.match(previewRoute, /consumePreviewAiRequest\(auth\.user\.id\)/);
   assert.doesNotMatch(previewRoute, /GEMINI_API_KEY|OPENROUTER_API_KEY|authorizeAIMentor/);
 });
+
+
+test('Kerygma preview AI uses actual prompt newlines and validates chapter-number errors as bad requests', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(server.includes(String.raw`? '\n\nSTRUCTURED RESPONSE REQUIREMENT:`));
+  assert.match(server, /has \\d\+ chapters/);
+});

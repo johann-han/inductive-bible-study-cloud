@@ -5,17 +5,37 @@ on:
     paths:
       - "index.html"
       - "sermon/index.html"
+      - "sermon/**"
+      - "sermon-preview/**"
+      - "lib/preview-api-policy.js"
+      - "lib/static-route-resolver.js"
       - "server.js"
       - "tests/*.test.cjs"
+      - "tests/*.test.js"
       - ".github/workflows/kerygma-source-ai-tests.yml"
   push:
     branches:
       - main
+      - ibs-preview
+      - "feat/**"
+      - "fix/**"
     paths:
       - "index.html"
       - "sermon/index.html"
+      - "sermon/**"
+      - "sermon-preview/**"
+      - "lib/preview-api-policy.js"
+      - "lib/kerygma-preview-ai.js"
+      - "lib/static-route-resolver.js"
+      - "sermon/**"
+      - "sermon-preview/**"
+      - "lib/preview-api-policy.js"
+      - "lib/kerygma-preview-ai.js"
+      - "lib/static-route-resolver.js"
       - "server.js"
       - "tests/*.test.cjs"
+      - "tests/*.test.js"
+      - "tests/*.test.js"
       - ".github/workflows/kerygma-source-ai-tests.yml"
   workflow_dispatch:
 
@@ -35,4 +55,4 @@ jobs:
       - name: Check server JavaScript syntax
         run: node --check server.js
       - name: Run IBS and Kerygma regression tests
-        run: node --test tests/*.test.cjs
+        run: npm test

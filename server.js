@@ -829,6 +829,9 @@ const server = http.createServer(async (req, res) => {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
   }
+  if (req.method === 'GET' && url.pathname === '/healthz') {
+    return send(res, 200, { status: 'ok' });
+  }
   if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics') {
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET');

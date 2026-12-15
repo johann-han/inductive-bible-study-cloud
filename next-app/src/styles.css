@@ -1995,3 +1995,56 @@
   padding-top: 12px;
   background: #173f31;
 }
+
+
+/* Keep the AI Study Guide reachable on phones even when the workspace toolbar
+   contains more actions than can fit in the viewport. The remaining actions can
+   be swiped horizontally instead of being clipped beyond the screen edge. */
+@media(max-width:900px){
+  .top-actions{
+    flex:0 1 auto;
+    width:min(48vw,240px);
+    min-width:112px;
+    max-width:48vw;
+    overflow-x:auto;
+    overflow-y:hidden;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    touch-action:pan-x;
+    gap:7px;
+  }
+  .top-actions::-webkit-scrollbar{display:none}
+  .top-actions>*{flex:0 0 auto}
+  .top-actions>.topbar-ai-guide-button{
+    order:-1;
+    min-height:38px;
+    padding:8px 10px;
+    border-color:#b9d0bf;
+    background:#eaf3eb;
+    color:#244f37;
+    white-space:nowrap;
+  }
+}
+@media(max-width:560px){
+  .top-actions{width:min(48vw,190px);max-width:48vw;min-width:104px}
+  .top-actions>.topbar-ai-guide-button{font-size:11px;padding:8px 9px}
+}
+
+/* Mobile AI Guide: keep the stage controls and question field usable at phone width. */
+@media(max-width:560px){
+  .ai-guide-page{width:100%;min-width:0;padding:18px 12px 30px;box-sizing:border-box}
+  .ai-guide-page .release-page-heading h1{font-size:26px}
+  .ai-guide-page .release-page-heading p{font-size:12px;line-height:1.55}
+  .ai-guide-page .ai-chat-card{padding:13px}
+  .ai-guide-page .ai-context-strip{align-items:flex-start;flex-direction:column;gap:4px}
+  .ai-guide-page .ai-stage-navigation{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;padding:9px}
+  .ai-guide-page .ai-stage-navigation-progress{grid-column:1/-1;grid-row:1;justify-content:space-between}
+  .ai-guide-page .ai-stage-navigation button{min-width:0;white-space:normal;justify-content:center;font-size:11px;padding:9px 7px}
+  .ai-guide-page .ai-chat-messages{max-height:52dvh;min-height:150px;padding:4px 0}
+  .ai-guide-page .ai-chat-message{max-width:100%;padding:11px}
+  .ai-guide-page .ai-question-label textarea{min-height:112px;font-size:14px}
+  .ai-guide-page .release-form-footer{align-items:stretch;flex-direction:column;gap:10px}
+  .ai-guide-page .release-form-footer button{width:100%;justify-content:center}
+  .ai-guide-page .ai-markdown-table{max-width:100%;overscroll-behavior-x:contain}
+}

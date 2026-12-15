@@ -1790,7 +1790,7 @@ const server = http.createServer(async (req, res) => {
   if (!isNextProduction && (pathname === '/sermon' || pathname === '/sermon/')) pathname = '/sermon/index.html';
   const staticRoute = resolveStaticFilePath({ rootDir: __dirname, staticRoot, pathname });
   if (staticRoute.forbidden) return send(res, 403, { error: 'Forbidden.' });
-  if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION && !IS_PULL_REQUEST_PREVIEW) {
+  if (staticRoute.requiresKerygmaAdmin && IS_NEXT_APP_PRODUCTION && !IS_PULL_REQUEST_PREVIEW) {
     const auth = await verifySupabaseRequestUser(req);
     if (auth.error) return send(res, auth.status || 401, { error: auth.error });
     if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {

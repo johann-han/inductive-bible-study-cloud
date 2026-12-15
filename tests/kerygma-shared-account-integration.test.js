@@ -63,7 +63,9 @@ test('the Kerygma direct URL loads application code only after the shared IBS ad
   assert.match(server, /url\.pathname === '\/api\/kerygma\/sermon-ai'/);
   assert.match(server, /resolveStaticFilePath\(\{ rootDir: __dirname, staticRoot, pathname \}\)/);
   const staticRoutePosition = server.indexOf('const staticRoute = resolveStaticFilePath');
-  const protectedAssetCheck = server.indexOf('if (staticRoute.requiresKerygmaAdmin && IS_NEXT_PRODUCTION', staticRoutePosition);
+  assert.match(server, /const IS_NEXT_APP_PRODUCTION = process\.env\.IBS_NEXT_APP_PRODUCTION === 'true';/);
+  const protectedAssetCheck = server.indexOf('if (staticRoute.requiresKerygmaAdmin && IS_NEXT_APP_PRODUCTION', staticRoutePosition);
+  assert.doesNotMatch(server, /\bIS_NEXT_PRODUCTION\b/, 'the static asset guard must use the defined production flag');
   const staticFileRead = server.indexOf('fs.readFile(filePath', staticRoutePosition);
   assert.ok(staticRoutePosition >= 0 && protectedAssetCheck > staticRoutePosition && staticFileRead > protectedAssetCheck);
   assert.match(server, /if \(!auth\.passwordAuthenticated \|\| !isConfiguredIbsAdmin\(auth\.user\)\)/);

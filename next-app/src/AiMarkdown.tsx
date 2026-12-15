@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { normalizeAiArrowNotation } from './lib/ai-markdown.mjs';
 
 type MarkdownBlock =
   | { type: 'heading'; level: number; text: string }
@@ -123,7 +124,7 @@ function renderInline(text: string, prefix: string): ReactNode[] {
   return parts.filter(part => part !== '').map((part, index) => {
     const key = prefix + '-' + index;
     if ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__'))) {
-      return <strong key={key}>{part.slice(2, -2)}</strong>;
+      return <strong key={key}>{normalizeAiArrowNotation(part.slice(2, -2))}</strong>;
     }
     if (part.startsWith('~~') && part.endsWith('~~')) {
       return <del key={key}>{part.slice(2, -2)}</del>;
@@ -132,14 +133,14 @@ function renderInline(text: string, prefix: string): ReactNode[] {
       return <code key={key}>{part.slice(1, -1)}</code>;
     }
     if ((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_'))) {
-      return <em key={key}>{part.slice(1, -1)}</em>;
+      return <em key={key}>{normalizeAiArrowNotation(part.slice(1, -1))}</em>;
     }
     const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
     if (link) {
       const href = safeExternalHref(link[2]);
       if (href) return <a key={key} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{link[1]}</a>;
     }
-    return <Fragment key={key}>{part}</Fragment>;
+    return <Fragment key={key}>{normalizeAiArrowNotation(part)}</Fragment>;
   });
 }
 

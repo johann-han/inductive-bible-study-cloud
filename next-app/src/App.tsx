@@ -819,6 +819,40 @@ function WorkspaceApp() {
   useEffect(() => {
     writePreviewWordMarkup(previewWordMarkup);
   }, [previewWordMarkup]);
+
+  // Mobile browsers update native text selection without reliably dispatching mouseup.
+  // Listen for selectionchange so long-press and drag selection open the same word-markup
+  // controls that desktop users receive after selecting text with a mouse.
+  useEffect(() => {
+    if (view !== 'reader') return;
+    const captureVerseTextSelection = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+      const range = selection.getRangeAt(0);
+      const paragraphs = document.querySelectorAll<HTMLElement>('.verse-list .verse p');
+      for (const paragraph of Array.from(paragraphs)) {
+        if (!paragraph.contains(range.startContainer) || !paragraph.contains(range.endContainer)) continue;
+        const offsets = getSelectedTextOffsets(paragraph, selection);
+        const selectedText = selection.toString().trim();
+        const verseNumber = Number(paragraph.closest<HTMLElement>('.verse')?.dataset.verseNumber);
+        if (!offsets || !selectedText || !Number.isInteger(verseNumber) || verseNumber < 1) return;
+        setSelectedVerseNumbers(current => current.length ? [] : current);
+        verseSelectionAnchorRef.current = null;
+        setShowAddToStudy(false);
+        setSelectedTextMarkup(current =>
+          current?.verse === verseNumber &&
+          current.start === offsets.start &&
+          current.end === offsets.end &&
+          current.text === selectedText
+            ? current
+            : { verse: verseNumber, ...offsets, text: selectedText }
+        );
+        return;
+      }
+    };
+    document.addEventListener('selectionchange', captureVerseTextSelection);
+    return () => document.removeEventListener('selectionchange', captureVerseTextSelection);
+  }, [view, passageDraftKey]);
   useEffect(() => {
     try { window.localStorage.setItem('ibs-preview-markup-colors-v1', JSON.stringify(markupColors)); } catch { /* Optional preview preference. */ }
   }, [markupColors]);
@@ -1985,7 +2019,7 @@ function WorkspaceApp() {
       <header className="topbar">
         {view !== 'overview' && <button className="back-home-button" type="button" onClick={() => setView('overview')} aria-label="Back to start screen" title="Back to start screen"><Icon name="back"/><span>Home</span></button>}
         <div className="crumbs"><span>Workspace</span><Icon name="chevron"/><strong>{view === 'overview' ? 'Overview' : view === 'search' ? 'Search' : view === 'library' ? 'Study library' : view === 'word-studies' ? 'Word studies' : view === 'references' ? 'Cross-references' : view === 'tensions' ? 'Theological tensions' : view === 'archive' ? 'Backup & restore' : view === 'dossiers' ? 'Research dossiers' : view === 'dossier' ? 'Research dossier' : view === 'account' ? 'Account & registration' : view === 'feedback' ? 'Test-user feedback' : view === 'ai' ? 'AI Study Guide' : view === 'study' ? 'Active study' : book + ' ' + chapter}</strong></div>
-        <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button>{kerygmaAdminAccess && <button className="soft-button" type="button" onClick={() => window.location.assign('/sermon-preview/index.html')} title="Open Kerygma Expository Sermon Studio"><Icon name="file-text"/> Kerygma</button>}<CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button" type="button" onClick={() => setView('ai')}><Icon name="spark"/> AI Guide</button><button className="soft-button workspace-intro-trigger" type="button" onClick={openWorkspaceIntroduction} title="Open the IBS workspace introduction">Help / Introduction</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
+        <div className="top-actions"><button className="soft-button" type="button" onClick={() => setView('search')} title="Search Scripture and saved study content"><Icon name="search"/> Search</button>{kerygmaAdminAccess && <button className="soft-button" type="button" onClick={() => window.location.assign('/sermon-preview/index.html')} title="Open Kerygma Expository Sermon Studio"><Icon name="file-text"/> Kerygma</button>}<CloudSyncPanel drafts={draftsByPassage} deletedStudies={deletedStudies} onOpenAccount={() => setView('account')} onWorkspaceBound={() => setCloudWorkspaceBound(true)} onStatusChange={setCloudSyncStatus} onApply={handleCloudApply}/><span className={'cloud-sync-live-status' + (cloudSyncStatus.toLowerCase().includes('paused') || cloudSyncStatus.toLowerCase().includes('stopped') ? ' is-error' : cloudSyncStatus.toLowerCase().includes('saving') || cloudSyncStatus.toLowerCase().includes('unsaved') ? ' is-pending' : '')} role="status" aria-live="polite" title={cloudSyncStatus}>{cloudSyncStatus}</span>{workspaceExportNotice && <span className="workspace-export-status" role="status">{workspaceExportNotice}</span>}<button className="soft-button workspace-export-button" type="button" onClick={downloadWorkspaceArchive} title="Download a validated version-2 archive of the supported browser-local research data">Export workspace</button><button className="soft-button topbar-ai-guide-button" type="button" onClick={() => setView('ai')} aria-label="Open AI Study Guide" title="Open the AI Study Guide"><Icon name="spark"/> AI Guide</button><button className="soft-button workspace-intro-trigger" type="button" onClick={openWorkspaceIntroduction} title="Open the IBS workspace introduction">Help / Introduction</button><button className="profile account-profile-link" type="button" onClick={() => setView('account')} aria-label="Open account and registration" title="Account and registration"><Icon name="user-round"/></button></div>
       </header>
       {view === 'archive' ? <section className="archive-workspace">
         <div className="archive-page-heading"><span className="eyebrow">PORTABILITY &amp; RECOVERY</span><h1>Backup &amp; restore</h1><p>Export or restore a saved IBS workspace archive. No data changes until you explicitly restore.</p></div>
@@ -2780,7 +2814,7 @@ function WorkspaceApp() {
               {!loadingBible && bibleError && <div className="reader-error" role="alert"><strong>Scripture could not be loaded.</strong><p>{bibleError}</p><button className="outline-button" type="button" onClick={() => setReaderReload(value => value + 1)}>Try again</button></div>}
               {!loadingBible && !bibleError && bible?.verses.map(verse => {
                 const tags = previewMarkup[passageDraftKey]?.[String(verse.number)] || [];
-                return <div key={verse.number} className={selectedVerseNumbers.includes(verse.number)?'verse selected-verse':'verse'}><button type="button" className="verse-number" aria-label={'Select verse ' + verse.number} aria-pressed={selectedVerseNumbers.includes(verse.number)} onClick={event=>{if(event.shiftKey && verseSelectionAnchorRef.current !== null){setSelectedVerseNumbers(selectVerseRange(verseSelectionAnchorRef.current,verse.number));}else{setSelectedVerseNumbers(current => toggleVerseSelection(current,verse.number));verseSelectionAnchorRef.current=verse.number;}setSelectedTextMarkup(null);window.getSelection()?.removeAllRanges();setShowAddToStudy(false);setReaderNotice('');}}>{verse.number}</button><p onMouseUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected){setSelectedVerseNumbers([]);verseSelectionAnchorRef.current=null;setShowAddToStudy(false);setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}}} onKeyUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected){setSelectedVerseNumbers([]);verseSelectionAnchorRef.current=null;setShowAddToStudy(false);setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}}}>{renderVerseWithAnnotations(verse.text, bible?.annotations?.[String(verse.number)] || [], showStrongs, previewWordMarkup[passageDraftKey]?.[String(verse.number)] || [], (start, end) => {
+                return <div key={verse.number} className={selectedVerseNumbers.includes(verse.number)?'verse selected-verse':'verse'} data-verse-number={verse.number}><button type="button" className="verse-number" aria-label={'Select verse ' + verse.number} aria-pressed={selectedVerseNumbers.includes(verse.number)} onClick={event=>{if(event.shiftKey && verseSelectionAnchorRef.current !== null){setSelectedVerseNumbers(selectVerseRange(verseSelectionAnchorRef.current,verse.number));}else{setSelectedVerseNumbers(current => toggleVerseSelection(current,verse.number));verseSelectionAnchorRef.current=verse.number;}setSelectedTextMarkup(null);window.getSelection()?.removeAllRanges();setShowAddToStudy(false);setReaderNotice('');}}>{verse.number}</button><p onMouseUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected){setSelectedVerseNumbers([]);verseSelectionAnchorRef.current=null;setShowAddToStudy(false);setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}}} onKeyUp={event=>{const offsets=getSelectedTextOffsets(event.currentTarget, window.getSelection());if(offsets){const selected=window.getSelection()?.toString().trim();if(selected){setSelectedVerseNumbers([]);verseSelectionAnchorRef.current=null;setShowAddToStudy(false);setSelectedTextMarkup({verse:verse.number,...offsets,text:selected});}}}}>{renderVerseWithAnnotations(verse.text, bible?.annotations?.[String(verse.number)] || [], showStrongs, previewWordMarkup[passageDraftKey]?.[String(verse.number)] || [], (start, end) => {
                   setPreviewWordMarkup(previous => {
                     const passage = { ...(previous[passageDraftKey] || {}) };
                     const remaining = (passage[String(verse.number)] || []).filter(range => range.end <= start || range.start >= end);

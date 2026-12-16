@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './styles.css';
+import { DAILY_VERSE_STORAGE_KEY, getDailyVerseReference, getLocalDateKey } from './lib/daily-verse.mjs';
 import './evidence-manager.css';
 import CloudSyncPanel from './CloudSyncPanel';
 import { getIbsSupabaseClient } from './lib/ibs-auth';
@@ -630,6 +631,12 @@ function WorkspaceApp() {
     book: string; chapter: number; verse: number; entry: StrongLexiconEntry;
   } | null>(null);
   const [showGuidance, setShowGuidance] = useState(true);
+  const [dailyVerseOpen, setDailyVerseOpen] = useState(false);
+  const [dailyVerseDate, setDailyVerseDate] = useState('');
+  const [dailyVerseReference, setDailyVerseReference] = useState<{ book: string; chapter: number; verse: number } | null>(null);
+  const [dailyVerseText, setDailyVerseText] = useState('');
+  const [dailyVerseLoading, setDailyVerseLoading] = useState(false);
+  const [dailyVerseError, setDailyVerseError] = useState('');
   const [showWorkspaceIntroduction, setShowWorkspaceIntroduction] = useState(() => {
     try {
       return typeof window !== 'undefined' &&
@@ -2023,6 +2030,50 @@ function WorkspaceApp() {
     return () => window.removeEventListener('keydown', handleIntroductionEscape);
   }, [showWorkspaceIntroduction]);
 
+  useEffect(() => {
+    // Show the daily verse once per local calendar day, after the first-use guide
+    // has been completed so the two dialogs never compete for attention.
+    if (showWorkspaceIntroduction) return;
+    const today = getLocalDateKey(new Date());
+    try {
+      if (window.localStorage.getItem(DAILY_VERSE_STORAGE_KEY) === today) return;
+    } catch {
+      // Still show the verse if browser storage is temporarily unavailable.
+    }
+    const reference = getDailyVerseReference(new Date());
+    const controller = new AbortController();
+    setDailyVerseDate(today);
+    setDailyVerseReference(reference);
+    setDailyVerseText('');
+    setDailyVerseError('');
+    setDailyVerseLoading(true);
+    setDailyVerseOpen(true);
+    fetchBibleChapter(reference.book, reference.chapter, 'BSB', { signal: controller.signal })
+      .then(chapter => {
+        const verse = chapter.verses.find(item => item.number === reference.verse);
+        if (!verse) throw new Error('The selected verse was not returned by the BSB source.');
+        setDailyVerseText(verse.text);
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setDailyVerseError(error instanceof Error ? error.message : 'The verse could not be loaded.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDailyVerseLoading(false);
+      });
+    return () => controller.abort();
+  }, [showWorkspaceIntroduction]);
+
+  const closeDailyVerse = () => {
+    try {
+      if (dailyVerseDate) window.localStorage.setItem(DAILY_VERSE_STORAGE_KEY, dailyVerseDate);
+    } catch {
+      // The dialog can still be closed; it may reappear if storage remains unavailable.
+    }
+    setDailyVerseOpen(false);
+  };
+
+
+
   const storageCopy = getWorkspaceStorageCopy(storageProvider, cloudWorkspaceBound);
 
   return <div className="app-shell">
@@ -3289,6 +3340,19 @@ function WorkspaceApp() {
             <div className="stage-footer"><button className="outline-button" type="button" onClick={()=>move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={()=>move(1)} disabled={stage==='apply'}>Continue to next stage <Icon name="chevron"/></button></div>
           </section>
         </div>
+      </div>}
+      {dailyVerseOpen && dailyVerseReference && <div className="daily-verse-overlay">
+        <section className="daily-verse-dialog" role="dialog" aria-modal="true" aria-labelledby="daily-verse-title" aria-describedby="daily-verse-text">
+          <div className="daily-verse-decoration" aria-hidden="true">“</div>
+          <span className="daily-verse-kicker">WORD OF LIFE · VERSE OF THE DAY</span>
+          <h1 id="daily-verse-title">A moment in Scripture</h1>
+          <p className="daily-verse-date">{new Date(dailyVerseDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+          <blockquote id="daily-verse-text">{dailyVerseLoading ? 'Loading today’s Scripture…' : dailyVerseText || (dailyVerseError ? 'Today’s verse is temporarily unavailable. You can continue to IBS and read it later.' : '')}</blockquote>
+          <strong className="daily-verse-reference">{dailyVerseReference.book} {dailyVerseReference.chapter}:{dailyVerseReference.verse} · BSB</strong>
+          {dailyVerseError && <p className="daily-verse-error" role="status">{dailyVerseError}</p>}
+          <p className="daily-verse-note">Read the verse in its biblical context and consider what the passage teaches.</p>
+          <button className="primary-button daily-verse-continue" type="button" onClick={closeDailyVerse}>Continue to IBS <Icon name="chevron"/></button>
+        </section>
       </div>}
       {showWorkspaceIntroduction && <div className="ibs-intro-overlay">
         <section className="ibs-intro-dialog" role="dialog" aria-modal="true" aria-labelledby="ibs-intro-title" aria-describedby="ibs-intro-description">

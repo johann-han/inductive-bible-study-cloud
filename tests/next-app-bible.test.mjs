@@ -570,3 +570,40 @@ test('cloud sync exposes automatic-save progress and completion status', () => {
   assert.match(cloudSync, /Cloud save failed · browser data remains available/);
   assert.match(app, /cloud-sync-live-status/);
 });
+
+
+test('Verse of the Day is selected consistently from the local calendar date', async () => {
+  const dailyVerse = await import('../next-app/src/lib/daily-verse.mjs');
+  const bible = await import('../next-app/src/lib/bible.mjs');
+  const morning = new Date(2026, 11, 16, 5, 0, 0);
+  const evening = new Date(2026, 11, 16, 22, 0, 0);
+  assert.equal(dailyVerse.getLocalDateKey(morning), '2026-12-16');
+  assert.deepEqual(dailyVerse.getDailyVerseReference(morning), dailyVerse.getDailyVerseReference(evening));
+  assert.notDeepEqual(dailyVerse.getDailyVerseReference(morning), dailyVerse.getDailyVerseReference(new Date(2026, 11, 17, 5, 0, 0)));
+  assert.equal(dailyVerse.DAILY_VERSE_REFERENCES.length, 31);
+  for (const reference of dailyVerse.DAILY_VERSE_REFERENCES) {
+    const book = bible.getBibleBook(reference.book);
+    assert.ok(book, 'Unknown Bible book in daily verse: ' + reference.book);
+    assert.ok(reference.chapter >= 1 && reference.chapter <= book.chapters);
+    assert.ok(Number.isInteger(reference.verse) && reference.verse > 0);
+  }
+});
+
+test('Verse of the Day opens once per local day after the first-use introduction', () => {
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /DAILY_VERSE_STORAGE_KEY/);
+  assert.match(app, /getLocalDateKey\(new Date\(\)\)/);
+  assert.match(app, /if \(showWorkspaceIntroduction\) return/);
+  assert.match(app, /role="dialog" aria-modal="true" aria-labelledby="daily-verse-title"/);
+  assert.match(app, /window\.localStorage\.setItem\(DAILY_VERSE_STORAGE_KEY, dailyVerseDate\)/);
+  assert.match(app, /fetchBibleChapter\(reference\.book, reference\.chapter, 'BSB'/);
+});
+
+test('cloud sync automatically resumes for an already-bound workspace and preserves manual review', () => {
+  const cloudSync = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+  assert.match(cloudSync, /setCloudConnected\(true\)/);
+  assert.match(cloudSync, /if \(!cloudConnected \|\| !client \|\| !session \|\| working\) return/);
+  assert.match(cloudSync, /Saving changes to cloud/);
+  assert.match(cloudSync, /Manual sync · review cloud studies/);
+  assert.match(cloudSync, /Automatic sync runs when IBS opens/);
+});

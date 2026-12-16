@@ -346,10 +346,10 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         <button className="primary-button" type="button" onClick={onOpenAccount}>Open Account &amp; registration</button>
       </div> : <div className="cloud-sync-account">
         <p>Signed in as <strong>{session.user.email || 'IBS user'}</strong></p>
-        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Account access and sign-out are managed from Account &amp; registration.</p>
+        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Automatic sync runs when IBS opens and whenever study notes or study records change. Account access and sign-out are managed from Account &amp; registration.</p>
         <div className="cloud-sync-actions">
           {config?.storageProvider === 'azure_sql' && <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>}
-          <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Review cloud studies'}</button>
+          <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Manual sync · review cloud studies'}</button>
         </div>
         {config?.storageProvider === 'supabase' && <p className="cloud-sync-boundary">Study records are stored in the production Supabase database and protected by account-level Row Level Security.</p>}
         <aside className="cloud-sync-scope-notice" aria-label="Cloud synchronisation scope">

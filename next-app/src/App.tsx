@@ -2072,6 +2072,35 @@ function WorkspaceApp() {
     setDailyVerseOpen(false);
   };
 
+  const openDailyVerseInReader = () => {
+    if (!dailyVerseReference) return;
+    const target = dailyVerseReference;
+    closeDailyVerse();
+    setSelectedTextMarkup(null);
+    setShowAddToStudy(false);
+    setShowReaderCrossReferences(false);
+    setReaderNotice('Opening ' + target.book + ' ' + target.chapter + ':' + target.verse + ' in the Bible Reader…');
+    referenceNavigationRef.current = {
+      book: target.book,
+      chapter: target.chapter,
+      start: target.verse,
+      end: target.verse
+    };
+    setBook(target.book);
+    setChapter(target.chapter);
+    setTranslation('BSB');
+    if (book === target.book && chapter === target.chapter && translation === 'BSB') {
+      if (bible && !loadingBible && bible.verses.some(verse => verse.number === target.verse)) {
+        setSelectedVerseNumbers([target.verse]);
+        verseSelectionAnchorRef.current = target.verse;
+        referenceNavigationRef.current = null;
+      } else if (!loadingBible) {
+        setReaderReload(value => value + 1);
+      }
+    }
+    setView('reader');
+  };
+
 
 
   const storageCopy = getWorkspaceStorageCopy(storageProvider, cloudWorkspaceBound);
@@ -3348,7 +3377,13 @@ function WorkspaceApp() {
           <h1 id="daily-verse-title">A moment in Scripture</h1>
           <p className="daily-verse-date">{new Date(dailyVerseDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
           <blockquote id="daily-verse-text">{dailyVerseLoading ? 'Loading today’s Scripture…' : dailyVerseText || (dailyVerseError ? 'Today’s verse is temporarily unavailable. You can continue to IBS and read it later.' : '')}</blockquote>
-          <strong className="daily-verse-reference">{dailyVerseReference.book} {dailyVerseReference.chapter}:{dailyVerseReference.verse} · BSB</strong>
+          <button
+            className="daily-verse-reference daily-verse-reference-link"
+            type="button"
+            onClick={openDailyVerseInReader}
+            aria-label={`Open ${dailyVerseReference.book} ${dailyVerseReference.chapter}:${dailyVerseReference.verse} in Bible Reader`}
+            title="Open this verse in the Bible Reader"
+          >{dailyVerseReference.book} {dailyVerseReference.chapter}:{dailyVerseReference.verse} · BSB</button>
           {dailyVerseError && <p className="daily-verse-error" role="status">{dailyVerseError}</p>}
           <p className="daily-verse-note">Read the verse in its biblical context and consider what the passage teaches.</p>
           <button className="primary-button daily-verse-continue" type="button" onClick={closeDailyVerse}>Continue to IBS <Icon name="chevron"/></button>

@@ -625,3 +625,17 @@ test('cloud sync automatically resumes for an already-bound workspace and preser
   assert.match(cloudSync, /Manual sync · review cloud studies/);
   assert.match(cloudSync, /Automatic sync runs when IBS opens/);
 });
+
+
+test('every daily verse reference uses a valid canonical Bible book and chapter', async () => {
+  const dailyVerse = await import('../next-app/src/lib/daily-verse.mjs');
+  const bible = await import('../next-app/src/lib/bible.mjs');
+  for (const reference of dailyVerse.DAILY_VERSE_REFERENCES) {
+    const book = bible.getBibleBook(reference.book);
+    assert.ok(book, 'Unknown Bible book in daily verse: ' + reference.book);
+    assert.ok(reference.chapter >= 1 && reference.chapter <= book.chapters,
+      'Invalid chapter in daily verse: ' + reference.book + ' ' + reference.chapter);
+    assert.ok(Number.isInteger(reference.verse) && reference.verse > 0,
+      'Invalid verse number in daily verse: ' + reference.book + ' ' + reference.chapter + ':' + reference.verse);
+  }
+});

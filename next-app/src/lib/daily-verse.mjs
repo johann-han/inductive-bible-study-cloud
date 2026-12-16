@@ -1,10 +1,10 @@
 export const DAILY_VERSE_STORAGE_KEY = 'ibs-verse-of-the-day-shown-v1';
 
 export const DAILY_VERSE_REFERENCES = Object.freeze([
-  { book: 'Psalm', chapter: 23, verse: 1 },
-  { book: 'Psalm', chapter: 27, verse: 1 },
-  { book: 'Psalm', chapter: 46, verse: 1 },
-  { book: 'Psalm', chapter: 119, verse: 105 },
+  { book: 'Psalms', chapter: 23, verse: 1 },
+  { book: 'Psalms', chapter: 27, verse: 1 },
+  { book: 'Psalms', chapter: 46, verse: 1 },
+  { book: 'Psalms', chapter: 119, verse: 105 },
   { book: 'Proverbs', chapter: 3, verse: 5 },
   { book: 'Proverbs', chapter: 16, verse: 3 },
   { book: 'Isaiah', chapter: 40, verse: 31 },

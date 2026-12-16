@@ -2058,7 +2058,7 @@
 .daily-verse-dialog h1{position:relative;margin:22px 0 8px;color:#173f31;font:400 clamp(26px,4vw,36px)/1.2 'Libre Baskerville',Georgia,serif}
 .daily-verse-date{margin:0;color:#77867c;font-size:12px}
 .daily-verse-dialog blockquote{margin:28px 0 18px;color:#253d30;font:400 clamp(18px,2.7vw,24px)/1.75 'Libre Baskerville',Georgia,serif}
-.daily-verse-reference{display:block;color:#246247;font-size:13px}
+.daily-verse-reference{display:block;color:#246247;font-size:13px}.daily-verse-reference-link{margin:0 auto;padding:2px 8px;border:0;border-radius:6px;background:transparent;font:inherit;font-weight:800;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;transition:color .15s ease,text-decoration-color .15s ease}.daily-verse-reference-link:hover{color:#174b36;text-decoration-color:currentColor}.daily-verse-reference-link:focus-visible{outline:3px solid #2383c7;outline-offset:4px}
 .daily-verse-error{color:#9a4a35;font-size:12px}
 .daily-verse-note{margin:24px 0;color:#78857c;font-size:12px;line-height:1.6}
 .daily-verse-continue{margin:4px auto 0;min-width:190px;justify-content:center}

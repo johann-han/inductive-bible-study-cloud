@@ -2043,3 +2043,18 @@
   .ai-guide-page .release-form-footer button{width:100%;justify-content:center}
   .ai-guide-page .ai-markdown-table{max-width:100%;overscroll-behavior-x:contain}
 }
+
+
+/* Verse of the Day — shown once per local calendar day when IBS is opened. */
+.daily-verse-overlay{position:fixed;inset:0;z-index:1100;background:rgba(9,29,21,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:22px;box-sizing:border-box}
+.daily-verse-dialog{position:relative;width:min(100%,620px);max-height:calc(100dvh - 44px);overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #dce7dc;border-radius:20px;padding:clamp(28px,5vw,48px);box-shadow:0 28px 90px rgba(8,24,16,.34);text-align:center}
+.daily-verse-decoration{position:absolute;top:10px;left:28px;color:#e7efe8;font:400 110px/1 Georgia,serif;pointer-events:none}
+.daily-verse-kicker{position:relative;display:block;color:#537461;font-size:10px;font-weight:800;letter-spacing:.18em}
+.daily-verse-dialog h1{position:relative;margin:22px 0 8px;color:#173f31;font:400 clamp(26px,4vw,36px)/1.2 'Libre Baskerville',Georgia,serif}
+.daily-verse-date{margin:0;color:#77867c;font-size:12px}
+.daily-verse-dialog blockquote{margin:28px 0 18px;color:#253d30;font:400 clamp(18px,2.7vw,24px)/1.75 'Libre Baskerville',Georgia,serif}
+.daily-verse-reference{display:block;color:#246247;font-size:13px}
+.daily-verse-error{color:#9a4a35;font-size:12px}
+.daily-verse-note{margin:24px 0;color:#78857c;font-size:12px;line-height:1.6}
+.daily-verse-continue{margin:4px auto 0;min-width:190px;justify-content:center}
+@media(max-width:560px){.daily-verse-overlay{padding:12px}.daily-verse-dialog{max-height:calc(100dvh - 24px);padding:30px 20px 24px;border-radius:16px}.daily-verse-dialog blockquote{margin:22px 0 16px;font-size:19px;line-height:1.65}.daily-verse-decoration{left:18px;top:6px;font-size:90px}}

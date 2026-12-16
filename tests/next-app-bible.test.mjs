@@ -639,3 +639,15 @@ test('every daily verse reference uses a valid canonical Bible book and chapter'
       'Invalid verse number in daily verse: ' + reference.book + ' ' + reference.chapter + ':' + reference.verse);
   }
 });
+
+
+test('Verse of the Day reference opens its exact verse in the Bible Reader', () => {
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /className="daily-verse-reference daily-verse-reference-link"/);
+  assert.match(app, /onClick={openDailyVerseInReader}/);
+  assert.match(app, /referenceNavigationRef\.current = \{/);
+  assert.match(app, /start: target\.verse,\s*end: target\.verse/);
+  assert.match(app, /setTranslation\('BSB'\)/);
+  assert.match(app, /setView\('reader'\)/);
+  assert.match(app, /aria-label={`Open \$\{dailyVerseReference\.book\}/);
+});

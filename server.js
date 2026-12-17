@@ -1345,8 +1345,12 @@ const server = http.createServer(async (req, res) => {
           serviceKey,
           email
         });
-        if (existingUser && !(existingUser.email_confirmed_at || existingUser.confirmed_at)) {
-          return send(res, 409, { error: 'A sign-in account already exists for this address, but its email is not confirmed. Ask the applicant to confirm the address before inviting them.' });
+        if (existingUser) {
+          const confirmed = !!(existingUser.email_confirmed_at || existingUser.confirmed_at);
+          const message = confirmed
+            ? 'This email already has an IBS sign-in account. Direct invitations are only for people who do not yet have an IBS account. Ask this person to submit the public Request access form from Account & registration. The administrator must review and approve that request before tester access is activated. No tester place was reserved.'
+            : 'An IBS sign-in account already exists for this address, but its email is not confirmed. The person must confirm the address and submit the public Request access form from Account & registration. No tester place was reserved.';
+          return send(res, 409, { error: message });
         }
 
         const reservation = await reserveTesterSeat(email);
@@ -1357,22 +1361,6 @@ const server = http.createServer(async (req, res) => {
               ? 'This email address already has a reserved tester place.'
               : 'A tester place could not be reserved.';
           return send(res, 409, { error: message });
-        }
-
-        if (existingUser) {
-          try {
-            await activateExistingTesterAccount(email, existingUser.id);
-            return send(res, 200, {
-              ok: true,
-              message: 'The existing confirmed account for ' + email + ' has been linked and activated as a tester.',
-              seatsUsed: reservation.seats_used,
-              maxTesters: reservation.max_testers,
-              existingAccountLinked: true
-            });
-          } catch (error) {
-            await revokeTesterReservation(email);
-            throw error;
-          }
         }
 
         const invitation = await sendIbsInvitation(email, serviceKey);
@@ -1388,20 +1376,11 @@ const server = http.createServer(async (req, res) => {
           } catch (_) {
             // A failed lookup is not proof that the address has an existing account.
           }
-          if (racedUser && (racedUser.email_confirmed_at || racedUser.confirmed_at)) {
-            try {
-              await activateExistingTesterAccount(email, racedUser.id);
-              return send(res, 200, {
-                ok: true,
-                message: 'The existing confirmed account for ' + email + ' has been linked and activated as a tester.',
-                seatsUsed: reservation.seats_used,
-                maxTesters: reservation.max_testers,
-                existingAccountLinked: true
-              });
-            } catch (error) {
-              await revokeTesterReservation(email);
-              throw error;
-            }
+          if (racedUser) {
+            await revokeTesterReservation(email);
+            return send(res, 409, {
+              error: 'A sign-in account was created for this address while the invitation was being processed. No tester access was activated and the reserved place was released. The person must submit the public Request access form from Account & registration for administrator review.'
+            });
           }
           await revokeTesterReservation(email);
           return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });

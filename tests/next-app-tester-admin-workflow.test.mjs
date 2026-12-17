@@ -22,13 +22,28 @@ test('administrator can invite a tester directly from the new account-management
   assert.ok(route.includes('sendIbsInvitation(email, serviceKey)'));
 });
 
-test('direct invitations link an existing confirmed Auth account instead of creating a duplicate', () => {
+test('direct invitations reject existing Auth accounts and require the public access-request process', () => {
   const routeStart = server.indexOf("url.pathname === '/api/admin/invite'");
   const routeEnd = server.indexOf('const accessRequestAction', routeStart);
   const route = server.slice(routeStart, routeEnd);
   assert.ok(route.includes('findSupabaseAuthUserByEmail'));
-  assert.ok(route.includes('existingUser.email_confirmed_at || existingUser.confirmed_at'));
-  assert.ok(route.includes('activateExistingTesterAccount(email, existingUser.id)'));
+  assert.ok(route.includes('if (existingUser)'));
+  assert.ok(route.includes('submit the public Request access form from Account & registration'));
+  assert.ok(route.includes('No tester place was reserved.'));
+  assert.ok(!route.includes('activateExistingTesterAccount'));
+  assert.ok(!route.includes("status: 'active'"));
+  assert.ok(account.includes('Existing account holders must submit the Request access form below and wait for administrator approval.'));
+  assert.ok(account.includes("working ? 'Sending…' : 'Invite new account'"));
+});
+
+test('a sign-in account created during an invitation race is not activated and its seat is released', () => {
+  const routeStart = server.indexOf("url.pathname === '/api/admin/invite'");
+  const routeEnd = server.indexOf('const accessRequestAction', routeStart);
+  const route = server.slice(routeStart, routeEnd);
+  assert.ok(route.includes('if (racedUser)'));
+  assert.ok(route.includes('await revokeTesterReservation(email)'));
+  assert.ok(route.includes('No tester access was activated and the reserved place was released.'));
+  assert.ok(!route.includes('activateExistingTesterAccount(email, racedUser.id)'));
 });
 
 test('tester programme dashboard reports active, invited, suspended and revoked records', () => {

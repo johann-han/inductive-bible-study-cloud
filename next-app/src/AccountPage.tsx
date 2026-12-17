@@ -586,10 +586,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           <div className="tester-capacity"><strong>{dashboard.seatsUsed} / {dashboard.maxTesters}</strong><span>reserved tester places</span></div>
           <div className="tester-status-row"><span>{dashboard.activeTesters} active</span><span>{dashboard.invitedTesters} invited</span><span>{dashboard.suspendedTesters} suspended</span><span>{dashboard.revokedTesters} revoked</span></div>
           <div className="tester-invite-panel">
-            <div><strong>Invite a tester</strong><p>Send an invitation email directly, or approve a request below. Existing confirmed accounts can be linked without creating a duplicate sign-in account.</p></div>
+            <div><strong>Invite a tester</strong><p>Direct invitations are for people without an existing IBS sign-in account. Existing account holders must submit the Request access form below and wait for administrator approval.</p></div>
             <div className="tester-invite-row">
               <label>Email address<input type="email" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} maxLength={254} autoComplete="email" placeholder="name@example.com"/></label>
-              <button className="primary-button" type="button" onClick={sendTesterInvitation} disabled={working || !/^\S+@\S+\.\S+$/.test(inviteEmail.trim()) || dashboard.seatsUsed >= dashboard.maxTesters}>{working ? 'Sending…' : 'Send invitation'}</button>
+              <button className="primary-button" type="button" onClick={sendTesterInvitation} disabled={working || !/^\S+@\S+\.\S+$/.test(inviteEmail.trim()) || dashboard.seatsUsed >= dashboard.maxTesters}>{working ? 'Sending…' : 'Invite new account'}</button>
             </div>
           </div>
           <div className="tester-settings-grid">

@@ -34,9 +34,11 @@ type TesterDashboard = {
   seatsUsed: number;
   activeTesters: number;
   invitedTesters: number;
+  suspendedTesters: number;
+  revokedTesters: number;
   defaultAiRequestsPerDay: number;
   dailyNeuronBudget: number;
-  testers: Array<{ id: string; email: string; status: string; aiRequestsPerDay: number; invitedAt: string; activatedAt?: string | null }>;
+  testers: Array<{ id: string; email: string; status: string; hasUserAccount: boolean; aiRequestsPerDay: number; invitedAt: string; activatedAt?: string | null }>;
 };
 
 type AiQuota = {
@@ -113,6 +115,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [fullName, setFullName] = useState('');
   const [ministry, setMinistry] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
@@ -122,7 +125,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [requests, setRequests] = useState<RequestRecord[]>([]);
   const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
-  const [maxTestersValue, setMaxTestersValue] = useState(10);
+  const [maxTestersValue, setMaxTestersValue] = useState(12);
   const [defaultAiLimitValue, setDefaultAiLimitValue] = useState(5);
   const [neuronBudgetValue, setNeuronBudgetValue] = useState(10000);
 
@@ -389,6 +392,55 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     } finally { setWorking(false); }
   };
 
+  const sendTesterInvitation = async () => {
+    if (!session) return;
+    const normalizedEmail = inviteEmail.trim().toLowerCase();
+    if (!/^\\S+@\\S+\\.\\S+$/.test(normalizedEmail)) {
+      setError('Enter a valid email address for the tester invitation.');
+      return;
+    }
+    setWorking(true); setError(''); setNotice('');
+    try {
+      const result = await apiRequest<{ message: string; dashboard?: TesterDashboard }>('/api/admin/invite', session.access_token, {
+        method: 'POST',
+        body: JSON.stringify({ email: normalizedEmail })
+      });
+      setInviteEmail('');
+      setNotice(result.message || 'The tester invitation has been processed.');
+      const [overview, pending] = await Promise.all([
+        apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
+        apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token)
+      ]);
+      setDashboard(overview.dashboard);
+      setMaxTestersValue(overview.dashboard.maxTesters);
+      setDefaultAiLimitValue(overview.dashboard.defaultAiRequestsPerDay);
+      setNeuronBudgetValue(overview.dashboard.dailyNeuronBudget);
+      setRequests(pending.requests);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The tester invitation could not be sent.');
+    } finally { setWorking(false); }
+  };
+
+  const refreshProgramme = async () => {
+    if (!session) return;
+    setAdminLoading(true); setError('');
+    try {
+      const [overview, pending, submissions] = await Promise.all([
+        apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
+        apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token),
+        apiRequest<{ feedback: FeedbackRecord[] }>('/api/admin/tester-feedback', session.access_token)
+      ]);
+      setDashboard(overview.dashboard);
+      setMaxTestersValue(overview.dashboard.maxTesters);
+      setDefaultAiLimitValue(overview.dashboard.defaultAiRequestsPerDay);
+      setNeuronBudgetValue(overview.dashboard.dailyNeuronBudget);
+      setRequests(pending.requests);
+      setFeedback(submissions.feedback);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Tester programme information could not be refreshed.');
+    } finally { setAdminLoading(false); }
+  };
+
   const saveTesterSettings = async () => {
     if (!session) return;
     setWorking(true); setError(''); setNotice('');
@@ -481,7 +533,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       </div>
       {mode === 'register' ? <div className="release-form">
         <h2>Create your IBS account</h2>
-        <p>Register with your own email address and password. Confirm your email address, then wait for the administrator to approve your place in the ten-person test programme.</p>
+        <p>Register with your own email address and password. Confirm your email address, then wait for the administrator to approve your place in the limited tester programme.</p>
         {!config?.testerProgrammeConfigured && <p className="release-alert release-alert-info">Self-registration is enabled on the published IBS service. This isolated preview does not create production tester accounts.</p>}
         <label>Full name<input value={fullName} onChange={event => setFullName(event.target.value)} maxLength={120} autoComplete="name"/></label>
         <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={254} autoComplete="email"/></label>

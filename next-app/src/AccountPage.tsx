@@ -194,7 +194,13 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     setWorking(true); setError(''); setNotice('');
     try {
       const result = await client.auth.signInWithPassword({ email: email.trim(), password });
-      if (result.error || !result.data.session) throw new Error(result.error?.message || 'Sign-in did not return a session.');
+      if (result.error) {
+        if (result.error.code === 'invalid_credentials') {
+          throw new Error('Email address or password is incorrect. Use Reset password if you cannot remember your password.');
+        }
+        throw new Error(result.error.message);
+      }
+      if (!result.data.session) throw new Error('Sign-in did not return a session.');
       setSession(result.data.session);
       setPassword('');
       setNotice('You are signed in.');
@@ -453,7 +459,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       <section className="release-card account-profile-card">
         <div className="eyebrow">SIGNED-IN ACCOUNT</div>
         <h2>{session.user.email || 'IBS user'}</h2>
-        <p>Your account controls access to your private study workspace and test-user services. On a shared household browser, sign out when you finish so another person can sign in with their own account. IBS keeps each account's browser workspace separate.</p>
+        <p>Your account controls access to your private study workspace and test-user services.</p>
         <button className="outline-button" type="button" onClick={logout} disabled={working}>{working ? 'Signing out…' : 'Sign out'}</button>
         {quota && <div className="account-quota">
           <strong>Daily AI allowance</strong>

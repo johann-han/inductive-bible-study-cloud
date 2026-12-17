@@ -740,6 +740,7 @@ function WorkspaceApp() {
   const studyFocusVerses = bible?.verses.filter(verse => studyFocusVerseNumbers.includes(verse.number)) || [];
   const hasStudyFocus = studyFocusVerses.length > 0;
   const studyFocusCitation = hasStudyFocus ? formatVerseReference(studyFocusVerses.map(verse => verse.number)) : '';
+  const activeStudyPassage = hasStudyFocus ? book + ' ' + chapter + ':' + studyFocusCitation : book + ' ' + chapter;
   const sourceVersesForStudy = hasStudyFocus && !showFullChapterInStudy ? studyFocusVerses : (bible?.verses || []);
   const noteVersionHistory = useMemo(() => normalizeStudyNoteVersionHistory(notesByStage.versionHistory), [notesByStage.versionHistory]);
   const selectedVerse = selectedVerseNumbers.length ? selectedVerseNumbers[selectedVerseNumbers.length - 1] : null;
@@ -2597,7 +2598,7 @@ function WorkspaceApp() {
           </div>
           <p className="active-study-note-help">{stageGuide[stage].noteHelp}</p>
           {showNoteHistory && <section id="study-note-history-panel" className="study-note-history" aria-label="Study note history">
-            <div className="study-note-history-heading"><div><strong>Study Note History · {book} {chapter}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
+            <div className="study-note-history-heading"><div><strong>Study Note History · {activeStudyPassage}</strong><p>Earlier snapshots of Observe, Interpretation, Doctrine and Discipleship. Up to eight versions are retained for this passage.</p></div><button type="button" className="text-button" onClick={()=>setShowNoteHistory(false)}>Close</button></div>
             {noteHistoryNotice && <p className="study-note-history-notice" role="status">{noteHistoryNotice}</p>}
             {noteVersionHistory.length ? <div className="study-note-history-list">{noteVersionHistory.map((snapshot,index)=>{
               const counts=countStudyNoteVersionWords(snapshot);
@@ -2623,7 +2624,7 @@ function WorkspaceApp() {
                 textarea.setSelectionRange(insertion.caret, insertion.caret);
               });
             }}>{prompt.label}</button>)}</div></details>
-          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={stageGuide[stage].notePlaceholder(book + ' ' + chapter)}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
+          <textarea ref={studyNoteTextareaRef} id="active-study-notes" className={notesExpanded ? 'active-study-notes-expanded' : ''} style={{fontSize:notesFontSize}} value={note} onChange={event => { updateStudyNote(event.target.value); studyNoteSelectionRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd }; }} onSelect={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onClick={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onKeyUp={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} onBlur={event => { studyNoteSelectionRef.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }; }} placeholder={stageGuide[stage].notePlaceholder(activeStudyPassage)}/><div className="active-study-editor-footer"><span>{wordCount} words</span><span>Auto-saved in this preview · {notesFontSize}px</span></div>
           {stage === 'observe' && <section className="observations-made-panel" aria-label="Bible Reader verse and phrase markups">
             <div className="observations-made-heading">
               <div><span className="eyebrow">VERSE MARKUPS</span><h3>Marked verses and phrases</h3><p>These are the verses and phrases you highlighted in the Bible Reader. Use them as reference points when writing your observations in your own words; the markings do not replace your notes.</p></div>

@@ -6,6 +6,8 @@ type AppConfig = {
   supabaseAnonKey: string;
   testerProgrammeConfigured?: boolean;
   aiConfigured?: boolean;
+  testerProgrammeConfigured?: boolean;
+  previewTesterProgramme?: boolean;
 };
 
 type RequestRecord = {
@@ -68,10 +70,11 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<SupabaseSession | null>(null);
-  const [mode, setMode] = useState<'login' | 'request' | 'reset' | 'recovery'>(initialRecoveryPurpose ? 'recovery' : 'login');
+  const [mode, setMode] = useState<'login' | 'register' | 'request' | 'reset' | 'recovery'>(initialRecoveryPurpose ? 'recovery' : 'login');
   const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>(initialRecoveryPurpose || 'reset');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [ministry, setMinistry] = useState('');
@@ -199,6 +202,64 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       setNotice('You are signed in.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Sign-in failed.');
+    } finally { setWorking(false); }
+  };
+
+  const submitRegistration = async () => {
+    if (!client || !config?.testerProgrammeConfigured) return;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      setError('Enter your name and a valid email address.');
+      return;
+    }
+    if (password.length < 10) {
+      setError('Use a password with at least 10 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('The passwords do not match.');
+      return;
+    }
+    setWorking(true); setError(''); setNotice('');
+    try {
+      const redirectTo = new URL(window.location.origin + window.location.pathname);
+      const registration = await client.auth.signUp({
+        email: normalizedEmail,
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+          emailRedirectTo: redirectTo.toString()
+        }
+      });
+      if (registration.error) throw new Error(registration.error.message);
+      if (!registration.data.user) throw new Error('The registration service did not return an account. Please try again.');
+
+      if (config.previewTesterProgramme) {
+        const { error: requestError } = await client.rpc('ibs_preview_submit_registration', {
+          p_email: normalizedEmail,
+          p_full_name: fullName.trim(),
+          p_church_or_ministry: ministry.trim() || null,
+          p_message: requestMessage.trim() || null
+        });
+        if (requestError) throw new Error(requestError.message);
+      } else {
+        await apiRequest('/api/access-requests', undefined, {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName,
+            email: normalizedEmail,
+            churchOrMinistry: ministry,
+            message: requestMessage
+          })
+        });
+      }
+      setPassword('');
+      setConfirmPassword('');
+      setRequestMessage('');
+      setMode('login');
+      setNotice('Your account has been created. Check your email and confirm your address. Your IBS access will remain pending until the administrator approves your registration.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Your registration could not be completed.');
     } finally { setWorking(false); }
   };
 
@@ -363,10 +424,22 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">
         <button className={mode === 'login' ? 'selected' : ''} type="button" onClick={() => {setMode('login');setError('');}}>Sign in</button>
-        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request test access</button>
+        <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>
+        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>
         <button className={mode === 'reset' ? 'selected' : ''} type="button" onClick={() => {setMode('reset');setError('');}}>Reset password</button>
       </div>
-      {mode === 'request' ? <div className="release-form">
+      {mode === 'register' ? <div className="release-form">
+        <h2>Create your IBS account</h2>
+        <p>Register with your own email address and password. Confirm your email address, then wait for the administrator to approve your place in the ten-person test programme.</p>
+        <label>Full name<input value={fullName} onChange={event => setFullName(event.target.value)} maxLength={120} autoComplete="name"/></label>
+        <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={254} autoComplete="email"/></label>
+        <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} minLength={10} autoComplete="new-password"/></label>
+        <label>Confirm password<input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} minLength={10} autoComplete="new-password"/></label>
+        <label>Church or ministry <span className="field-optional">Optional</span><input value={ministry} onChange={event => setMinistry(event.target.value)} maxLength={160}/></label>
+        <label>Why would you like to test IBS? <span className="field-optional">Optional</span><textarea rows={3} value={requestMessage} onChange={event => setRequestMessage(event.target.value)} maxLength={600}/></label>
+        <button className="primary-button" type="button" onClick={submitRegistration} disabled={!client || !config?.testerProgrammeConfigured || working || fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 10 || password !== confirmPassword}>{working ? 'Creating account…' : 'Create account and request approval'}</button>
+        <p className="release-form-footnote">Email confirmation and administrator approval are both required before the study workspace becomes available.</p>
+      </div> : mode === 'request' ? <div className="release-form">
         <h2>Request a test account</h2>
         <p>Test accounts are limited and approved individually. Submitting this form does not create an account. If a place is available and your request is approved, you will receive an invitation email.</p>
         {!config?.testerProgrammeConfigured && <p className="release-alert release-alert-info">The access-request form is enabled on the published IBS site. This isolated preview does not use production registration records.</p>}
@@ -387,7 +460,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password"/></label>
         <button className="primary-button" type="button" onClick={submitLogin} disabled={!client || working || !email.trim() || !password}>{working ? 'Signing in…' : 'Sign in'}</button>
       </div>}
-      <p className="release-form-footnote">New accounts are created by administrator invitation only. Public self-registration is disabled.</p>
+      <p className="release-form-footnote">Each tester has an individual account. Email confirmation and administrator approval are required before workspace access is granted.</p>
     </section> : <div className="account-content-grid">
       <section className="release-card account-profile-card">
         <div className="eyebrow">SIGNED-IN ACCOUNT</div>
@@ -429,10 +502,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         </> : <p>{adminLoading ? 'Loading tester programme…' : 'Tester programme information is not available.'}</p>}
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">
-        <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending access requests</h2></div><span className="release-count">{requests.length}</span></div>
+        <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>
         {requests.length ? requests.map(item => <article className="admin-request-item" key={item.id}>
           <div><strong>{item.full_name}</strong><span>{item.email}</span><small>{item.church_or_ministry || 'No ministry supplied'} · {new Date(item.created_at).toLocaleDateString()}</small><p>{item.message || 'No message supplied.'}</p></div>
-          <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>Approve &amp; invite</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>Decline</button></div>
+          <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>{config?.previewTesterProgramme ? 'Approve account' : 'Approve account / send invitation'}</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>Decline</button></div>
         </article>) : <p className="release-empty">There are no pending access requests.</p>}
         {dashboard && dashboard.seatsUsed >= dashboard.maxTesters && <p className="release-alert release-alert-info">The tester cohort is full. Increase the cohort limit only after reviewing AI capacity.</p>}
       </section>}

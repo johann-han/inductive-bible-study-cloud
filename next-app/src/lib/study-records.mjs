@@ -12,7 +12,8 @@ const CLOUD_METADATA_FIELDS = Object.freeze({
   versionHistory: '_versionHistory',
   evidenceLinks: '_evidenceLinks',
   studyClaims: '_studyClaims',
-  stageReviews: '_stageReviews'
+  stageReviews: '_stageReviews',
+  studyVerseNumbers: '_studyVerseNumbers'
 });
 
 const CLOUD_METADATA_KEYS = new Set(Object.values(CLOUD_METADATA_FIELDS));

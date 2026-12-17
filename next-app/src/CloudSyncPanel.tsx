@@ -100,6 +100,12 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           setSession(nextSession);
           setPreview(null);
           setDiagnostic(null);
+          if (nextSession && getActiveWorkspaceUserId() !== nextSession.user.id) {
+            setCloudConnected(false);
+            setStatus('Account changed · waiting for IBS to verify the separate browser workspace…');
+            syncedSignatureRef.current = '';
+            return;
+          }
           if (!nextSession) {
             setCloudConnected(false);
             setStatus('Signed out · sign in from Account to use cloud storage');
@@ -133,6 +139,9 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     const result = await client.auth.getSession();
     if (result.error || !result.data.session?.access_token) {
       throw new Error(result.error?.message || 'Sign in to your IBS account before accessing study records.');
+    }
+    if (getActiveWorkspaceUserId() !== result.data.session.user.id) {
+      throw new Error('Your IBS account is still being verified. Wait for the account workspace to finish loading before synchronising.');
     }
     assertWorkspaceOwner(getWorkspaceStorage(), result.data.session.user.id);
     setSession(result.data.session);

@@ -2065,3 +2065,22 @@
 .daily-verse-note{margin:24px 0;color:#78857c;font-size:12px;line-height:1.6}
 .daily-verse-continue{margin:4px auto 0;min-width:190px;justify-content:center}
 @media(max-width:560px){.daily-verse-overlay{padding:12px}.daily-verse-dialog{max-height:calc(100dvh - 24px);padding:30px 20px 24px;border-radius:16px}.daily-verse-dialog blockquote{margin:22px 0 16px;font-size:19px;line-height:1.65}.daily-verse-decoration{left:18px;top:6px;font-size:90px}}
+
+
+/* Tester programme administration and direct invitation controls. */
+.account-admin-action-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.tester-invite-panel{display:grid;gap:12px;margin:14px 0;padding:14px;border:1px solid #dfe8df;border-radius:10px;background:#f7faf7}
+.tester-invite-panel>div:first-child{display:grid;gap:4px}
+.tester-invite-panel>div:first-child strong{font-size:13px;color:#2c523a}
+.tester-invite-panel>div:first-child p{margin:0;color:#6a7a6e;font-size:11px;line-height:1.55}
+.tester-invite-row{display:flex;align-items:flex-end;gap:10px}
+.tester-invite-row label{display:grid;gap:6px;flex:1;min-width:0;font-size:11px;font-weight:700;color:#385443}
+.tester-invite-row input{width:100%;box-sizing:border-box;min-height:40px;border:1px solid #d4dfd6;border-radius:8px;background:#fff;color:#233d2d;padding:9px 11px;font:inherit;font-size:13px}
+.tester-invite-row input:focus{outline:2px solid #9bbca3;outline-offset:1px}
+.tester-invite-row button{flex:none;min-height:40px}
+@media(max-width:560px){
+ .account-admin-action-buttons{display:grid;grid-template-columns:1fr}
+ .account-admin-action-buttons button{width:100%}
+ .tester-invite-row{display:grid;grid-template-columns:minmax(0,1fr)}
+ .tester-invite-row button{width:100%}
+}

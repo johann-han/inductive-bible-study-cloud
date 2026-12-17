@@ -114,8 +114,9 @@ test('administrator approval links confirmed existing accounts instead of sendin
   assert.match(action, /existingUser && !\(existingUser\.email_confirmed_at \|\| existingUser\.confirmed_at\)/);
   assert.match(action, /if \(existingUser\)[\s\S]*?activateExistingTesterAccount/);
   assert.match(action, /else \{[\s\S]*?sendIbsInvitation\(email, serviceKey\)/);
-  assert.match(action, /existingAccountLinked\s*\?\s*\{ status: 'approved'/);
-  assert.match(action, /The existing account for ' \+ request\.email \+ ' has been approved and linked/);
+  assert.ok(action.includes("updateBody = action === 'invite'"));
+  assert.ok(action.includes("? { status: 'invited', reviewed_at: reviewedAt, invited_at: reviewedAt, invited_by: auth.user.id }"));
+  assert.ok(action.includes("The existing confirmed account for ' + request.email + ' is already active or has been linked to the tester programme."));
 });
 
 test('existing-account tester linking only activates the reserved invitation row and binds its Auth user id', () => {

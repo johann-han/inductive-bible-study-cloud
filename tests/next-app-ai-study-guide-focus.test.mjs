@@ -12,7 +12,7 @@ test('AI Study Guide receives the saved Active Study passage reference and selec
 });
 
 test('AI Study Guide receives only the saved focused verses when a focus exists', () => {
-  assert.ok(app.includes("passageText={(hasStudyFocus ? studyFocusVerses : (bible?.verses || [])).map(verse => verse.number + '. ' + verse.text).join('\\n')}"));
+  assert.match(app, /passageText=\{\(hasStudyFocus \? studyFocusVerses : \(bible\?\.verses \|\| \[\]\)\)\.map\(verse => verse\.number \+ '\. ' \+ verse\.text\)\.join\(/);
 });
 
 test('AI Study Guide displays the exact passage reference in its context header and welcome prompt', () => {

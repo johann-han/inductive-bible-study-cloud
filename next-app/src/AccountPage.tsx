@@ -6,7 +6,6 @@ type AppConfig = {
   supabaseAnonKey: string;
   testerProgrammeConfigured?: boolean;
   aiConfigured?: boolean;
-  testerProgrammeConfigured?: boolean;
   previewTesterProgramme?: boolean;
 };
 
@@ -17,6 +16,7 @@ type RequestRecord = {
   church_or_ministry?: string | null;
   message?: string | null;
   created_at: string;
+  status: string;
 };
 
 type FeedbackRecord = {
@@ -267,7 +267,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           p_full_name: fullName.trim(),
           p_church_or_ministry: ministry.trim() || null,
           p_message: requestMessage.trim() || null
-        });
+        } as never);
         if (requestError) throw new Error(requestError.message);
       } else {
         await apiRequest('/api/access-requests', undefined, {
@@ -364,7 +364,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         const { data: reviewResult, error: reviewError } = await client.rpc('ibs_preview_admin_review_registration', {
           p_registration_id: id,
           p_action: action === 'invite' ? 'approve' : 'decline'
-        });
+        } as never);
         if (reviewError) throw new Error(reviewError.message);
         const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
         if (dashboardError) throw new Error(dashboardError.message);
@@ -420,7 +420,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         const { error: updateError } = await client.rpc('ibs_preview_admin_set_tester_status', {
           p_registration_id: id,
           p_status: changes.status
-        });
+        } as never);
         if (updateError) throw new Error(updateError.message);
         const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
         if (dashboardError) throw new Error(dashboardError.message);

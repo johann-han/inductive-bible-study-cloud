@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getIbsSupabaseClient, type SupabaseSession } from './lib/ibs-auth';
 import AiMarkdown from './AiMarkdown';
 import { conversationKey, conversationMessagesForStage, readConversation, writeConversation, type AiGuideMessage, type AiGuideStage } from './lib/ai-guide-storage.mjs';
+import { getWorkspaceStorage } from './lib/workspace-storage.mjs';
 
 type Quota = {
   requests_used: number;

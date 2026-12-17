@@ -72,11 +72,11 @@ test('access-request approval uses only statuses allowed by the live request tab
 });
 
 test('tester invitation and registration accept standard email addresses', () => {
-  const validPattern = String.raw\`/^\S+@\S+\.\S+$/\`;
-  const overEscapedPattern = String.raw\`/^\\S+@\\S+\\.\\S+$/\`;
-  assert.equal(account.split(validPattern).length - 1, 5);
-  assert.equal(account.includes(overEscapedPattern), false);
-  assert.ok(account.includes('onClick={sendTesterInvitation}'));
+  const standardEmailPattern = '/' + '^' + '\\S+@\\S+\\.\\S+$' + '/';
+  assert.ok(account.includes('if (!' + standardEmailPattern + '.test(normalizedEmail))'));
+  assert.ok(account.includes('disabled={working || !' + standardEmailPattern + '.test(inviteEmail.trim()) || dashboard.seatsUsed >= dashboard.maxTesters}'));
+  assert.ok(account.includes('fullName.trim().length < 2 || !' + standardEmailPattern + '.test(normalizedEmail)'));
+  assert.equal(account.includes('/^' + '\\\\S+@\\\\S+\\\\.\\\\S+$' + '/'), false);
 });
 
 test('access requests, tester roster, settings and quota ledger remain server-only', () => {

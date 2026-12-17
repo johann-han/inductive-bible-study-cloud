@@ -539,7 +539,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           <div className="account-quota-meter"><span style={{width: (quota.requests_limit ? (quota.requests_used / quota.requests_limit) * 100 : 0) + '%'}}/></div>
           <small>Usage resets at 00:00 UTC. Your AI allowance is shared with the other approved test users through the programme-wide daily budget.</small>
         </div>}
-        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review access requests and test-user feedback below.</span><button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button></div>}
+        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review access requests and test-user feedback below.</span>{!config?.previewTesterProgramme && <button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button>}</div>}
       </section>
       {isAdmin && !config?.previewTesterProgramme && <section className="release-card admin-tester-card">
         <div className="eyebrow">TEST PROGRAMME</div>

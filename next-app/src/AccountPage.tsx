@@ -251,7 +251,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const submitRegistration = async () => {
     if (!client || !config?.testerProgrammeConfigured) return;
     const normalizedEmail = email.trim().toLowerCase();
-    if (fullName.trim().length < 2 || !/^\\S+@\\S+\\.\\S+$/.test(normalizedEmail)) {
+    if (fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       setError('Enter your name and a valid email address.');
       return;
     }
@@ -395,7 +395,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const sendTesterInvitation = async () => {
     if (!session) return;
     const normalizedEmail = inviteEmail.trim().toLowerCase();
-    if (!/^\\S+@\\S+\\.\\S+$/.test(normalizedEmail)) {
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       setError('Enter a valid email address for the tester invitation.');
       return;
     }
@@ -541,7 +541,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         <PasswordField label="Confirm password" value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" minLength={10}/>
         <label>Church or ministry <span className="field-optional">Optional</span><input value={ministry} onChange={event => setMinistry(event.target.value)} maxLength={160}/></label>
         <label>Why would you like to test IBS? <span className="field-optional">Optional</span><textarea rows={3} value={requestMessage} onChange={event => setRequestMessage(event.target.value)} maxLength={600}/></label>
-        <button className="primary-button" type="button" onClick={submitRegistration} disabled={!client || !config?.testerProgrammeConfigured || working || fullName.trim().length < 2 || !/^\\S+@\\S+\\.\\S+$/.test(email.trim()) || password.length < 10 || password !== confirmPassword}>{working ? 'Creating account…' : 'Create account and request approval'}</button>
+        <button className="primary-button" type="button" onClick={submitRegistration} disabled={!client || !config?.testerProgrammeConfigured || working || fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 10 || password !== confirmPassword}>{working ? 'Creating account…' : 'Create account and request approval'}</button>
         <p className="release-form-footnote">Email confirmation and administrator approval are both required before the study workspace becomes available.</p>
       </div> : mode === 'request' ? <div className="release-form">
         <h2>Request a test account</h2>
@@ -589,7 +589,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
             <div><strong>Invite a tester</strong><p>Send an invitation email directly, or approve a request below. Existing confirmed accounts can be linked without creating a duplicate sign-in account.</p></div>
             <div className="tester-invite-row">
               <label>Email address<input type="email" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} maxLength={254} autoComplete="email" placeholder="name@example.com"/></label>
-              <button className="primary-button" type="button" onClick={sendTesterInvitation} disabled={working || !/^\\S+@\\S+\\.\\S+$/.test(inviteEmail.trim()) || dashboard.seatsUsed >= dashboard.maxTesters}>{working ? 'Sending…' : 'Send invitation'}</button>
+              <button className="primary-button" type="button" onClick={sendTesterInvitation} disabled={working || !/^\S+@\S+\.\S+$/.test(inviteEmail.trim()) || dashboard.seatsUsed >= dashboard.maxTesters}>{working ? 'Sending…' : 'Send invitation'}</button>
             </div>
           </div>
           <div className="tester-settings-grid">

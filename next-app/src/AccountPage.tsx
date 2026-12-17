@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getIbsSupabaseClient, type SupabaseBrowserClient, type SupabaseSession } from './lib/ibs-auth';
+import { getIbsAuthRedirectUrl } from './lib/ibs-auth-redirect.mjs';
 
 type AppConfig = {
   supabaseUrl: string;
@@ -249,13 +250,17 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     }
     setWorking(true); setError(''); setNotice('');
     try {
-      const redirectTo = new URL(window.location.origin + window.location.pathname);
+      const emailRedirectTo = getIbsAuthRedirectUrl({
+        previewTesterProgramme: Boolean(config.previewTesterProgramme),
+        origin: window.location.origin,
+        pathname: window.location.pathname
+      });
       const registration = await client.auth.signUp({
         email: normalizedEmail,
         password,
         options: {
           data: { full_name: fullName.trim() },
-          emailRedirectTo: redirectTo.toString()
+          emailRedirectTo
         }
       });
       if (registration.error) throw new Error(registration.error.message);
@@ -314,9 +319,13 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     if (!client || !email.trim()) return;
     setWorking(true); setError(''); setNotice('');
     try {
-      const redirectTo = new URL(window.location.origin + window.location.pathname);
-      redirectTo.searchParams.set('ibs_auth', 'reset');
-      const result = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirectTo.toString() });
+      const redirectTo = getIbsAuthRedirectUrl({
+        previewTesterProgramme: Boolean(config?.previewTesterProgramme),
+        origin: window.location.origin,
+        pathname: window.location.pathname,
+        purpose: 'reset'
+      });
+      const result = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo });
       if (result.error) throw new Error(result.error.message);
       setNotice('Password reset instructions have been sent, if the account exists.');
     } catch (reason) {

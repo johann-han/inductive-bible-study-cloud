@@ -66,3 +66,13 @@ test('Active Study note prompts and history identify the saved verse-range focus
   assert.ok(app.includes('notePlaceholder(activeStudyPassage)'));
   assert.ok(app.includes('Study Note History · {activeStudyPassage}'));
 });
+
+
+test('clearing the study focus also removes the legacy nested cloud-metadata copy', () => {
+  const start = app.indexOf('const clearStudyFocus = () =>');
+  const end = app.indexOf('const addVerseAsObservation = () =>', start);
+  assert.ok(start >= 0 && end > start, 'the study-focus clearing handler should be present');
+  const handler = app.slice(start, end);
+  assert.ok(handler.includes('delete currentDraft.studyVerseNumbers'));
+  assert.ok(handler.includes('delete cloudMetadata.studyVerseNumbers'));
+});

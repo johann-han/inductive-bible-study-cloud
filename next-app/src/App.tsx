@@ -52,6 +52,7 @@ import { insertStructuredPromptAtSelection } from './lib/structured-study-prompt
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { assertWorkspaceOwner, isWorkspaceOwnerBound, WORKSPACE_OWNER_STORAGE_KEY } from './lib/workspace-owner.mjs';
+import { activateWorkspaceAccount, getWorkspaceStorage, setActiveWorkspaceUserId } from './lib/workspace-storage.mjs';
 import { getWorkspaceStorageCopy } from './lib/workspace-storage-copy.mjs';
 import { listPassageObservations } from './lib/study-observations.mjs';
 import type { IndexedTheologicalTension, TensionHistoryEventType, TheologicalTensionHistoryEntry, TheologicalDossierVersion } from './lib/theological-tensions.mjs';
@@ -67,11 +68,11 @@ type DoctrineReview = { claimLevel: 'explicit' | 'necessary_implication' | 'broa
 type TheologicalTension = { id: string; passageA: string; contextA: string; passageB: string; contextB: string; issue: string; analysis: string; uncertainty: string; resolution?: string; resolutionRationale?: string; assessment: 'unclassified' | 'apparent_tension' | 'complementary' | 'unresolved' | 'perceived_contradiction'; status: 'open' | 'under_review' | 'provisionally_addressed' | 'researcher_resolved'; history?: TheologicalTensionHistoryEntry[]; updatedAt: string };
 type TensionHistoryDraft = { eventType: TensionHistoryEventType; researcherPosition: string; rationale: string; evidenceConsidered: string };
 const THEOLOGICAL_TENSION_STORAGE_KEY = 'ibs-next-generation-preview-theological-tensions-v1';
-function readTheologicalTensions(): Record<string, TheologicalTension[]> { try { const parsed = JSON.parse(window.localStorage.getItem(THEOLOGICAL_TENSION_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
+function readTheologicalTensions(): Record<string, TheologicalTension[]> { try { const parsed = JSON.parse(getWorkspaceStorage().getItem(THEOLOGICAL_TENSION_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
 const THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY = 'ibs-next-generation-preview-theological-dossier-versions-v1';
 function readTheologicalDossierVersions(): TheologicalDossierVersion[] {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY) || '[]');
+    const parsed = JSON.parse(getWorkspaceStorage().getItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is TheologicalDossierVersion =>
       item && typeof item === 'object' && typeof item.id === 'string' &&
@@ -81,17 +82,17 @@ function readTheologicalDossierVersions(): TheologicalDossierVersion[] {
   } catch { return []; }
 }
 const DOCTRINE_REVIEW_STORAGE_KEY = 'ibs-next-generation-preview-doctrine-reviews-v1';
-function readDoctrineReviews(): Record<string, DoctrineReview> { try { const parsed = JSON.parse(window.localStorage.getItem(DOCTRINE_REVIEW_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
+function readDoctrineReviews(): Record<string, DoctrineReview> { try { const parsed = JSON.parse(getWorkspaceStorage().getItem(DOCTRINE_REVIEW_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
 const CLAIM_SYNTHESIS_STORAGE_KEY = 'ibs-next-generation-preview-claim-synthesis-v1';
 function readClaimSynthesis(): Record<string, ClaimSynthesis> {
-  try { const parsed = JSON.parse(window.localStorage.getItem(CLAIM_SYNTHESIS_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; }
+  try { const parsed = JSON.parse(getWorkspaceStorage().getItem(CLAIM_SYNTHESIS_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; }
 }
 function claimSynthesisKey(passage: string, claim: string) { return passage + '::' + claim.trim().toLocaleLowerCase(); }
 type EvidenceRecord = { id: string; passageKey: string; stage: Stage; claim: string; relationship?: EvidenceRelationship; sourceQuality?: EvidenceQuality; sourceQualityRationale?: string; verificationStatus?: EvidenceVerification; verificationRationale?: string; assessmentRationale?: string; kind: EvidenceKind; reference: string; detail: string; source: string; sourceUrl?: string; sourceId?: string; createdAt: string };
 const EVIDENCE_STORAGE_KEY = 'ibs-next-generation-preview-evidence-v1';
 function readPreviewEvidence(): EvidenceRecord[] {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(EVIDENCE_STORAGE_KEY) || '[]');
+    const parsed = JSON.parse(getWorkspaceStorage().getItem(EVIDENCE_STORAGE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is EvidenceRecord => item && typeof item.id === 'string' && typeof item.passageKey === 'string' && ['observe','interpret','doctrine','apply'].includes(item.stage) && typeof item.claim === 'string' && typeof item.reference === 'string' && typeof item.detail === 'string');
   } catch { return []; }
@@ -492,11 +493,11 @@ function WorkspaceApp() {
       return stamped;
     });
   };
-  const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(window.localStorage); } catch { return []; } });
+  const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(getWorkspaceStorage()); } catch { return []; } });
   const [cloudSyncStatus, setCloudSyncStatus] = useState('Checking cloud storage…');
   const [kerygmaAdminAccess, setKerygmaAdminAccess] = useState(false);
   const [cloudWorkspaceBound, setCloudWorkspaceBound] = useState(() => {
-    try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(window.localStorage); } catch { return false; }
+    try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(getWorkspaceStorage()); } catch { return false; }
   });
 
   useEffect(() => {
@@ -566,7 +567,7 @@ function WorkspaceApp() {
     };
   }, []);
 
-  const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(window.localStorage); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
+  const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(getWorkspaceStorage()); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
   const [librarySection, setLibrarySection] = useState<'active' | 'deleted'>('active');
   const [libraryAudit, setLibraryAudit] = useState<ReturnType<typeof auditStudyRecoveryState> | null>(null);
   const [previewMarkup, setPreviewMarkup] = useState(() => readPreviewMarkup());
@@ -591,7 +592,7 @@ function WorkspaceApp() {
       'relationship-explanation':'#e5e8d8', 'relationship-location-position':'#d6e9ec',
       'relationship-purpose-result':'#e1e5c6', 'relationship-time':'#e8dfd1'
     };
-    try { return { ...defaults, ...JSON.parse(window.localStorage.getItem('ibs-preview-markup-colors-v1') || '{}') }; } catch { return defaults; }
+    try { return { ...defaults, ...JSON.parse(getWorkspaceStorage().getItem('ibs-preview-markup-colors-v1') || '{}') }; } catch { return defaults; }
   });
   const [selectedTextMarkup, setSelectedTextMarkup] = useState<{ verse: number; start: number; end: number; text: string } | null>(null);
   const [draftSaveStatus, setDraftSaveStatus] = useState<'saving' | 'saved' | 'unavailable'>('saving');
@@ -640,7 +641,7 @@ function WorkspaceApp() {
   const [showWorkspaceIntroduction, setShowWorkspaceIntroduction] = useState(() => {
     try {
       return typeof window !== 'undefined' &&
-        window.localStorage.getItem('ibs-workspace-introduction-completed-v1') !== 'completed';
+        getWorkspaceStorage().getItem('ibs-workspace-introduction-completed-v1') !== 'completed';
     } catch {
       return false;
     }
@@ -690,8 +691,8 @@ function WorkspaceApp() {
   const [evidenceFilter, setEvidenceFilter] = useState<'all' | 'needs_review' | EvidenceRelationship>('all');
   const [evidenceSourceUrl, setEvidenceSourceUrl] = useState('');
   const [evidenceSourceId, setEvidenceSourceId] = useState('');
-  const [view, setView] = useState<'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai'>(() => typeof window === 'undefined' ? 'overview' : readLastWorkspaceView(window.localStorage) as 'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai');
-  useEffect(() => { writeLastWorkspaceView(window.localStorage, view); }, [view]);
+  const [view, setView] = useState<'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai'>(() => typeof window === 'undefined' ? 'overview' : readLastWorkspaceView(getWorkspaceStorage()) as 'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai');
+  useEffect(() => { writeLastWorkspaceView(getWorkspaceStorage(), view); }, [view]);
   const [libraryQuery, setLibraryQuery] = useState('');
   const [fontSize, setFontSize] = useState(19);
   const [previewCrossReferences, setPreviewCrossReferences] = useState<PreviewCrossReference[]>(() => readPreviewCrossReferences());
@@ -867,7 +868,7 @@ function WorkspaceApp() {
     return () => document.removeEventListener('selectionchange', captureVerseTextSelection);
   }, [view, passageDraftKey]);
   useEffect(() => {
-    try { window.localStorage.setItem('ibs-preview-markup-colors-v1', JSON.stringify(markupColors)); } catch { /* Optional preview preference. */ }
+    try { getWorkspaceStorage().setItem('ibs-preview-markup-colors-v1', JSON.stringify(markupColors)); } catch { /* Optional preview preference. */ }
   }, [markupColors]);
 
   useEffect(() => {
@@ -876,11 +877,11 @@ function WorkspaceApp() {
     setNoteHistoryNotice('');
   }, [passageDraftKey]);
 
-  useEffect(() => { try { window.localStorage.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(evidenceRecords)); } catch { setEvidenceNotice('Evidence could not be saved in this browser.'); } }, [evidenceRecords]);
-  useEffect(() => { try { window.localStorage.setItem(CLAIM_SYNTHESIS_STORAGE_KEY, JSON.stringify(claimSyntheses)); } catch { setEvidenceNotice('Claim synthesis could not be saved in this browser.'); } }, [claimSyntheses]);
-  useEffect(() => { try { window.localStorage.setItem(DOCTRINE_REVIEW_STORAGE_KEY, JSON.stringify(doctrineReviews)); } catch { setEvidenceNotice('Doctrine review could not be saved in this browser.'); } }, [doctrineReviews]);
-  useEffect(() => { try { window.localStorage.setItem(THEOLOGICAL_TENSION_STORAGE_KEY, JSON.stringify(theologicalTensions)); } catch { setEvidenceNotice('Theological tension register could not be saved in this browser.'); } }, [theologicalTensions]);
-  useEffect(() => { try { window.localStorage.setItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY, JSON.stringify(savedDossierVersions)); } catch { setDossierNotice('Dossier versions could not be saved in this browser. Export important versions to keep your own copy.'); } }, [savedDossierVersions]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(evidenceRecords)); } catch { setEvidenceNotice('Evidence could not be saved in this browser.'); } }, [evidenceRecords]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(CLAIM_SYNTHESIS_STORAGE_KEY, JSON.stringify(claimSyntheses)); } catch { setEvidenceNotice('Claim synthesis could not be saved in this browser.'); } }, [claimSyntheses]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(DOCTRINE_REVIEW_STORAGE_KEY, JSON.stringify(doctrineReviews)); } catch { setEvidenceNotice('Doctrine review could not be saved in this browser.'); } }, [doctrineReviews]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(THEOLOGICAL_TENSION_STORAGE_KEY, JSON.stringify(theologicalTensions)); } catch { setEvidenceNotice('Theological tension register could not be saved in this browser.'); } }, [theologicalTensions]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY, JSON.stringify(savedDossierVersions)); } catch { setDossierNotice('Dossier versions could not be saved in this browser. Export important versions to keep your own copy.'); } }, [savedDossierVersions]);
   useEffect(() => { writePreviewCrossReferences(previewCrossReferences); }, [previewCrossReferences]);
   useEffect(() => { writeWordStudies(wordStudies); }, [wordStudies]);
 
@@ -1077,9 +1078,9 @@ function WorkspaceApp() {
     const confirmed = window.confirm('Move ' + entry.book + ' ' + entry.chapter + ' to Recently Deleted?\\n\\nAll four study stages and note history will be retained. You can restore it later.');
     if (!confirmed) return;
     try {
-      softDeleteStudy(window.localStorage, entry.book, entry.chapter);
+      softDeleteStudy(getWorkspaceStorage(), entry.book, entry.chapter);
       setDraftsByPassage(readPreviewDrafts());
-      setDeletedStudies(listDeletedStudies(window.localStorage));
+      setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       setLibraryAudit(null);
       setLibraryNotice(entry.book + ' ' + entry.chapter + ' was moved to Recently Deleted.');
     } catch (error) {
@@ -1089,9 +1090,9 @@ function WorkspaceApp() {
 
   const restorePreviewDraft = (id: string) => {
     try {
-      const restored = restoreDeletedStudy(window.localStorage, id);
+      const restored = restoreDeletedStudy(getWorkspaceStorage(), id);
       setDraftsByPassage(readPreviewDrafts());
-      setDeletedStudies(listDeletedStudies(window.localStorage));
+      setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       setLibrarySection('active');
       setLibraryQuery('');
       setLibraryAudit(null);
@@ -1109,8 +1110,8 @@ function WorkspaceApp() {
     const confirmed = window.confirm('Permanently delete ' + bookName + ' ' + chapterNumber + '?\\n\\nThis cannot be undone. Make sure you have a workspace backup if you may need this study again.');
     if (!confirmed) return;
     try {
-      permanentlyDeleteStudy(window.localStorage, id);
-      setDeletedStudies(listDeletedStudies(window.localStorage));
+      permanentlyDeleteStudy(getWorkspaceStorage(), id);
+      setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       setLibraryAudit(null);
       setLibraryNotice(bookName + ' ' + chapterNumber + ' was permanently deleted from this preview browser.');
     } catch (error) {
@@ -1603,7 +1604,7 @@ function WorkspaceApp() {
     }
     // Browser-local studies are bound to the first account that confirms cloud sync.
     // Stop an account switch before any local study records are exported or restored.
-    assertWorkspaceOwner(window.localStorage, result.data.user.id);
+    assertWorkspaceOwner(getWorkspaceStorage(), result.data.user.id);
     return result.data.user.id;
   };
 
@@ -1612,8 +1613,8 @@ function WorkspaceApp() {
     markupColors, crossReferences: readPreviewCrossReferences(), evidence: readPreviewEvidence(),
     claimSynthesis: readClaimSynthesis(), doctrineReviews: readDoctrineReviews(),
     theologicalTensions: readTheologicalTensions(), dossierVersions: readTheologicalDossierVersions(), wordStudies,
-    deletedStudies: listDeletedStudies(window.localStorage),
-    aiGuideConversations: listUserConversations(window.localStorage, userId)
+    deletedStudies: listDeletedStudies(getWorkspaceStorage()),
+    aiGuideConversations: listUserConversations(getWorkspaceStorage(), userId)
   });
 
   const downloadWorkspaceArchive = async () => {
@@ -1697,7 +1698,7 @@ function WorkspaceApp() {
         throw new Error('The signed-in account changed after archive review. Re-open the archive preview using the correct account; nothing was restored.');
       }
 
-      const workspaceOwner = assertWorkspaceOwner(window.localStorage, userId);
+      const workspaceOwner = assertWorkspaceOwner(getWorkspaceStorage(), userId);
       const currentStores = readCurrentArchiveStores(userId);
       const planned = applyWorkspaceArchiveImport(archivePreview, currentStores, archiveDecisions, archiveMode);
       const writes: Array<[string, string | null]> = Object.entries(archivePreview.stores).flatMap(([store]) => {
@@ -1718,7 +1719,7 @@ function WorkspaceApp() {
       });
 
       if (workspaceOwner.isUnowned) writes.unshift([WORKSPACE_OWNER_STORAGE_KEY, userId]);
-      persistWorkspaceArchiveWrites(window.localStorage, writes);
+      persistWorkspaceArchiveWrites(getWorkspaceStorage(), writes);
       if (Object.hasOwn(planned, 'drafts')) setDraftsByPassage(planned.drafts as PreviewDrafts);
       if (Object.hasOwn(planned, 'scriptureMarkup')) setPreviewMarkup(planned.scriptureMarkup as ReturnType<typeof readPreviewMarkup>);
       if (Object.hasOwn(planned, 'wordMarkup')) setPreviewWordMarkup(planned.wordMarkup as ReturnType<typeof readPreviewWordMarkup>);
@@ -1730,7 +1731,7 @@ function WorkspaceApp() {
       if (Object.hasOwn(planned, 'theologicalTensions')) setTheologicalTensions(planned.theologicalTensions as Record<string, TheologicalTension[]>);
       if (Object.hasOwn(planned, 'dossierVersions')) setSavedDossierVersions(planned.dossierVersions as TheologicalDossierVersion[]);
       if (Object.hasOwn(planned, 'wordStudies')) setWordStudies(planned.wordStudies as WordStudyRecord[]);
-      if (Object.hasOwn(planned, 'deletedStudies')) setDeletedStudies(listDeletedStudies(window.localStorage));
+      if (Object.hasOwn(planned, 'deletedStudies')) setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       if (Object.hasOwn(planned, 'aiGuideConversations')) window.dispatchEvent(new Event('ibs-ai-guide-conversations-updated'));
       if (Object.hasOwn(planned, 'drafts') || Object.hasOwn(planned, 'deletedStudies')) setLibraryAudit(null);
       setArchiveNotice('Archive restored successfully. Local records and any included AI Guide conversations were handled according to the selected conflict decisions.');
@@ -2016,7 +2017,7 @@ function WorkspaceApp() {
     setShowWorkspaceIntroduction(true);
   };
   const closeWorkspaceIntroduction = () => {
-    try { window.localStorage.setItem('ibs-workspace-introduction-completed-v1', 'completed'); } catch { /* Introduction remains manually available. */ }
+    try { getWorkspaceStorage().setItem('ibs-workspace-introduction-completed-v1', 'completed'); } catch { /* Introduction remains manually available. */ }
     setShowWorkspaceIntroduction(false);
   };
   const activeWorkspaceIntroductionStep = WORKSPACE_INTRODUCTION_STEPS[workspaceIntroductionStep];
@@ -2036,7 +2037,7 @@ function WorkspaceApp() {
     if (showWorkspaceIntroduction) return;
     const today = getLocalDateKey(new Date());
     try {
-      if (window.localStorage.getItem(DAILY_VERSE_STORAGE_KEY) === today) return;
+      if (getWorkspaceStorage().getItem(DAILY_VERSE_STORAGE_KEY) === today) return;
     } catch {
       // Still show the verse if browser storage is temporarily unavailable.
     }
@@ -2065,7 +2066,7 @@ function WorkspaceApp() {
 
   const closeDailyVerse = () => {
     try {
-      if (dailyVerseDate) window.localStorage.setItem(DAILY_VERSE_STORAGE_KEY, dailyVerseDate);
+      if (dailyVerseDate) getWorkspaceStorage().setItem(DAILY_VERSE_STORAGE_KEY, dailyVerseDate);
     } catch {
       // The dialog can still be closed; it may reappear if storage remains unavailable.
     }
@@ -2264,7 +2265,7 @@ function WorkspaceApp() {
         <div className="library-header"><div><div className="eyebrow">{storageCopy.sectionEyebrow}</div><h1>Study library</h1><p>{storageCopy.libraryDescription}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Return to Scripture</button></div>
         <div className="library-recovery-tabs" role="tablist" aria-label="Study library sections">
           <button type="button" role="tab" aria-selected={librarySection === 'active'} className={librarySection === 'active' ? 'active' : ''} onClick={() => {setLibrarySection('active');setLibraryNotice('');}}>Active studies <span>{allPreviewLibraryEntries.length}</span></button>
-          <button type="button" role="tab" aria-selected={librarySection === 'deleted'} className={librarySection === 'deleted' ? 'active' : ''} onClick={() => {setLibrarySection('deleted');try {setDeletedStudies(listDeletedStudies(window.localStorage));setLibraryNotice('');} catch(error) {setLibraryNotice(error instanceof Error ? error.message : 'Recently Deleted could not be read.');}}}>Recently Deleted <span>{deletedStudies.length}</span></button>
+          <button type="button" role="tab" aria-selected={librarySection === 'deleted'} className={librarySection === 'deleted' ? 'active' : ''} onClick={() => {setLibrarySection('deleted');try {setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));setLibraryNotice('');} catch(error) {setLibraryNotice(error instanceof Error ? error.message : 'Recently Deleted could not be read.');}}}>Recently Deleted <span>{deletedStudies.length}</span></button>
         </div>
         {libraryNotice && <p className="library-recovery-notice" role="status">{libraryNotice}</p>}
         <section className="library-integrity-panel" aria-label="Workspace data integrity">
@@ -2272,7 +2273,7 @@ function WorkspaceApp() {
             <div><strong>Workspace integrity</strong><p>Check the active Study Library and Recently Deleted stores for damaged or incomplete records. This check is read-only and never changes your data.</p></div>
             <button className="outline-button" type="button" onClick={() => {
               try {
-                setLibraryAudit(auditStudyRecoveryState(window.localStorage));
+                setLibraryAudit(auditStudyRecoveryState(getWorkspaceStorage()));
                 setLibraryNotice('');
               } catch (error) {
                 setLibraryNotice(error instanceof Error ? error.message : 'The integrity check could not run.');

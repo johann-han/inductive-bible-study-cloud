@@ -52,6 +52,7 @@ import { insertStructuredPromptAtSelection } from './lib/structured-study-prompt
 import { auditStudyRecoveryState, listDeletedStudies, softDeleteStudy, restoreDeletedStudy, permanentlyDeleteStudy } from './lib/study-recovery.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import { assertWorkspaceOwner, isWorkspaceOwnerBound, WORKSPACE_OWNER_STORAGE_KEY } from './lib/workspace-owner.mjs';
+import { activateWorkspaceAccount, getWorkspaceStorage, setActiveWorkspaceUserId } from './lib/workspace-storage.mjs';
 import { getWorkspaceStorageCopy } from './lib/workspace-storage-copy.mjs';
 import { listPassageObservations } from './lib/study-observations.mjs';
 import type { IndexedTheologicalTension, TensionHistoryEventType, TheologicalTensionHistoryEntry, TheologicalDossierVersion } from './lib/theological-tensions.mjs';
@@ -67,11 +68,11 @@ type DoctrineReview = { claimLevel: 'explicit' | 'necessary_implication' | 'broa
 type TheologicalTension = { id: string; passageA: string; contextA: string; passageB: string; contextB: string; issue: string; analysis: string; uncertainty: string; resolution?: string; resolutionRationale?: string; assessment: 'unclassified' | 'apparent_tension' | 'complementary' | 'unresolved' | 'perceived_contradiction'; status: 'open' | 'under_review' | 'provisionally_addressed' | 'researcher_resolved'; history?: TheologicalTensionHistoryEntry[]; updatedAt: string };
 type TensionHistoryDraft = { eventType: TensionHistoryEventType; researcherPosition: string; rationale: string; evidenceConsidered: string };
 const THEOLOGICAL_TENSION_STORAGE_KEY = 'ibs-next-generation-preview-theological-tensions-v1';
-function readTheologicalTensions(): Record<string, TheologicalTension[]> { try { const parsed = JSON.parse(window.localStorage.getItem(THEOLOGICAL_TENSION_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
+function readTheologicalTensions(): Record<string, TheologicalTension[]> { try { const parsed = JSON.parse(getWorkspaceStorage().getItem(THEOLOGICAL_TENSION_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
 const THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY = 'ibs-next-generation-preview-theological-dossier-versions-v1';
 function readTheologicalDossierVersions(): TheologicalDossierVersion[] {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY) || '[]');
+    const parsed = JSON.parse(getWorkspaceStorage().getItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is TheologicalDossierVersion =>
       item && typeof item === 'object' && typeof item.id === 'string' &&
@@ -81,17 +82,17 @@ function readTheologicalDossierVersions(): TheologicalDossierVersion[] {
   } catch { return []; }
 }
 const DOCTRINE_REVIEW_STORAGE_KEY = 'ibs-next-generation-preview-doctrine-reviews-v1';
-function readDoctrineReviews(): Record<string, DoctrineReview> { try { const parsed = JSON.parse(window.localStorage.getItem(DOCTRINE_REVIEW_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
+function readDoctrineReviews(): Record<string, DoctrineReview> { try { const parsed = JSON.parse(getWorkspaceStorage().getItem(DOCTRINE_REVIEW_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }
 const CLAIM_SYNTHESIS_STORAGE_KEY = 'ibs-next-generation-preview-claim-synthesis-v1';
 function readClaimSynthesis(): Record<string, ClaimSynthesis> {
-  try { const parsed = JSON.parse(window.localStorage.getItem(CLAIM_SYNTHESIS_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; }
+  try { const parsed = JSON.parse(getWorkspaceStorage().getItem(CLAIM_SYNTHESIS_STORAGE_KEY) || '{}'); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; }
 }
 function claimSynthesisKey(passage: string, claim: string) { return passage + '::' + claim.trim().toLocaleLowerCase(); }
 type EvidenceRecord = { id: string; passageKey: string; stage: Stage; claim: string; relationship?: EvidenceRelationship; sourceQuality?: EvidenceQuality; sourceQualityRationale?: string; verificationStatus?: EvidenceVerification; verificationRationale?: string; assessmentRationale?: string; kind: EvidenceKind; reference: string; detail: string; source: string; sourceUrl?: string; sourceId?: string; createdAt: string };
 const EVIDENCE_STORAGE_KEY = 'ibs-next-generation-preview-evidence-v1';
 function readPreviewEvidence(): EvidenceRecord[] {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(EVIDENCE_STORAGE_KEY) || '[]');
+    const parsed = JSON.parse(getWorkspaceStorage().getItem(EVIDENCE_STORAGE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is EvidenceRecord => item && typeof item.id === 'string' && typeof item.passageKey === 'string' && ['observe','interpret','doctrine','apply'].includes(item.stage) && typeof item.claim === 'string' && typeof item.reference === 'string' && typeof item.detail === 'string');
   } catch { return []; }
@@ -492,11 +493,11 @@ function WorkspaceApp() {
       return stamped;
     });
   };
-  const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(window.localStorage); } catch { return []; } });
+  const [deletedStudies, setDeletedStudies] = useState<DeletedStudyEntry[]>(() => { try { return typeof window === 'undefined' ? [] : listDeletedStudies(getWorkspaceStorage()); } catch { return []; } });
   const [cloudSyncStatus, setCloudSyncStatus] = useState('Checking cloud storage…');
   const [kerygmaAdminAccess, setKerygmaAdminAccess] = useState(false);
   const [cloudWorkspaceBound, setCloudWorkspaceBound] = useState(() => {
-    try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(window.localStorage); } catch { return false; }
+    try { return typeof window !== 'undefined' && isWorkspaceOwnerBound(getWorkspaceStorage()); } catch { return false; }
   });
 
   useEffect(() => {
@@ -566,7 +567,7 @@ function WorkspaceApp() {
     };
   }, []);
 
-  const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(window.localStorage); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
+  const [libraryNotice, setLibraryNotice] = useState(() => { try { if (typeof window !== 'undefined') listDeletedStudies(getWorkspaceStorage()); return ''; } catch (error) { return error instanceof Error ? error.message : 'Recently Deleted could not be read.'; } });
   const [librarySection, setLibrarySection] = useState<'active' | 'deleted'>('active');
   const [libraryAudit, setLibraryAudit] = useState<ReturnType<typeof auditStudyRecoveryState> | null>(null);
   const [previewMarkup, setPreviewMarkup] = useState(() => readPreviewMarkup());
@@ -591,7 +592,7 @@ function WorkspaceApp() {
       'relationship-explanation':'#e5e8d8', 'relationship-location-position':'#d6e9ec',
       'relationship-purpose-result':'#e1e5c6', 'relationship-time':'#e8dfd1'
     };
-    try { return { ...defaults, ...JSON.parse(window.localStorage.getItem('ibs-preview-markup-colors-v1') || '{}') }; } catch { return defaults; }
+    try { return { ...defaults, ...JSON.parse(getWorkspaceStorage().getItem('ibs-preview-markup-colors-v1') || '{}') }; } catch { return defaults; }
   });
   const [selectedTextMarkup, setSelectedTextMarkup] = useState<{ verse: number; start: number; end: number; text: string } | null>(null);
   const [draftSaveStatus, setDraftSaveStatus] = useState<'saving' | 'saved' | 'unavailable'>('saving');
@@ -640,7 +641,7 @@ function WorkspaceApp() {
   const [showWorkspaceIntroduction, setShowWorkspaceIntroduction] = useState(() => {
     try {
       return typeof window !== 'undefined' &&
-        window.localStorage.getItem('ibs-workspace-introduction-completed-v1') !== 'completed';
+        getWorkspaceStorage().getItem('ibs-workspace-introduction-completed-v1') !== 'completed';
     } catch {
       return false;
     }
@@ -690,8 +691,8 @@ function WorkspaceApp() {
   const [evidenceFilter, setEvidenceFilter] = useState<'all' | 'needs_review' | EvidenceRelationship>('all');
   const [evidenceSourceUrl, setEvidenceSourceUrl] = useState('');
   const [evidenceSourceId, setEvidenceSourceId] = useState('');
-  const [view, setView] = useState<'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai'>(() => typeof window === 'undefined' ? 'overview' : readLastWorkspaceView(window.localStorage) as 'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai');
-  useEffect(() => { writeLastWorkspaceView(window.localStorage, view); }, [view]);
+  const [view, setView] = useState<'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai'>(() => typeof window === 'undefined' ? 'overview' : readLastWorkspaceView(getWorkspaceStorage()) as 'overview' | 'search' | 'library' | 'reader' | 'study' | 'word-studies' | 'references' | 'tensions' | 'archive' | 'dossiers' | 'dossier' | 'account' | 'feedback' | 'ai');
+  useEffect(() => { writeLastWorkspaceView(getWorkspaceStorage(), view); }, [view]);
   const [libraryQuery, setLibraryQuery] = useState('');
   const [fontSize, setFontSize] = useState(19);
   const [previewCrossReferences, setPreviewCrossReferences] = useState<PreviewCrossReference[]>(() => readPreviewCrossReferences());
@@ -710,6 +711,7 @@ function WorkspaceApp() {
   const [referenceNote, setReferenceNote] = useState('');
   const [referenceNotice, setReferenceNotice] = useState('');
   const [showAddToStudy, setShowAddToStudy] = useState(false);
+  const [showFullChapterInStudy, setShowFullChapterInStudy] = useState(false);
   const [readerCrossReferenceRows, setReaderCrossReferenceRows] = useState<StandardCrossReferenceRow[]>([]);
   const [readerCrossReferenceStatus, setReaderCrossReferenceStatus] = useState<'idle'|'loading'|'loaded'|'error'>('idle');
   const [showReaderCrossReferences, setShowReaderCrossReferences] = useState(false);
@@ -734,6 +736,11 @@ function WorkspaceApp() {
   const emptyNotes: PreviewStudyDraft = { observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe' };
   const notesByStage = draftsByPassage[passageDraftKey] || emptyNotes;
   const note = notesByStage[stage];
+  const studyFocusVerseNumbers = Array.isArray(notesByStage.studyVerseNumbers) ? notesByStage.studyVerseNumbers : [];
+  const studyFocusVerses = bible?.verses.filter(verse => studyFocusVerseNumbers.includes(verse.number)) || [];
+  const hasStudyFocus = studyFocusVerses.length > 0;
+  const studyFocusCitation = hasStudyFocus ? formatVerseReference(studyFocusVerses.map(verse => verse.number)) : '';
+  const sourceVersesForStudy = hasStudyFocus && !showFullChapterInStudy ? studyFocusVerses : (bible?.verses || []);
   const noteVersionHistory = useMemo(() => normalizeStudyNoteVersionHistory(notesByStage.versionHistory), [notesByStage.versionHistory]);
   const selectedVerse = selectedVerseNumbers.length ? selectedVerseNumbers[selectedVerseNumbers.length - 1] : null;
   const earlierStageEvidence = useMemo(() => getPreviewStageEvidence(notesByStage, stage), [notesByStage, stage]);
@@ -861,7 +868,7 @@ function WorkspaceApp() {
     return () => document.removeEventListener('selectionchange', captureVerseTextSelection);
   }, [view, passageDraftKey]);
   useEffect(() => {
-    try { window.localStorage.setItem('ibs-preview-markup-colors-v1', JSON.stringify(markupColors)); } catch { /* Optional preview preference. */ }
+    try { getWorkspaceStorage().setItem('ibs-preview-markup-colors-v1', JSON.stringify(markupColors)); } catch { /* Optional preview preference. */ }
   }, [markupColors]);
 
   useEffect(() => {
@@ -870,11 +877,11 @@ function WorkspaceApp() {
     setNoteHistoryNotice('');
   }, [passageDraftKey]);
 
-  useEffect(() => { try { window.localStorage.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(evidenceRecords)); } catch { setEvidenceNotice('Evidence could not be saved in this browser.'); } }, [evidenceRecords]);
-  useEffect(() => { try { window.localStorage.setItem(CLAIM_SYNTHESIS_STORAGE_KEY, JSON.stringify(claimSyntheses)); } catch { setEvidenceNotice('Claim synthesis could not be saved in this browser.'); } }, [claimSyntheses]);
-  useEffect(() => { try { window.localStorage.setItem(DOCTRINE_REVIEW_STORAGE_KEY, JSON.stringify(doctrineReviews)); } catch { setEvidenceNotice('Doctrine review could not be saved in this browser.'); } }, [doctrineReviews]);
-  useEffect(() => { try { window.localStorage.setItem(THEOLOGICAL_TENSION_STORAGE_KEY, JSON.stringify(theologicalTensions)); } catch { setEvidenceNotice('Theological tension register could not be saved in this browser.'); } }, [theologicalTensions]);
-  useEffect(() => { try { window.localStorage.setItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY, JSON.stringify(savedDossierVersions)); } catch { setDossierNotice('Dossier versions could not be saved in this browser. Export important versions to keep your own copy.'); } }, [savedDossierVersions]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(evidenceRecords)); } catch { setEvidenceNotice('Evidence could not be saved in this browser.'); } }, [evidenceRecords]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(CLAIM_SYNTHESIS_STORAGE_KEY, JSON.stringify(claimSyntheses)); } catch { setEvidenceNotice('Claim synthesis could not be saved in this browser.'); } }, [claimSyntheses]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(DOCTRINE_REVIEW_STORAGE_KEY, JSON.stringify(doctrineReviews)); } catch { setEvidenceNotice('Doctrine review could not be saved in this browser.'); } }, [doctrineReviews]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(THEOLOGICAL_TENSION_STORAGE_KEY, JSON.stringify(theologicalTensions)); } catch { setEvidenceNotice('Theological tension register could not be saved in this browser.'); } }, [theologicalTensions]);
+  useEffect(() => { try { getWorkspaceStorage().setItem(THEOLOGICAL_DOSSIER_VERSION_STORAGE_KEY, JSON.stringify(savedDossierVersions)); } catch { setDossierNotice('Dossier versions could not be saved in this browser. Export important versions to keep your own copy.'); } }, [savedDossierVersions]);
   useEffect(() => { writePreviewCrossReferences(previewCrossReferences); }, [previewCrossReferences]);
   useEffect(() => { writeWordStudies(wordStudies); }, [wordStudies]);
 
@@ -1071,9 +1078,9 @@ function WorkspaceApp() {
     const confirmed = window.confirm('Move ' + entry.book + ' ' + entry.chapter + ' to Recently Deleted?\\n\\nAll four study stages and note history will be retained. You can restore it later.');
     if (!confirmed) return;
     try {
-      softDeleteStudy(window.localStorage, entry.book, entry.chapter);
+      softDeleteStudy(getWorkspaceStorage(), entry.book, entry.chapter);
       setDraftsByPassage(readPreviewDrafts());
-      setDeletedStudies(listDeletedStudies(window.localStorage));
+      setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       setLibraryAudit(null);
       setLibraryNotice(entry.book + ' ' + entry.chapter + ' was moved to Recently Deleted.');
     } catch (error) {
@@ -1083,9 +1090,9 @@ function WorkspaceApp() {
 
   const restorePreviewDraft = (id: string) => {
     try {
-      const restored = restoreDeletedStudy(window.localStorage, id);
+      const restored = restoreDeletedStudy(getWorkspaceStorage(), id);
       setDraftsByPassage(readPreviewDrafts());
-      setDeletedStudies(listDeletedStudies(window.localStorage));
+      setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       setLibrarySection('active');
       setLibraryQuery('');
       setLibraryAudit(null);
@@ -1103,8 +1110,8 @@ function WorkspaceApp() {
     const confirmed = window.confirm('Permanently delete ' + bookName + ' ' + chapterNumber + '?\\n\\nThis cannot be undone. Make sure you have a workspace backup if you may need this study again.');
     if (!confirmed) return;
     try {
-      permanentlyDeleteStudy(window.localStorage, id);
-      setDeletedStudies(listDeletedStudies(window.localStorage));
+      permanentlyDeleteStudy(getWorkspaceStorage(), id);
+      setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       setLibraryAudit(null);
       setLibraryNotice(bookName + ' ' + chapterNumber + ' was permanently deleted from this preview browser.');
     } catch (error) {
@@ -1595,9 +1602,9 @@ function WorkspaceApp() {
     if (result.error || !result.data.user?.id) {
       throw new Error('Sign in again before exporting or restoring an account-specific workspace archive.');
     }
-    // Browser-local studies are bound to the first account that confirms cloud sync.
-    // Stop an account switch before any local study records are exported or restored.
-    assertWorkspaceOwner(window.localStorage, result.data.user.id);
+    // Browser-local studies are read from the verified account's namespace.
+    // Stop any archive action if the active browser namespace does not match the signed-in account.
+    assertWorkspaceOwner(getWorkspaceStorage(), result.data.user.id);
     return result.data.user.id;
   };
 
@@ -1606,8 +1613,8 @@ function WorkspaceApp() {
     markupColors, crossReferences: readPreviewCrossReferences(), evidence: readPreviewEvidence(),
     claimSynthesis: readClaimSynthesis(), doctrineReviews: readDoctrineReviews(),
     theologicalTensions: readTheologicalTensions(), dossierVersions: readTheologicalDossierVersions(), wordStudies,
-    deletedStudies: listDeletedStudies(window.localStorage),
-    aiGuideConversations: listUserConversations(window.localStorage, userId)
+    deletedStudies: listDeletedStudies(getWorkspaceStorage()),
+    aiGuideConversations: listUserConversations(getWorkspaceStorage(), userId)
   });
 
   const downloadWorkspaceArchive = async () => {
@@ -1691,7 +1698,7 @@ function WorkspaceApp() {
         throw new Error('The signed-in account changed after archive review. Re-open the archive preview using the correct account; nothing was restored.');
       }
 
-      const workspaceOwner = assertWorkspaceOwner(window.localStorage, userId);
+      const workspaceOwner = assertWorkspaceOwner(getWorkspaceStorage(), userId);
       const currentStores = readCurrentArchiveStores(userId);
       const planned = applyWorkspaceArchiveImport(archivePreview, currentStores, archiveDecisions, archiveMode);
       const writes: Array<[string, string | null]> = Object.entries(archivePreview.stores).flatMap(([store]) => {
@@ -1712,7 +1719,7 @@ function WorkspaceApp() {
       });
 
       if (workspaceOwner.isUnowned) writes.unshift([WORKSPACE_OWNER_STORAGE_KEY, userId]);
-      persistWorkspaceArchiveWrites(window.localStorage, writes);
+      persistWorkspaceArchiveWrites(getWorkspaceStorage(), writes);
       if (Object.hasOwn(planned, 'drafts')) setDraftsByPassage(planned.drafts as PreviewDrafts);
       if (Object.hasOwn(planned, 'scriptureMarkup')) setPreviewMarkup(planned.scriptureMarkup as ReturnType<typeof readPreviewMarkup>);
       if (Object.hasOwn(planned, 'wordMarkup')) setPreviewWordMarkup(planned.wordMarkup as ReturnType<typeof readPreviewWordMarkup>);
@@ -1724,7 +1731,7 @@ function WorkspaceApp() {
       if (Object.hasOwn(planned, 'theologicalTensions')) setTheologicalTensions(planned.theologicalTensions as Record<string, TheologicalTension[]>);
       if (Object.hasOwn(planned, 'dossierVersions')) setSavedDossierVersions(planned.dossierVersions as TheologicalDossierVersion[]);
       if (Object.hasOwn(planned, 'wordStudies')) setWordStudies(planned.wordStudies as WordStudyRecord[]);
-      if (Object.hasOwn(planned, 'deletedStudies')) setDeletedStudies(listDeletedStudies(window.localStorage));
+      if (Object.hasOwn(planned, 'deletedStudies')) setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));
       if (Object.hasOwn(planned, 'aiGuideConversations')) window.dispatchEvent(new Event('ibs-ai-guide-conversations-updated'));
       if (Object.hasOwn(planned, 'drafts') || Object.hasOwn(planned, 'deletedStudies')) setLibraryAudit(null);
       setArchiveNotice('Archive restored successfully. Local records and any included AI Guide conversations were handled according to the selected conflict decisions.');
@@ -1876,6 +1883,44 @@ function WorkspaceApp() {
     setReaderNotice(additions.length + ' selected verse' + (additions.length === 1 ? '' : 's') + ' added to ' + targetBook + ' ' + targetChapter + ' · ' + targetStage + '.');
   };
 
+  const setStudyFocusFromSelection = () => {
+    if (!selectedVerseRecords.length) return;
+    const verseNumbers = selectedVerseRecords.map(item => item.number);
+    setDraftsByPassage(previous => {
+      const currentDraft = { ...emptyNotes, ...(previous[passageDraftKey] || emptyNotes) };
+      return {
+        ...previous,
+        [passageDraftKey]: { ...currentDraft, studyVerseNumbers: verseNumbers }
+      };
+    });
+    setShowFullChapterInStudy(false);
+    setShowAddToStudy(false);
+    setStage(notesByStage.activeStage || 'observe');
+    setView('study');
+    setReaderNotice(
+      'Study focus saved: ' + book + ' ' + chapter + ':' + formatVerseReference(verseNumbers) +
+      '. The full chapter remains available for context.'
+    );
+  };
+
+  const editStudyFocusInReader = () => {
+    if (!studyFocusVerseNumbers.length) return;
+    setSelectedVerseNumbers(studyFocusVerseNumbers);
+    verseSelectionAnchorRef.current = studyFocusVerseNumbers[studyFocusVerseNumbers.length - 1];
+    setShowAddToStudy(false);
+    setView('reader');
+    setReaderNotice('Your saved study-focus verses are selected. Adjust the selection and set the focus again when ready.');
+  };
+
+  const clearStudyFocus = () => {
+    setDraftsByPassage(previous => {
+      const currentDraft = { ...emptyNotes, ...(previous[passageDraftKey] || emptyNotes) };
+      delete currentDraft.studyVerseNumbers;
+      return { ...previous, [passageDraftKey]: currentDraft };
+    });
+    setShowFullChapterInStudy(false);
+  };
+
   const addVerseAsObservation = () => {
     if (!selectedVerseRecords.length) return;
     const existing = notesByStage.observe || '';
@@ -1972,7 +2017,7 @@ function WorkspaceApp() {
     setShowWorkspaceIntroduction(true);
   };
   const closeWorkspaceIntroduction = () => {
-    try { window.localStorage.setItem('ibs-workspace-introduction-completed-v1', 'completed'); } catch { /* Introduction remains manually available. */ }
+    try { getWorkspaceStorage().setItem('ibs-workspace-introduction-completed-v1', 'completed'); } catch { /* Introduction remains manually available. */ }
     setShowWorkspaceIntroduction(false);
   };
   const activeWorkspaceIntroductionStep = WORKSPACE_INTRODUCTION_STEPS[workspaceIntroductionStep];
@@ -1992,7 +2037,7 @@ function WorkspaceApp() {
     if (showWorkspaceIntroduction) return;
     const today = getLocalDateKey(new Date());
     try {
-      if (window.localStorage.getItem(DAILY_VERSE_STORAGE_KEY) === today) return;
+      if (getWorkspaceStorage().getItem(DAILY_VERSE_STORAGE_KEY) === today) return;
     } catch {
       // Still show the verse if browser storage is temporarily unavailable.
     }
@@ -2021,11 +2066,40 @@ function WorkspaceApp() {
 
   const closeDailyVerse = () => {
     try {
-      if (dailyVerseDate) window.localStorage.setItem(DAILY_VERSE_STORAGE_KEY, dailyVerseDate);
+      if (dailyVerseDate) getWorkspaceStorage().setItem(DAILY_VERSE_STORAGE_KEY, dailyVerseDate);
     } catch {
       // The dialog can still be closed; it may reappear if storage remains unavailable.
     }
     setDailyVerseOpen(false);
+  };
+
+  const openDailyVerseInReader = () => {
+    if (!dailyVerseReference) return;
+    const target = dailyVerseReference;
+    closeDailyVerse();
+    setSelectedTextMarkup(null);
+    setShowAddToStudy(false);
+    setShowReaderCrossReferences(false);
+    setReaderNotice('Opening ' + target.book + ' ' + target.chapter + ':' + target.verse + ' in the Bible Reader…');
+    referenceNavigationRef.current = {
+      book: target.book,
+      chapter: target.chapter,
+      start: target.verse,
+      end: target.verse
+    };
+    setBook(target.book);
+    setChapter(target.chapter);
+    setTranslation('BSB');
+    if (book === target.book && chapter === target.chapter && translation === 'BSB') {
+      if (bible && !loadingBible && bible.verses.some(verse => verse.number === target.verse)) {
+        setSelectedVerseNumbers([target.verse]);
+        verseSelectionAnchorRef.current = target.verse;
+        referenceNavigationRef.current = null;
+      } else if (!loadingBible) {
+        setReaderReload(value => value + 1);
+      }
+    }
+    setView('reader');
   };
 
 
@@ -2191,7 +2265,7 @@ function WorkspaceApp() {
         <div className="library-header"><div><div className="eyebrow">{storageCopy.sectionEyebrow}</div><h1>Study library</h1><p>{storageCopy.libraryDescription}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}>Return to Scripture</button></div>
         <div className="library-recovery-tabs" role="tablist" aria-label="Study library sections">
           <button type="button" role="tab" aria-selected={librarySection === 'active'} className={librarySection === 'active' ? 'active' : ''} onClick={() => {setLibrarySection('active');setLibraryNotice('');}}>Active studies <span>{allPreviewLibraryEntries.length}</span></button>
-          <button type="button" role="tab" aria-selected={librarySection === 'deleted'} className={librarySection === 'deleted' ? 'active' : ''} onClick={() => {setLibrarySection('deleted');try {setDeletedStudies(listDeletedStudies(window.localStorage));setLibraryNotice('');} catch(error) {setLibraryNotice(error instanceof Error ? error.message : 'Recently Deleted could not be read.');}}}>Recently Deleted <span>{deletedStudies.length}</span></button>
+          <button type="button" role="tab" aria-selected={librarySection === 'deleted'} className={librarySection === 'deleted' ? 'active' : ''} onClick={() => {setLibrarySection('deleted');try {setDeletedStudies(listDeletedStudies(getWorkspaceStorage()));setLibraryNotice('');} catch(error) {setLibraryNotice(error instanceof Error ? error.message : 'Recently Deleted could not be read.');}}}>Recently Deleted <span>{deletedStudies.length}</span></button>
         </div>
         {libraryNotice && <p className="library-recovery-notice" role="status">{libraryNotice}</p>}
         <section className="library-integrity-panel" aria-label="Workspace data integrity">
@@ -2199,7 +2273,7 @@ function WorkspaceApp() {
             <div><strong>Workspace integrity</strong><p>Check the active Study Library and Recently Deleted stores for damaged or incomplete records. This check is read-only and never changes your data.</p></div>
             <button className="outline-button" type="button" onClick={() => {
               try {
-                setLibraryAudit(auditStudyRecoveryState(window.localStorage));
+                setLibraryAudit(auditStudyRecoveryState(getWorkspaceStorage()));
                 setLibraryNotice('');
               } catch (error) {
                 setLibraryNotice(error instanceof Error ? error.message : 'The integrity check could not run.');
@@ -2497,7 +2571,7 @@ function WorkspaceApp() {
         </> : <div className="library-empty"><h2>Dossier record is unavailable</h2><p>The selected tension record may have been removed from this preview. Return to the register and select an existing record.</p><button className="primary-button" type="button" onClick={()=>setView('tensions')}>Return to Tension Register</button></div>}
       </section> :
       view === 'study' ? <section className="active-study-view">
-        <div className="active-study-header"><div><div className="eyebrow">ACTIVE INDUCTIVE STUDY</div><h1>{book} <em>{chapter}</em></h1><p>Work through the passage systematically. Your notes remain attached to this passage and stage.</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}><Icon name="book"/> Open Bible reader</button></div>
+        <div className="active-study-header"><div><div className="eyebrow">ACTIVE INDUCTIVE STUDY</div><h1>{book} <em>{chapter}</em></h1><p>{hasStudyFocus ? 'Study focus: ' + book + ' ' + chapter + ':' + studyFocusCitation + '. The full chapter remains available for contextual reading.' : 'Work through the passage systematically. Your notes remain attached to this passage and stage.'}</p></div><button className="outline-button" type="button" onClick={() => setView('reader')}><Icon name="book"/> Open Bible reader</button></div>
         <div className="active-study-progress"><div><strong>Study progress</strong><span>{stagesWithNotes.size} of 4 stages have notes</span></div><div className="active-study-progress-track">{stages.map(item => <i key={item.id} className={stagesWithNotes.has(item.id) ? 'complete' : ''}/>)}</div></div>
         <nav className="stage-nav" aria-label="Study stages">{stages.map(item => <button key={item.id} className={stage===item.id?'stage-tab selected':'stage-tab'} type="button" onClick={() => changeStage(item.id)}><span className="stage-number">{item.number}</span><span>{item.label}</span>{stagesWithNotes.has(item.id) && <span className="stage-done">✓</span>}</button>)}</nav>
         <div className="active-study-grid"><section className={notesExpanded ? "active-study-editor notes-expanded" : "active-study-editor"}><div className="notes-topline"><div><span className="stage-counter">STAGE {current.number} OF 04</span><h2>{current.label}</h2></div><span className="draft-status">{draftSaveStatus === 'saved' ? 'Saved locally' : draftSaveStatus === 'saving' ? 'Saving…' : 'Local save unavailable'}</span></div><div className="question-copy"><strong>{current.question}</strong><p>{current.hint}</p></div>
@@ -2679,26 +2753,45 @@ function WorkspaceApp() {
           </section>
           </details>
           <div className="stage-footer"><button className="outline-button" type="button" onClick={() => move(-1)} disabled={stage==='observe'}>Previous stage</button><button className="primary-button" type="button" onClick={() => move(1)} disabled={stage==='apply'}>Next stage <Icon name="chevron"/></button></div>
-        </section><aside className="active-study-source"><span className="eyebrow">SOURCE SCRIPTURE</span><h2>{book} {chapter}</h2><p>{translation} · {bible?.verses.length || 0} verses</p><div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + ' full Scripture passage'}>
-          {bible?.verses.length ? bible.verses.map(verse => {
-            const verseTags = previewMarkup[passageDraftKey]?.[String(verse.number)] || [];
-            const selected = selectedVerseNumbers.includes(verse.number);
-            return <button key={verse.number} type="button" className={selected ? 'active-study-source-verse selected' : 'active-study-source-verse'} aria-pressed={selected} onClick={() => {
-              setSelectedVerseNumbers([verse.number]);
-              verseSelectionAnchorRef.current = verse.number;
-              setReaderNotice('Selected ' + book + ' ' + chapter + ':' + verse.number + ' from the study passage.');
-            }}>
-              <b>{verse.number}</b>
-              <span>{verse.text}</span>
-              {verseTags.length > 0 && <small>{verseTags.map(tag => scriptureMarkupLabel(tag)).join(' · ')}</small>}
-            </button>;
-          }) : <p>Scripture passage loading…</p>}
-        </div>
-        {selectedVerseRecords.length > 0 && <div className="active-study-source-selection" role="status">
-          <strong>Selected {selectedVerseCitation}</strong>
-          <button type="button" className="text-button" onClick={() => {setEvidenceKind('Scripture');setEvidenceReference(selectedVerseCitation + ' · ' + translation);setEvidenceDetail(selectedVerseRecords.map(item => item.number + '. ' + item.text).join('\n'));setEvidenceSource('Bible text displayed in this preview · ' + translation);}}>Use selected verses as evidence</button>
-        </div>}
-        <button className="primary-button" type="button" onClick={() => setView('reader')}>Open Bible reader <Icon name="chevron"/></button></aside></div>
+        </section><aside className="active-study-source">
+          <span className="eyebrow">{hasStudyFocus ? 'STUDY FOCUS' : 'SOURCE SCRIPTURE'}</span>
+          <h2>{book} {chapter}{hasStudyFocus ? ':' + studyFocusCitation : ''}</h2>
+          <p>{translation} · {hasStudyFocus ? studyFocusVerses.length + ' selected of ' + (bible?.verses.length || 0) + ' chapter verses' : (bible?.verses.length || 0) + ' verses'}</p>
+          {hasStudyFocus && <div className="active-study-focus-actions" aria-label="Study focus controls">
+            <button type="button" className="text-button" onClick={() => setShowFullChapterInStudy(value => !value)}>
+              {showFullChapterInStudy ? 'Show selected verses only' : 'Show full chapter context'}
+            </button>
+            <button type="button" className="text-button" onClick={editStudyFocusInReader}>Edit selection</button>
+            <button type="button" className="text-button" onClick={clearStudyFocus}>Clear focus</button>
+          </div>}
+          <div className="active-study-source-preview" role="group" aria-label={book + ' ' + chapter + (hasStudyFocus && !showFullChapterInStudy ? ' selected study verses' : ' full Scripture passage')}>
+            {sourceVersesForStudy.length ? sourceVersesForStudy.map(verse => {
+              const verseTags = previewMarkup[passageDraftKey]?.[String(verse.number)] || [];
+              const selected = selectedVerseNumbers.includes(verse.number);
+              const inStudyFocus = hasStudyFocus && studyFocusVerseNumbers.includes(verse.number);
+              const classNames = [
+                'active-study-source-verse',
+                inStudyFocus ? 'study-focus' : '',
+                selected ? 'selected' : ''
+              ].filter(Boolean).join(' ');
+              return <button key={verse.number} type="button" className={classNames} aria-pressed={selected} onClick={() => {
+                setSelectedVerseNumbers([verse.number]);
+                verseSelectionAnchorRef.current = verse.number;
+                setReaderNotice('Selected ' + book + ' ' + chapter + ':' + verse.number + ' from the study passage.');
+              }}>
+                <b>{verse.number}</b>
+                <span>{verse.text}</span>
+                {inStudyFocus && <small className="active-study-focus-flag">Study focus</small>}
+                {verseTags.length > 0 && <small>{verseTags.map(tag => scriptureMarkupLabel(tag)).join(' · ')}</small>}
+              </button>;
+            }) : <p>Scripture passage loading…</p>}
+          </div>
+          {selectedVerseRecords.length > 0 && <div className="active-study-source-selection" role="status">
+            <strong>Selected {selectedVerseCitation}</strong>
+            <button type="button" className="text-button" onClick={() => {setEvidenceKind('Scripture');setEvidenceReference(selectedVerseCitation + ' · ' + translation);setEvidenceDetail(selectedVerseRecords.map(item => item.number + '. ' + item.text).join('\n'));setEvidenceSource('Bible text displayed in this preview · ' + translation);}}>Use selected verses as evidence</button>
+          </div>}
+          <button className="primary-button" type="button" onClick={() => setView('reader')}>Open Bible reader <Icon name="chevron"/></button>
+        </aside></div>
       </section> : <div className="study-page">
         <section className="study-heading">
           <div><div className="eyebrow">INDUCTIVE STUDY <span>•</span> {bookInfo.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT'}</div><h1>{book} <em>{chapter}</em></h1><p>{book === 'Genesis' && chapter === 1 ? 'Creation · The beginning of all things' : 'Read the passage carefully before recording your study.'}</p></div>
@@ -2885,6 +2978,7 @@ function WorkspaceApp() {
               <div className="verse-action-buttons">
                 <button type="button" className="verse-action primary" onClick={() => void copySelectedVerse()}><span aria-hidden="true">▢</span>{selectedVerseRecords.length === 1 ? "Copy verse" : "Copy verses"}</button>
                 <button type="button" className="verse-action" onClick={() => setShowAddToStudy(value => !value)} disabled={!selectedVerseRecord}><span aria-hidden="true">＋</span>Add to study</button>
+                <button type="button" className="verse-action" onClick={setStudyFocusFromSelection} disabled={!selectedVerseRecords.length} title="Save the selected verses as the focus of this chapter study"><span aria-hidden="true">◎</span>Set study focus</button>
                 <button type="button" className="verse-action" onClick={() => void openReaderCrossReferences()} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} aria-expanded={showReaderCrossReferences} title="Show standard Scripture references for the selected verse"><span aria-hidden="true">↔</span>Cross references</button>
                 <button type="button" className="verse-action" onClick={openVerseCrossReference} disabled={!selectedVerseRecord || selectedVerseRecords.length > 1} title={selectedVerseRecords.length > 1 ? "Link passage is available when one verse is selected." : "Link selected verse to another passage"}><span aria-hidden="true">↗</span>{selectedVerseRecords.length > 1 ? "Link one verse" : "Link passage"}</button>
                 <label className="observation-category-control">Observation type<select className="reading-select" value={observationCategory} onChange={event => setObservationCategory(event.target.value)}><option>General observation</option><option>Repeated word or phrase</option><option>Command or instruction</option><option>Promise</option><option>Contrast or comparison</option><option>Question</option><option>Cause and effect</option><option>Connecting word</option><option>Person, action or response</option><option>Structure</option></select></label><button type="button" className="verse-action" onClick={addVerseAsObservation} disabled={!selectedVerseRecord}><span aria-hidden="true">✎</span>Add observation</button>
@@ -3284,7 +3378,13 @@ function WorkspaceApp() {
           <h1 id="daily-verse-title">A moment in Scripture</h1>
           <p className="daily-verse-date">{new Date(dailyVerseDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
           <blockquote id="daily-verse-text">{dailyVerseLoading ? 'Loading today’s Scripture…' : dailyVerseText || (dailyVerseError ? 'Today’s verse is temporarily unavailable. You can continue to IBS and read it later.' : '')}</blockquote>
-          <strong className="daily-verse-reference">{dailyVerseReference.book} {dailyVerseReference.chapter}:{dailyVerseReference.verse} · BSB</strong>
+          <button
+            className="daily-verse-reference daily-verse-reference-link"
+            type="button"
+            onClick={openDailyVerseInReader}
+            aria-label={`Open ${dailyVerseReference.book} ${dailyVerseReference.chapter}:${dailyVerseReference.verse} in Bible Reader`}
+            title="Open this verse in the Bible Reader"
+          >{dailyVerseReference.book} {dailyVerseReference.chapter}:{dailyVerseReference.verse} · BSB</button>
           {dailyVerseError && <p className="daily-verse-error" role="status">{dailyVerseError}</p>}
           <p className="daily-verse-note">Read the verse in its biblical context and consider what the passage teaches.</p>
           <button className="primary-button daily-verse-continue" type="button" onClick={closeDailyVerse}>Continue to IBS <Icon name="chevron"/></button>
@@ -3347,9 +3447,16 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   // already-approved workspace mounted during that routine recheck so its
   // reader state and other in-memory UI state are not destroyed.
   const hasVerifiedAccessRef = useRef(false);
+  const verifiedUserIdRef = useRef<string | null>(null);
 
-  const verifyAccess = async (accessToken: string) => {
-    if (!hasVerifiedAccessRef.current) setStatus('verifying');
+  const verifyAccess = async (accessToken: string, userId: string) => {
+    const normalizedUserId = String(userId || '').trim();
+    if (!normalizedUserId) throw new Error('The signed-in IBS account could not be identified.');
+    if (verifiedUserIdRef.current !== normalizedUserId) {
+      hasVerifiedAccessRef.current = false;
+      setActiveWorkspaceUserId(null);
+      setStatus('verifying');
+    }
     setMessage('');
     try {
       const adminResponse = await fetch('/api/admin/status', {
@@ -3360,12 +3467,17 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       const admin = await adminResponse.json();
       if (admin.passwordAuthenticated === false) {
         hasVerifiedAccessRef.current = false;
+        verifiedUserIdRef.current = null;
+        setActiveWorkspaceUserId(null);
         setPasswordLoginRequired(true);
         setStatus('password_required');
         return;
       }
       setPasswordLoginRequired(false);
       if (admin.isAdmin === true) {
+        activateWorkspaceAccount(window.localStorage, normalizedUserId);
+        setActiveWorkspaceUserId(normalizedUserId);
+        verifiedUserIdRef.current = normalizedUserId;
         hasVerifiedAccessRef.current = true;
         setStatus('approved');
         return;
@@ -3379,16 +3491,23 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       if (!activationResponse.ok) {
         if (activationResponse.status === 403) {
           hasVerifiedAccessRef.current = false;
+          verifiedUserIdRef.current = null;
+          setActiveWorkspaceUserId(null);
           setMessage(activation.error || 'Your account has not yet been approved for the IBS test programme.');
           setStatus('pending');
           return;
         }
         throw new Error(activation.error || 'Access could not be verified. Please try again.');
       }
+      activateWorkspaceAccount(window.localStorage, normalizedUserId);
+      setActiveWorkspaceUserId(normalizedUserId);
+      verifiedUserIdRef.current = normalizedUserId;
       hasVerifiedAccessRef.current = true;
       setStatus('approved');
     } catch (reason) {
       hasVerifiedAccessRef.current = false;
+      verifiedUserIdRef.current = null;
+      setActiveWorkspaceUserId(null);
       setMessage(reason instanceof Error ? reason.message : 'Access could not be verified.');
       setStatus('unavailable');
     }
@@ -3397,6 +3516,8 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
+    setActiveWorkspaceUserId(null);
+    verifiedUserIdRef.current = null;
     // Capture the recovery type before Supabase processes the one-time URL
     // and removes its hash fragment from the browser address.
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -3425,6 +3546,8 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           if (cancelled) return;
           if (event === 'PASSWORD_RECOVERY') {
             hasVerifiedAccessRef.current = false;
+            verifiedUserIdRef.current = null;
+            setActiveWorkspaceUserId(null);
             setRecoveryPurpose('reset');
             setStatus('recovery');
             return;
@@ -3432,10 +3555,12 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) {
             if (skipInitialRecoverySession) return;
-            void verifyAccess(session.access_token);
+            void verifyAccess(session.access_token, session.user.id);
           } else {
             skipInitialRecoverySession = false;
             hasVerifiedAccessRef.current = false;
+            verifiedUserIdRef.current = null;
+            setActiveWorkspaceUserId(null);
             setStatus('signed_out');
             setMessage('');
           }
@@ -3449,8 +3574,10 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           setRecoveryPurpose(initialRecoveryPurpose);
           setStatus('recovery');
         } else if (result.data.session?.access_token) {
-          await verifyAccess(result.data.session.access_token);
+          await verifyAccess(result.data.session.access_token, result.data.session.user.id);
         } else {
+          setActiveWorkspaceUserId(null);
+          verifiedUserIdRef.current = null;
           setStatus('signed_out');
         }
       })

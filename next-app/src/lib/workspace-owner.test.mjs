@@ -50,7 +50,7 @@ test('rejects an empty account identity', () => {
 
 test('an account-bound browser workspace remains owned by the original user after a failed account switch', () => {
   const storage = memoryStorage({ [WORKSPACE_OWNER_STORAGE_KEY]: 'user-a' });
-  assert.throws(() => assertWorkspaceOwner(storage, 'user-b'), /separate browser profile/);
+  assert.throws(() => assertWorkspaceOwner(storage, 'user-b'), /owning account/);
   assert.equal(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY), 'user-a');
   assert.deepEqual(assertWorkspaceOwner(storage, 'user-a'), { ownerId: 'user-a', isUnowned: false });
 });

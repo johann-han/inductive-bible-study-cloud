@@ -1168,6 +1168,10 @@ const server = http.createServer(async (req, res) => {
           !Number.isInteger(dailyNeuronBudget) || dailyNeuronBudget < 0 || dailyNeuronBudget > 100000000) {
         return send(res, 400, { error: 'Enter valid tester capacity, daily request and shared AI budget limits.' });
       }
+      const currentDashboard = await getTesterDashboard();
+      if (maxTesters < currentDashboard.seatsUsed) {
+        return send(res, 409, { error: 'Maximum tester capacity cannot be lower than the ' + currentDashboard.seatsUsed + ' places already reserved.' });
+      }
       const rows = await supabaseServiceRequest('/rest/v1/ibs_tester_settings?id=eq.1', {
         method: 'PATCH',
         prefer: 'return=representation',
@@ -1195,9 +1199,18 @@ const server = http.createServer(async (req, res) => {
     if (!isConfiguredIbsAdmin(auth.user)) return send(res, 403, { error: 'You are not authorised to change tester accounts.' });
     try {
       const body = await readJson(req, 4096);
+      const currentRows = await supabaseServiceRequest('/rest/v1/ibs_tester_accounts?select=id,email,user_id,status&id=eq.' + testerAccountAction[1]);
+      const current = Array.isArray(currentRows) ? currentRows[0] || null : null;
+      if (!current) return send(res, 404, { error: 'Tester account not found.' });
       const patch = {};
       if (body.status !== undefined) {
         if (!['active', 'suspended', 'revoked'].includes(body.status)) return send(res, 400, { error: 'Invalid tester status.' });
+        if (body.status === 'active' && !current.user_id) {
+          return send(res, 409, { error: 'This invitation has not yet been accepted. The tester must create a password and sign in before the account can be activated.' });
+        }
+        if (current.status === 'revoked' && body.status !== 'revoked') {
+          return send(res, 409, { error: 'A revoked tester must be invited again through the invitation workflow before access can be restored.' });
+        }
         patch.status = body.status;
       }
       if (body.aiRequestsPerDay !== undefined) {

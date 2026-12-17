@@ -3602,7 +3602,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (status === 'approved') return <>{children}</>;
-  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose}/></main>;
+  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose} onContinueToWorkspace={acceptedSession => { void verifyAccess(acceptedSession.access_token, acceptedSession.user.id); }}/></main>;
   if (status === 'checking' || status === 'verifying') {
     return <main className="release-page account-page"><section className="release-card account-auth-card"><h1>Verifying IBS access</h1><p>Please wait while your account and test-programme approval are checked.</p></section></main>;
   }

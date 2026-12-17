@@ -418,7 +418,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">
         <button className={mode === 'login' ? 'selected' : ''} type="button" onClick={() => {setMode('login');setError('');}}>Sign in</button>
-        <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>\n        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>
+        <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>
+        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>
         <button className={mode === 'reset' ? 'selected' : ''} type="button" onClick={() => {setMode('reset');setError('');}}>Reset password</button>
       </div>
       {mode === 'register' ? <div className="release-form">

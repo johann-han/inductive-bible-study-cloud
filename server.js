@@ -1204,7 +1204,10 @@ const server = http.createServer(async (req, res) => {
       if (!current) return send(res, 404, { error: 'Tester account not found.' });
       const patch = {};
       if (body.status !== undefined) {
-        if (!['active', 'suspended', 'revoked'].includes(body.status)) return send(res, 400, { error: 'Invalid tester status.' });
+        if (!['invited', 'active', 'suspended', 'revoked'].includes(body.status)) return send(res, 400, { error: 'Invalid tester status.' });
+        if (body.status === 'invited' && !(current.status === 'suspended' && !current.user_id)) {
+          return send(res, 409, { error: 'Only a suspended invitation that has not been accepted can be returned to invited status.' });
+        }
         if (body.status === 'active' && !current.user_id) {
           return send(res, 409, { error: 'This invitation has not yet been accepted. The tester must create a password and sign in before the account can be activated.' });
         }

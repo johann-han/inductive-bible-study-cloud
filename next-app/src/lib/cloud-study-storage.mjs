@@ -61,6 +61,9 @@ function recordFromDraft(book, chapter, draft, deletedAt = null, fallbackUpdated
 function draftFromRecord(record) {
   const cloudMetadata = {};
   CLOUD_METADATA_FIELDS.forEach(field => {
+    // Study focus is a first-class PreviewStudyDraft field, not cloudMetadata.
+    // Keeping it only in cloudMetadata makes Active Study lose the range after sync.
+    if (field === 'studyVerseNumbers') return;
     if (Object.prototype.hasOwnProperty.call(record, field)) cloudMetadata[field] = record[field];
   });
   const draft = {
@@ -72,6 +75,10 @@ function draftFromRecord(record) {
     updatedAt: record.updatedAt
   };
   if (Array.isArray(record.versionHistory)) draft.versionHistory = record.versionHistory;
+  // Active Study reads the saved focus from the top-level draft field.
+  // Keep that contract when rebuilding drafts from cloud records; the value
+  // also remains in cloudMetadata for lossless cloud-record round trips.
+  if (Array.isArray(record.studyVerseNumbers)) draft.studyVerseNumbers = [...record.studyVerseNumbers];
   if (Object.keys(cloudMetadata).length) draft.cloudMetadata = cloudMetadata;
   return draft;
 }

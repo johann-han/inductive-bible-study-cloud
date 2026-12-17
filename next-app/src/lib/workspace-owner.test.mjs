@@ -22,15 +22,15 @@ test('binds the browser workspace only to the account confirming its first sync'
   assert.deepEqual(assertWorkspaceOwner(storage, 'preview-user-a'), { ownerId: 'preview-user-a', isUnowned: false });
 });
 
-test('blocks a different preview account from reading or synchronising the same browser workspace', () => {
+test('guards against using the wrong owner id inside one account namespace', () => {
   const storage = memoryStorage({ [WORKSPACE_OWNER_STORAGE_KEY]: 'preview-user-a' });
   assert.throws(
     () => assertWorkspaceOwner(storage, 'preview-user-b'),
-    /separate browser profile/
+    /owning account/
   );
   assert.throws(
     () => bindWorkspaceOwner(storage, 'preview-user-b'),
-    /separate browser profile/
+    /owning account/
   );
   assert.equal(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY), 'preview-user-a');
 });

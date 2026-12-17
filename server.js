@@ -579,7 +579,7 @@ async function testerAccountForUser(userId) {
 }
 
 async function testerAccountForEmail(email) {
-  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  const url = new URL(process.env.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/ibs_tester_accounts');
   url.searchParams.set('select', 'id,email,user_id,status,ai_requests_per_day');
   url.searchParams.set('email', 'eq.' + String(email || '').trim().toLowerCase());
   url.searchParams.set('limit', '1');

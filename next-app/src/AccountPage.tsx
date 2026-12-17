@@ -41,6 +41,8 @@ type TesterDashboard = {
   testers: Array<{ id: string; email: string; status: string; aiRequestsPerDay: number; invitedAt: string; activatedAt?: string | null }>;
 };
 
+type PreviewTester = { id: string; email: string; status: string; activated_at?: string | null };
+
 type AiQuota = {
   requests_used: number;
   requests_limit: number;
@@ -85,6 +87,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [isAdmin, setIsAdmin] = useState(false);
   const [quota, setQuota] = useState<AiQuota | null>(null);
   const [dashboard, setDashboard] = useState<TesterDashboard | null>(null);
+  const [previewTesters, setPreviewTesters] = useState<PreviewTester[]>([]);
   const [requests, setRequests] = useState<RequestRecord[]>([]);
   const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -174,7 +177,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           if (config?.previewTesterProgramme) {
             const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
             if (dashboardError) throw new Error(dashboardError.message);
-            const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; pendingRegistrations: number; registrations: RequestRecord[] };
+            const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; pendingRegistrations: number; registrations: RequestRecord[]; testers: PreviewTester[] };
             if (!cancelled) {
               setDashboard({
                 maxTesters: preview.maxTesters,
@@ -186,6 +189,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
                 testers: []
               });
               setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+              setPreviewTesters(preview.testers || []);
               setFeedback([]);
             }
           } else {
@@ -364,13 +368,14 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         if (reviewError) throw new Error(reviewError.message);
         const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
         if (dashboardError) throw new Error(dashboardError.message);
-        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[] };
+        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[]; testers: PreviewTester[] };
         setDashboard({
           maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
           activeTesters: preview.activeTesters, invitedTesters: 0,
           defaultAiRequestsPerDay: 0, dailyNeuronBudget: 0, testers: []
         });
         setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+        setPreviewTesters(preview.testers || []);
         setNotice((reviewResult as { message?: string } | null)?.message || 'Registration reviewed.');
       } else {
         const result = await apiRequest<{ message: string }>('/api/admin/access-requests/' + id + '/' + action, session.access_token, { method: 'POST', body: '{}' });
@@ -410,12 +415,32 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     if (!session) return;
     setWorking(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-accounts/' + id, session.access_token, {
-        method: 'POST',
-        body: JSON.stringify(changes)
-      });
-      setDashboard(result.dashboard);
-      setNotice('Tester account settings have been updated.');
+      if (config?.previewTesterProgramme && client) {
+        if (!changes.status) throw new Error('Choose a tester account status.');
+        const { error: updateError } = await client.rpc('ibs_preview_admin_set_tester_status', {
+          p_registration_id: id,
+          p_status: changes.status
+        });
+        if (updateError) throw new Error(updateError.message);
+        const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
+        if (dashboardError) throw new Error(dashboardError.message);
+        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[]; testers: PreviewTester[] };
+        setDashboard({
+          maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
+          activeTesters: preview.activeTesters, invitedTesters: 0,
+          defaultAiRequestsPerDay: 0, dailyNeuronBudget: 0, testers: []
+        });
+        setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+        setPreviewTesters(preview.testers || []);
+        setNotice('Tester account status has been updated.');
+      } else {
+        const result = await apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-accounts/' + id, session.access_token, {
+          method: 'POST',
+          body: JSON.stringify(changes)
+        });
+        setDashboard(result.dashboard);
+        setNotice('Tester account settings have been updated.');
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Tester account could not be updated.');
     } finally { setWorking(false); }
@@ -466,7 +491,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       <div className="release-tabs" role="tablist" aria-label="Account actions">
         <button className={mode === 'login' ? 'selected' : ''} type="button" onClick={() => {setMode('login');setError('');}}>Sign in</button>
         <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>
-        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>
+        {!config?.previewTesterProgramme && <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>}
         <button className={mode === 'reset' ? 'selected' : ''} type="button" onClick={() => {setMode('reset');setError('');}}>Reset password</button>
       </div>
       {mode === 'register' ? <div className="release-form">
@@ -544,10 +569,21 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">
         <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>
+        {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Approved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. Only email-confirmed accounts can be approved.</p>}
         {requests.length ? requests.map(item => <article className="admin-request-item" key={item.id}>
           <div><strong>{item.full_name}</strong><span>{item.email}</span><small>{item.church_or_ministry || 'No ministry supplied'} · {new Date(item.created_at).toLocaleDateString()}</small><p>{item.message || 'No message supplied.'}</p></div>
           <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>{config?.previewTesterProgramme ? 'Approve account' : 'Approve account / send invitation'}</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>Decline</button></div>
         </article>) : <p className="release-empty">There are no pending access requests.</p>}
+
+        {config?.previewTesterProgramme && previewTesters.length > 0 && <div className="admin-tester-list">
+          <h3>Approved tester accounts</h3>
+          {previewTesters.map(tester => <article className="admin-tester-item" key={tester.id}>
+            <div><strong>{tester.email}</strong><small>{tester.status}{tester.activated_at ? ' · approved ' + new Date(tester.activated_at).toLocaleDateString() : ''}</small></div>
+            <label>Access status<select aria-label={'Access status for ' + tester.email} value={tester.status} onChange={event => void updateTester(tester.id, { status: event.target.value })} disabled={working}>
+              <option value="approved">Approved</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
+            </select></label>
+          </article>)}
+        </div>}
         {dashboard && dashboard.seatsUsed >= dashboard.maxTesters && <p className="release-alert release-alert-info">The tester cohort is full. Increase the cohort limit only after reviewing AI capacity.</p>}
       </section>}
       {isAdmin && !config?.previewTesterProgramme && <section className="release-card admin-feedback-card">

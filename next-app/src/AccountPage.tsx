@@ -453,7 +453,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       <section className="release-card account-profile-card">
         <div className="eyebrow">SIGNED-IN ACCOUNT</div>
         <h2>{session.user.email || 'IBS user'}</h2>
-        <p>Your account controls access to your private study workspace and test-user services. On a shared household browser, sign out when you finish so another person can sign in with their own account. IBS keeps each account's browser workspace separate.</p>
+        <p>Your account controls access to your private study workspace and test-user services.</p>
         <button className="outline-button" type="button" onClick={logout} disabled={working}>{working ? 'Signing out…' : 'Sign out'}</button>
         {quota && <div className="account-quota">
           <strong>Daily AI allowance</strong>

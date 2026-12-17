@@ -246,3 +246,17 @@ test('new IBS Study Guide audits complete verse ranges and distinguishes related
   assert.ok(guidePrompt.includes('purpose/result construction'));
   assert.match(aiRoute, /\{ role: 'system', content: ibsStudyGuidePrompt \}/);
 });
+
+
+test('account page keeps the sign-in tabs clean and gives actionable invalid-credential guidance', () => {
+  const account = fs.readFileSync(path.join(root, 'next-app/src/AccountPage.tsx'), 'utf8');
+  assert.doesNotMatch(account, /<\\/button>\\\\n\\s*<button/);
+  assert.doesNotMatch(account, /On a shared household browser, sign out when you finish/);
+  assert.match(account, /result\\.error\\.code === 'invalid_credentials'/);
+  assert.match(account, /Use Reset password if you cannot remember your password/);
+});
+
+test('workspace storage copy does not instruct household users to sign out', () => {
+  const copy = fs.readFileSync(path.join(root, 'next-app/src/lib/workspace-storage-copy.mjs'), 'utf8');
+  assert.doesNotMatch(copy, /Sign out when another household member is ready to use IBS/);
+});

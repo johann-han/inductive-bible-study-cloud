@@ -620,7 +620,7 @@ test('Verse of the Day opens once per local day after the first-use introduction
   assert.match(app, /getLocalDateKey\(new Date\(\)\)/);
   assert.match(app, /if \(showWorkspaceIntroduction\) return/);
   assert.match(app, /role="dialog" aria-modal="true" aria-labelledby="daily-verse-title"/);
-  assert.match(app, /window\.localStorage\.setItem\(DAILY_VERSE_STORAGE_KEY, dailyVerseDate\)/);
+  assert.match(app, /getWorkspaceStorage\(\)\.setItem\(DAILY_VERSE_STORAGE_KEY, dailyVerseDate\)/);
   assert.match(app, /fetchBibleChapter\(reference\.book, reference\.chapter, 'BSB'/);
 });
 

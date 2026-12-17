@@ -142,6 +142,15 @@ function normalizePreviewDrafts(input) {
     });
     const savedActiveStage = String(source.activeStage || '').toLowerCase();
     notes.activeStage = PREVIEW_STUDY_STAGES.includes(savedActiveStage) ? savedActiveStage : 'observe';
+    const cloudMetadata = source.cloudMetadata && typeof source.cloudMetadata === 'object' && !Array.isArray(source.cloudMetadata)
+      ? source.cloudMetadata : {};
+    const savedStudyVerseNumbers = Array.isArray(source.studyVerseNumbers)
+      ? source.studyVerseNumbers
+      : Array.isArray(cloudMetadata.studyVerseNumbers) ? cloudMetadata.studyVerseNumbers : [];
+    const studyVerseNumbers = Array.from(new Set(savedStudyVerseNumbers.filter(number =>
+      Number.isInteger(number) && number >= 1 && number <= 176
+    ))).sort((a, b) => a - b);
+    if (studyVerseNumbers.length) notes.studyVerseNumbers = studyVerseNumbers;
     const versionHistory = normalizeStudyNoteVersionHistory(source.versionHistory);
     if (versionHistory.length) notes.versionHistory = versionHistory;
     const updatedAt = typeof source.updatedAt === 'string' && Number.isFinite(Date.parse(source.updatedAt))

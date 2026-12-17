@@ -147,7 +147,7 @@ test('AI Guide listens for workspace restore changes and reloads the active stor
   const { readFileSync } = await import('node:fs');
   const page = readFileSync(new URL('../next-app/src/AiStudyGuidePage.tsx', import.meta.url), 'utf8');
   assert.match(page, /ibs-ai-guide-conversations-updated/);
-  assert.match(page, /setMessages\(readConversation\(window\.localStorage, storageKey\)\)/);
+  assert.match(page, /setMessages\(readConversation\(getWorkspaceStorage\(\), storageKey\)\)/);
   assert.match(page, /removeEventListener\('ibs-ai-guide-conversations-updated'/);
 });
 

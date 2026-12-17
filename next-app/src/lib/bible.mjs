@@ -1,4 +1,5 @@
 import { normalizeStudyNoteVersionHistory } from './study-note-history.mjs';
+import { getWorkspaceStorage } from './workspace-storage.mjs';
 
 const BIBLE_BOOK_ROWS = [
   ['Genesis', 'OT', 50, 'GEN'], ['Exodus', 'OT', 40, 'EXO'], ['Leviticus', 'OT', 27, 'LEV'],
@@ -38,7 +39,7 @@ export function getBibleBook(name) {
 
 export function readSavedPassage(storage) {
   try {
-    const targetStorage = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const targetStorage = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!targetStorage) return null;
     const saved = JSON.parse(targetStorage.getItem(LAST_READING_STORAGE_KEY) || 'null');
     if (!saved || typeof saved !== 'object') return null;
@@ -58,7 +59,7 @@ export function readSavedPassage(storage) {
 
 export function writeSavedPassage(passage, storage) {
   try {
-    const targetStorage = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const targetStorage = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     const book = getBibleBook(passage && passage.book);
     const chapter = Number(passage && passage.chapter);
     const translation = String(passage && passage.translation || 'KJV').toUpperCase();
@@ -298,7 +299,7 @@ export function summarizePreviewDraftEntries(entries) {
 
 export function readPreviewDrafts(storage) {
   try {
-    const targetStorage = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const targetStorage = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!targetStorage) return Object.create(null);
     const raw = targetStorage.getItem(PREVIEW_DRAFTS_STORAGE_KEY);
     return raw ? normalizePreviewDrafts(JSON.parse(raw)) : Object.create(null);
@@ -309,7 +310,7 @@ export function readPreviewDrafts(storage) {
 
 export function writePreviewDrafts(drafts, storage) {
   try {
-    const targetStorage = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const targetStorage = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!targetStorage) return false;
     targetStorage.setItem(PREVIEW_DRAFTS_STORAGE_KEY, JSON.stringify(normalizePreviewDrafts(drafts)));
     return true;

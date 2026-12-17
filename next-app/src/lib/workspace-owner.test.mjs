@@ -10,27 +10,27 @@ function memoryStorage(initial = {}) {
   };
 }
 
-test('allows an unowned workspace to be reviewed for its first preview account', () => {
+test('allows an unowned account workspace to be reviewed before its first sync', () => {
   const storage = memoryStorage();
   assert.deepEqual(assertWorkspaceOwner(storage, 'preview-user-a'), { ownerId: null, isUnowned: true });
 });
 
-test('binds the browser workspace only to the account confirming its first sync', () => {
+test('binds one account workspace when that account confirms its first sync', () => {
   const storage = memoryStorage();
   assert.equal(bindWorkspaceOwner(storage, 'preview-user-a'), 'preview-user-a');
   assert.equal(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY), 'preview-user-a');
   assert.deepEqual(assertWorkspaceOwner(storage, 'preview-user-a'), { ownerId: 'preview-user-a', isUnowned: false });
 });
 
-test('blocks a different preview account from reading or synchronising the same browser workspace', () => {
+test('guards against using the wrong owner id inside one account namespace', () => {
   const storage = memoryStorage({ [WORKSPACE_OWNER_STORAGE_KEY]: 'preview-user-a' });
   assert.throws(
     () => assertWorkspaceOwner(storage, 'preview-user-b'),
-    /separate browser profile/
+    /owning account/
   );
   assert.throws(
     () => bindWorkspaceOwner(storage, 'preview-user-b'),
-    /separate browser profile/
+    /owning account/
   );
   assert.equal(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY), 'preview-user-a');
 });
@@ -45,12 +45,12 @@ test('does not report a workspace as bound if storage refuses the owner marker',
 
 test('rejects an empty account identity', () => {
   const storage = memoryStorage();
-  assert.throws(() => assertWorkspaceOwner(storage, ''), /signed-in preview account/);
+  assert.throws(() => assertWorkspaceOwner(storage, ''), /signed-in IBS account/);
 });
 
 test('an account-bound browser workspace remains owned by the original user after a failed account switch', () => {
   const storage = memoryStorage({ [WORKSPACE_OWNER_STORAGE_KEY]: 'user-a' });
-  assert.throws(() => assertWorkspaceOwner(storage, 'user-b'), /separate browser profile/);
+  assert.throws(() => assertWorkspaceOwner(storage, 'user-b'), /owning account/);
   assert.equal(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY), 'user-a');
   assert.deepEqual(assertWorkspaceOwner(storage, 'user-a'), { ownerId: 'user-a', isUnowned: false });
 });

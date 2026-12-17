@@ -8,7 +8,7 @@ const archive = readFileSync(new URL('../next-app/src/lib/workspace-archive.mjs'
 test('Export workspace button is connected to the validated archive download handler', () => {
   assert.match(app, /onClick=\{downloadWorkspaceArchive\}[^>]*>Export workspace/);
   assert.match(app, /getCurrentArchiveUserId\(\)[\s\S]*?buildWorkspaceArchive\(readCurrentArchiveStores\(userId\)/);
-  assert.match(app, /aiGuideConversations: listUserConversations\(window\.localStorage, userId\)/);
+  assert.match(app, /aiGuideConversations: listUserConversations\(getWorkspaceStorage\(\), userId\)/);
   assert.match(app, /new Blob\(\[payload\], \{ type: 'application\/json;charset=utf-8' \}\)/);
   assert.match(app, /URL\.createObjectURL\(blob\)/);
   assert.match(app, /anchor\.download = 'ibs-workspace-archive-/);
@@ -39,7 +39,7 @@ test('archive restore rejects AI conversations for another account and requires 
 test('archive Replace mode can remove obsolete signed-in-user AI conversation keys transactionally', () => {
   assert.match(app, /if \(store === 'aiGuideConversations'\)/);
   assert.match(app, /return \[key, retained \? JSON\.stringify\(retained\.messages\) : null\]/);
-  assert.match(app, /persistWorkspaceArchiveWrites\(window\.localStorage, writes\)/);
+  assert.match(app, /persistWorkspaceArchiveWrites\(getWorkspaceStorage\(\), writes\)/);
 });
 
 test('archive preview shows passage-history warnings and blocks restore until acknowledgement', () => {
@@ -53,14 +53,14 @@ test('AI Guide refreshes the active transcript after a workspace archive restore
   const { readFileSync } = await import('node:fs');
   const aiPage = readFileSync(new URL('../next-app/src/AiStudyGuidePage.tsx', import.meta.url), 'utf8');
   assert.match(aiPage, /ibs-ai-guide-conversations-updated/);
-  assert.match(aiPage, /setMessages\(readConversation\(window\.localStorage, storageKey\)\)/);
+  assert.match(aiPage, /setMessages\(readConversation\(getWorkspaceStorage\(\), storageKey\)\)/);
 });
 
 test('workspace export checks the browser owner and writes an account-bound version-4 archive', () => {
-  assert.match(app, /assertWorkspaceOwner\(window\.localStorage, result\.data\.user\.id\)/);
+  assert.match(app, /assertWorkspaceOwner\(getWorkspaceStorage\(\), result.data.user.id\)/);
   assert.match(app, /ownerUserId: userId/);
   assert.match(app, /validated\.ownerUserId && validated\.ownerUserId !== userId/);
-  assert.match(app, /const workspaceOwner = assertWorkspaceOwner\(window\.localStorage, userId\)/);
+  assert.match(app, /const workspaceOwner = assertWorkspaceOwner\(getWorkspaceStorage\(\), userId\)/);
   assert.match(app, /if \(workspaceOwner\.isUnowned\) writes\.unshift\(\[WORKSPACE_OWNER_STORAGE_KEY, userId\]\)/);
 });
 

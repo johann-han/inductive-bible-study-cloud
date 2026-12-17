@@ -607,7 +607,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
               if(Number.isInteger(value) && value>=0 && value<=100 && value!==tester.aiRequestsPerDay) void updateTester(tester.id,{aiRequestsPerDay:value});
             }}/></label>
             <label>Status<select aria-label={'Account status for '+tester.email} value={tester.status} onChange={event => void updateTester(tester.id,{status:event.target.value})} disabled={working}>
-              <option value="invited" disabled={tester.status !== 'invited'}>Invited</option><option value="active" disabled={!tester.hasUserAccount || tester.status === 'revoked'}>Active</option><option value="suspended" disabled={tester.status === 'revoked'}>Suspended</option><option value="revoked">Revoked</option>
+              <option value="invited" disabled={!(tester.status === 'invited' || (tester.status === 'suspended' && !tester.hasUserAccount))}>Invited</option><option value="active" disabled={!tester.hasUserAccount || tester.status === 'revoked'}>Active</option><option value="suspended" disabled={tester.status === 'revoked'}>Suspended</option><option value="revoked">Revoked</option>
             </select></label>
           </article>)}</div>
         </> : <p>{adminLoading ? 'Loading tester programme…' : 'Tester programme information is not available.'}</p>}

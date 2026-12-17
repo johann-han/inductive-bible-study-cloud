@@ -15,9 +15,9 @@ test('workspace reads the current last-read passage each time the workspace moun
 test('routine Supabase access revalidation does not unmount an already-approved workspace', () => {
   assert.match(app, /const hasVerifiedAccessRef = useRef\(false\)/);
   assert.match(app, /if \(verifiedUserIdRef\.current !== normalizedUserId\) \{[\s\S]*?setStatus\('verifying'\)/);
-  assert.match(app, /hasVerifiedAccessRef\.current = true;\s*setStatus\('approved'\)/);
-  assert.match(app, /if \(session\?\.access_token\) \{\s*if \(skipInitialRecoverySession\) return;\s*void verifyAccess\(session\.access_token\);/);
-  assert.match(app, /skipInitialRecoverySession = false;\s*hasVerifiedAccessRef\.current = false;/);
+  assert.match(app, /verifiedUserIdRef\.current = normalizedUserId;[\s\S]*?hasVerifiedAccessRef\.current = true;[\s\S]*?setStatus\('approved'\)/);
+  assert.match(app, /if \(session\?\.access_token\) \{\s*if \(skipInitialRecoverySession\) return;\s*void verifyAccess\(session\.access_token, session\.user\.id\);/);
+  assert.match(app, /skipInitialRecoverySession = false;[\s\S]*?hasVerifiedAccessRef\.current = false;[\s\S]*?setActiveWorkspaceUserId\(null\);/);
 });
 
 test('reader stores book, chapter and translation immediately when the user changes them', () => {

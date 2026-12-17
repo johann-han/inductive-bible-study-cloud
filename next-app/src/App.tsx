@@ -3447,9 +3447,16 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   // already-approved workspace mounted during that routine recheck so its
   // reader state and other in-memory UI state are not destroyed.
   const hasVerifiedAccessRef = useRef(false);
+  const verifiedUserIdRef = useRef<string | null>(null);
 
-  const verifyAccess = async (accessToken: string) => {
-    if (!hasVerifiedAccessRef.current) setStatus('verifying');
+  const verifyAccess = async (accessToken: string, userId: string) => {
+    const normalizedUserId = String(userId || '').trim();
+    if (!normalizedUserId) throw new Error('The signed-in IBS account could not be identified.');
+    if (verifiedUserIdRef.current !== normalizedUserId) {
+      hasVerifiedAccessRef.current = false;
+      setActiveWorkspaceUserId(null);
+      setStatus('verifying');
+    }
     setMessage('');
     try {
       const adminResponse = await fetch('/api/admin/status', {
@@ -3460,12 +3467,17 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       const admin = await adminResponse.json();
       if (admin.passwordAuthenticated === false) {
         hasVerifiedAccessRef.current = false;
+        verifiedUserIdRef.current = null;
+        setActiveWorkspaceUserId(null);
         setPasswordLoginRequired(true);
         setStatus('password_required');
         return;
       }
       setPasswordLoginRequired(false);
       if (admin.isAdmin === true) {
+        activateWorkspaceAccount(window.localStorage, normalizedUserId);
+        setActiveWorkspaceUserId(normalizedUserId);
+        verifiedUserIdRef.current = normalizedUserId;
         hasVerifiedAccessRef.current = true;
         setStatus('approved');
         return;
@@ -3479,16 +3491,23 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
       if (!activationResponse.ok) {
         if (activationResponse.status === 403) {
           hasVerifiedAccessRef.current = false;
+          verifiedUserIdRef.current = null;
+          setActiveWorkspaceUserId(null);
           setMessage(activation.error || 'Your account has not yet been approved for the IBS test programme.');
           setStatus('pending');
           return;
         }
         throw new Error(activation.error || 'Access could not be verified. Please try again.');
       }
+      activateWorkspaceAccount(window.localStorage, normalizedUserId);
+      setActiveWorkspaceUserId(normalizedUserId);
+      verifiedUserIdRef.current = normalizedUserId;
       hasVerifiedAccessRef.current = true;
       setStatus('approved');
     } catch (reason) {
       hasVerifiedAccessRef.current = false;
+      verifiedUserIdRef.current = null;
+      setActiveWorkspaceUserId(null);
       setMessage(reason instanceof Error ? reason.message : 'Access could not be verified.');
       setStatus('unavailable');
     }
@@ -3497,6 +3516,8 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
+    setActiveWorkspaceUserId(null);
+    verifiedUserIdRef.current = null;
     // Capture the recovery type before Supabase processes the one-time URL
     // and removes its hash fragment from the browser address.
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -3525,6 +3546,8 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           if (cancelled) return;
           if (event === 'PASSWORD_RECOVERY') {
             hasVerifiedAccessRef.current = false;
+            verifiedUserIdRef.current = null;
+            setActiveWorkspaceUserId(null);
             setRecoveryPurpose('reset');
             setStatus('recovery');
             return;
@@ -3532,10 +3555,12 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) {
             if (skipInitialRecoverySession) return;
-            void verifyAccess(session.access_token);
+            void verifyAccess(session.access_token, session.user.id);
           } else {
             skipInitialRecoverySession = false;
             hasVerifiedAccessRef.current = false;
+            verifiedUserIdRef.current = null;
+            setActiveWorkspaceUserId(null);
             setStatus('signed_out');
             setMessage('');
           }
@@ -3549,8 +3574,10 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           setRecoveryPurpose(initialRecoveryPurpose);
           setStatus('recovery');
         } else if (result.data.session?.access_token) {
-          await verifyAccess(result.data.session.access_token);
+          await verifyAccess(result.data.session.access_token, result.data.session.user.id);
         } else {
+          setActiveWorkspaceUserId(null);
+          verifiedUserIdRef.current = null;
           setStatus('signed_out');
         }
       })

@@ -452,6 +452,11 @@
 .active-study-editor textarea{width:100%;min-height:260px;flex:1;resize:vertical;border:1px solid #dce5dc;border-radius:9px;padding:17px;color:#29392f;font:16px/1.8 'DM Sans',sans-serif}
 .active-study-editor-footer{display:flex;justify-content:space-between;padding:9px 2px 16px;color:#89958d;font-size:12px}
 .active-study-source{position:sticky;top:90px}.active-study-source>p{font-size:12px;color:var(--muted);margin:0 0 18px}
+.active-study-focus-actions{display:flex;flex-wrap:wrap;gap:6px 12px;margin:-7px 0 12px}
+.active-study-focus-actions .text-button{font-size:12px;text-align:left}
+.active-study-source-verse.study-focus{background:#f2f7f2;border-left:3px solid #39866b;padding-left:9px}
+.active-study-focus-flag{display:inline-block;color:#28765f;font:700 10px 'DM Sans',sans-serif;letter-spacing:.04em;margin-top:4px}
+
 .active-study-source-preview{max-height:370px;overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;margin-bottom:18px}
 .active-study-source-preview p{font:14px/1.8 'Libre Baskerville',Georgia,serif;color:#39483e;margin:0;padding:8px 2px}
 .active-study-source-preview b{font:700 11px 'DM Sans',sans-serif;color:#a17a40;margin-right:6px}
@@ -2053,7 +2058,7 @@
 .daily-verse-dialog h1{position:relative;margin:22px 0 8px;color:#173f31;font:400 clamp(26px,4vw,36px)/1.2 'Libre Baskerville',Georgia,serif}
 .daily-verse-date{margin:0;color:#77867c;font-size:12px}
 .daily-verse-dialog blockquote{margin:28px 0 18px;color:#253d30;font:400 clamp(18px,2.7vw,24px)/1.75 'Libre Baskerville',Georgia,serif}
-.daily-verse-reference{display:block;color:#246247;font-size:13px}
+.daily-verse-reference{display:block;color:#246247;font-size:13px}.daily-verse-reference-link{margin:0 auto;padding:2px 8px;border:0;border-radius:6px;background:transparent;font:inherit;font-weight:800;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px;transition:color .15s ease,text-decoration-color .15s ease}.daily-verse-reference-link:hover{color:#174b36;text-decoration-color:currentColor}.daily-verse-reference-link:focus-visible{outline:3px solid #2383c7;outline-offset:4px}
 .daily-verse-error{color:#9a4a35;font-size:12px}
 .daily-verse-note{margin:24px 0;color:#78857c;font-size:12px;line-height:1.6}
 .daily-verse-continue{margin:4px auto 0;min-width:190px;justify-content:center}

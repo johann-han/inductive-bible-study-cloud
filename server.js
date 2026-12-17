@@ -385,6 +385,31 @@ function isConfiguredIbsAdmin(user) {
   return emailConfirmed && !!email && allowed.includes(email);
 }
 
+async function ensurePreviewActiveTester(user, accessToken, previewConfig) {
+  if (isConfiguredIbsAdmin(user)) return true;
+  if (!accessToken || !previewConfig?.supabaseUrl || !previewConfig?.supabaseAnonKey) {
+    throw Object.assign(new Error('Sign in with your approved IBS test account.'), { statusCode: 401 });
+  }
+  const response = await fetch(previewConfig.supabaseUrl + '/rest/v1/rpc/ibs_preview_has_workspace_access', {
+    method: 'POST',
+    headers: {
+      apikey: previewConfig.supabaseAnonKey,
+      Authorization: 'Bearer ' + accessToken,
+      'Content-Type': 'application/json'
+    },
+    body: '{}',
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) {
+    throw Object.assign(new Error('IBS tester approval could not be verified. Please try again.'), { statusCode: 503 });
+  }
+  const allowed = await response.json().catch(() => false);
+  if (allowed !== true) {
+    throw Object.assign(new Error('Your account is awaiting administrator approval. The IBS workspace remains locked.'), { statusCode: 403 });
+  }
+  return true;
+}
+
 function consumeAdminInviteLimit(userId) {
   const now = Date.now();
   const windowMs = 10 * 60 * 1000;
@@ -699,7 +724,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (!accountBootstrapPath && !isConfiguredIbsAdmin(auth.user)) {
         try {
-          await ensureActiveTester(auth.user, auth.passwordAuthenticated);
+          if (IS_PULL_REQUEST_PREVIEW) {
+        await ensurePreviewActiveTester(auth.user, extractBearerToken(req.headers.authorization), previewConfig);
+      } else {
+        await ensureActiveTester(auth.user, auth.passwordAuthenticated);
+      }
         } catch (error) {
           return send(res, error.statusCode || 403, { error: error.message || 'An approved IBS test account is required.' });
         }
@@ -712,6 +741,22 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/config') {
       return send(res, 200, previewConfig.clientConfig);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/account/activate') {
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      if (!auth.passwordAuthenticated) {
+        return send(res, 403, { error: 'Use your email address and password to sign in.', passwordRequired: true });
+      }
+      try {
+        await ensurePreviewActiveTester(auth.user, extractBearerToken(req.headers.authorization), previewConfig);
+        return send(res, 200, { ok: true, account: { status: isConfiguredIbsAdmin(auth.user) ? 'admin' : 'active' } });
+      } catch (error) {
+        return send(res, error.statusCode || 503, { error: error.message || 'Your tester approval could not be verified.' });
+      }
     }
     if (req.method === 'GET' && url.pathname === '/api/admin/status') {
       // The isolated preview must validate against its dedicated Supabase project,
@@ -726,6 +771,16 @@ const server = http.createServer(async (req, res) => {
         isAdmin: isConfiguredIbsAdmin(auth.user),
         passwordAuthenticated: auth.passwordAuthenticated
       });
+    }
+    if (url.pathname === '/api/kerygma/sermon-ai' || url.pathname === '/api/kerygma/bible-passage') {
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Kerygma is available to the IBS administrator only.' });
+      }
     }
     if (req.method === 'POST' && url.pathname === '/api/ibs/ai') {
       // Preview AI is opt-in and accepts only a separate, scoped Cloudflare
@@ -843,6 +898,11 @@ const server = http.createServer(async (req, res) => {
       supabaseAnonKey: previewConfig.supabaseAnonKey
     });
     if (auth.error) return send(res, auth.status, { error: auth.error });
+    try {
+      await ensurePreviewActiveTester(auth.user, extractBearerToken(req.headers.authorization), previewConfig);
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'An approved IBS test account is required.' });
+    }
 
     const host = previewConfig.sqlEnv.AZURE_SQL_SERVER;
     const port = Number(previewConfig.sqlEnv.AZURE_SQL_PORT || 1433);
@@ -982,6 +1042,14 @@ const server = http.createServer(async (req, res) => {
       supabaseAnonKey: previewConfig.supabaseAnonKey
     } : {});
     if (auth.error) return send(res, auth.status, { error: auth.error });
+    if (storageMatch[1] === 'sermons' && !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Kerygma is available to the IBS administrator only.' });
+    }
+    try {
+      await ensurePreviewActiveTester(auth.user, extractBearerToken(req.headers.authorization), previewConfig);
+    } catch (error) {
+      return send(res, error.statusCode || 503, { error: error.message || 'An approved IBS test account is required.' });
+    }
 
     try {
       const ownerId = auth.user.id;

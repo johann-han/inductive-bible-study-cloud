@@ -6,6 +6,7 @@ type AppConfig = {
   supabaseAnonKey: string;
   testerProgrammeConfigured?: boolean;
   aiConfigured?: boolean;
+  previewTesterProgramme?: boolean;
 };
 
 type RequestRecord = {
@@ -15,6 +16,7 @@ type RequestRecord = {
   church_or_ministry?: string | null;
   message?: string | null;
   created_at: string;
+  status: string;
 };
 
 type FeedbackRecord = {
@@ -38,6 +40,8 @@ type TesterDashboard = {
   dailyNeuronBudget: number;
   testers: Array<{ id: string; email: string; status: string; aiRequestsPerDay: number; invitedAt: string; activatedAt?: string | null }>;
 };
+
+type PreviewTester = { id: string; email: string; status: string; activated_at?: string | null };
 
 type AiQuota = {
   requests_used: number;
@@ -68,10 +72,11 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<SupabaseSession | null>(null);
-  const [mode, setMode] = useState<'login' | 'request' | 'reset' | 'recovery'>(initialRecoveryPurpose ? 'recovery' : 'login');
+  const [mode, setMode] = useState<'login' | 'register' | 'request' | 'reset' | 'recovery'>(initialRecoveryPurpose ? 'recovery' : 'login');
   const [recoveryPurpose, setRecoveryPurpose] = useState<'invite' | 'reset'>(initialRecoveryPurpose || 'reset');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [ministry, setMinistry] = useState('');
@@ -82,6 +87,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [isAdmin, setIsAdmin] = useState(false);
   const [quota, setQuota] = useState<AiQuota | null>(null);
   const [dashboard, setDashboard] = useState<TesterDashboard | null>(null);
+  const [previewTesters, setPreviewTesters] = useState<PreviewTester[]>([]);
   const [requests, setRequests] = useState<RequestRecord[]>([]);
   const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -159,23 +165,47 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         if (!admin.passwordAuthenticated) return;
         if (!admin.isAdmin) {
           await apiRequest('/api/account/activate', session.access_token, { method: 'POST', body: '{}' });
-          const limits = await apiRequest<{ quota: AiQuota }>('/api/account/limits', session.access_token);
-          if (!cancelled) setQuota(limits.quota);
+          if (config?.previewTesterProgramme) {
+            if (!cancelled) setQuota(null);
+          } else {
+            const limits = await apiRequest<{ quota: AiQuota }>('/api/account/limits', session.access_token);
+            if (!cancelled) setQuota(limits.quota);
+          }
         }
         if (admin.isAdmin) {
           setAdminLoading(true);
-          const [overview, pending, submissions] = await Promise.all([
-            apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
-            apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token),
-            apiRequest<{ feedback: FeedbackRecord[] }>('/api/admin/tester-feedback', session.access_token)
-          ]);
-          if (!cancelled) {
-            setDashboard(overview.dashboard);
-            setMaxTestersValue(overview.dashboard.maxTesters);
-            setDefaultAiLimitValue(overview.dashboard.defaultAiRequestsPerDay);
-            setNeuronBudgetValue(overview.dashboard.dailyNeuronBudget);
-            setRequests(pending.requests);
-            setFeedback(submissions.feedback);
+          if (config?.previewTesterProgramme) {
+            const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
+            if (dashboardError) throw new Error(dashboardError.message);
+            const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; pendingRegistrations: number; registrations: RequestRecord[]; testers: PreviewTester[] };
+            if (!cancelled) {
+              setDashboard({
+                maxTesters: preview.maxTesters,
+                seatsUsed: preview.seatsUsed,
+                activeTesters: preview.activeTesters,
+                invitedTesters: 0,
+                defaultAiRequestsPerDay: 0,
+                dailyNeuronBudget: 0,
+                testers: []
+              });
+              setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+              setPreviewTesters(preview.testers || []);
+              setFeedback([]);
+            }
+          } else {
+            const [overview, pending, submissions] = await Promise.all([
+              apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
+              apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token),
+              apiRequest<{ feedback: FeedbackRecord[] }>('/api/admin/tester-feedback', session.access_token)
+            ]);
+            if (!cancelled) {
+              setDashboard(overview.dashboard);
+              setMaxTestersValue(overview.dashboard.maxTesters);
+              setDefaultAiLimitValue(overview.dashboard.defaultAiRequestsPerDay);
+              setNeuronBudgetValue(overview.dashboard.dailyNeuronBudget);
+              setRequests(pending.requests);
+              setFeedback(submissions.feedback);
+            }
           }
         }
       } catch (reason) {
@@ -199,6 +229,64 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       setNotice('You are signed in.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Sign-in failed.');
+    } finally { setWorking(false); }
+  };
+
+  const submitRegistration = async () => {
+    if (!client || !config?.testerProgrammeConfigured) return;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      setError('Enter your name and a valid email address.');
+      return;
+    }
+    if (password.length < 10) {
+      setError('Use a password with at least 10 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('The passwords do not match.');
+      return;
+    }
+    setWorking(true); setError(''); setNotice('');
+    try {
+      const redirectTo = new URL(window.location.origin + window.location.pathname);
+      const registration = await client.auth.signUp({
+        email: normalizedEmail,
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+          emailRedirectTo: redirectTo.toString()
+        }
+      });
+      if (registration.error) throw new Error(registration.error.message);
+      if (!registration.data.user) throw new Error('The registration service did not return an account. Please try again.');
+
+      if (config.previewTesterProgramme) {
+        const { error: requestError } = await client.rpc('ibs_preview_submit_registration', {
+          p_email: normalizedEmail,
+          p_full_name: fullName.trim(),
+          p_church_or_ministry: ministry.trim() || null,
+          p_message: requestMessage.trim() || null
+        } as never);
+        if (requestError) throw new Error(requestError.message);
+      } else {
+        await apiRequest('/api/access-requests', undefined, {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName,
+            email: normalizedEmail,
+            churchOrMinistry: ministry,
+            message: requestMessage
+          })
+        });
+      }
+      setPassword('');
+      setConfirmPassword('');
+      setRequestMessage('');
+      setMode('login');
+      setNotice('Your account has been created. Check your email and confirm your address. Your IBS access will remain pending until the administrator approves your registration.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Your registration could not be completed.');
     } finally { setWorking(false); }
   };
 
@@ -272,14 +360,33 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     if (!session) return;
     setWorking(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest<{ message: string }>('/api/admin/access-requests/' + id + '/' + action, session.access_token, { method: 'POST', body: '{}' });
-      setNotice(result.message);
-      const [overview, pending] = await Promise.all([
-        apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
-        apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token)
-      ]);
-      setDashboard(overview.dashboard);
-      setRequests(pending.requests);
+      if (config?.previewTesterProgramme && client) {
+        const { data: reviewResult, error: reviewError } = await client.rpc('ibs_preview_admin_review_registration', {
+          p_registration_id: id,
+          p_action: action === 'invite' ? 'approve' : 'decline'
+        } as never);
+        if (reviewError) throw new Error(reviewError.message);
+        const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
+        if (dashboardError) throw new Error(dashboardError.message);
+        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[]; testers: PreviewTester[] };
+        setDashboard({
+          maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
+          activeTesters: preview.activeTesters, invitedTesters: 0,
+          defaultAiRequestsPerDay: 0, dailyNeuronBudget: 0, testers: []
+        });
+        setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+        setPreviewTesters(preview.testers || []);
+        setNotice((reviewResult as { message?: string } | null)?.message || 'Registration reviewed.');
+      } else {
+        const result = await apiRequest<{ message: string }>('/api/admin/access-requests/' + id + '/' + action, session.access_token, { method: 'POST', body: '{}' });
+        setNotice(result.message);
+        const [overview, pending] = await Promise.all([
+          apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
+          apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token)
+        ]);
+        setDashboard(overview.dashboard);
+        setRequests(pending.requests);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The request could not be reviewed.');
     } finally { setWorking(false); }
@@ -308,12 +415,32 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     if (!session) return;
     setWorking(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-accounts/' + id, session.access_token, {
-        method: 'POST',
-        body: JSON.stringify(changes)
-      });
-      setDashboard(result.dashboard);
-      setNotice('Tester account settings have been updated.');
+      if (config?.previewTesterProgramme && client) {
+        if (!changes.status) throw new Error('Choose a tester account status.');
+        const { error: updateError } = await client.rpc('ibs_preview_admin_set_tester_status', {
+          p_registration_id: id,
+          p_status: changes.status
+        } as never);
+        if (updateError) throw new Error(updateError.message);
+        const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
+        if (dashboardError) throw new Error(dashboardError.message);
+        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[]; testers: PreviewTester[] };
+        setDashboard({
+          maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
+          activeTesters: preview.activeTesters, invitedTesters: 0,
+          defaultAiRequestsPerDay: 0, dailyNeuronBudget: 0, testers: []
+        });
+        setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+        setPreviewTesters(preview.testers || []);
+        setNotice('Tester account status has been updated.');
+      } else {
+        const result = await apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-accounts/' + id, session.access_token, {
+          method: 'POST',
+          body: JSON.stringify(changes)
+        });
+        setDashboard(result.dashboard);
+        setNotice('Tester account settings have been updated.');
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Tester account could not be updated.');
     } finally { setWorking(false); }
@@ -349,7 +476,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     <div className="release-page-heading">
       <div className="eyebrow">ACCOUNT &amp; TEST USER ACCESS</div>
       <h1>Account</h1>
-      <p>Sign in to the Inductive Bible Study workspace, request access to the limited test programme, or manage your account.</p>
+      <p>Sign in, create an individual IBS tester account, or manage your account.</p>
     </div>
     {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}
     {notice && <p className="release-alert release-alert-success" role="status">{notice}</p>}
@@ -363,10 +490,22 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">
         <button className={mode === 'login' ? 'selected' : ''} type="button" onClick={() => {setMode('login');setError('');}}>Sign in</button>
-        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request test access</button>
+        <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>
+        {!config?.previewTesterProgramme && <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>}
         <button className={mode === 'reset' ? 'selected' : ''} type="button" onClick={() => {setMode('reset');setError('');}}>Reset password</button>
       </div>
-      {mode === 'request' ? <div className="release-form">
+      {mode === 'register' ? <div className="release-form">
+        <h2>Create your IBS account</h2>
+        <p>Register with your own email address and password. Confirm your email address, then wait for the administrator to approve your place in the ten-person test programme.</p>
+        <label>Full name<input value={fullName} onChange={event => setFullName(event.target.value)} maxLength={120} autoComplete="name"/></label>
+        <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={254} autoComplete="email"/></label>
+        <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} minLength={10} autoComplete="new-password"/></label>
+        <label>Confirm password<input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} minLength={10} autoComplete="new-password"/></label>
+        <label>Church or ministry <span className="field-optional">Optional</span><input value={ministry} onChange={event => setMinistry(event.target.value)} maxLength={160}/></label>
+        <label>Why would you like to test IBS? <span className="field-optional">Optional</span><textarea rows={3} value={requestMessage} onChange={event => setRequestMessage(event.target.value)} maxLength={600}/></label>
+        <button className="primary-button" type="button" onClick={submitRegistration} disabled={!client || !config?.testerProgrammeConfigured || working || fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 10 || password !== confirmPassword}>{working ? 'Creating account…' : 'Create account and request approval'}</button>
+        <p className="release-form-footnote">Email confirmation and administrator approval are both required before the study workspace becomes available.</p>
+      </div> : mode === 'request' ? <div className="release-form">
         <h2>Request a test account</h2>
         <p>Test accounts are limited and approved individually. Submitting this form does not create an account. If a place is available and your request is approved, you will receive an invitation email.</p>
         {!config?.testerProgrammeConfigured && <p className="release-alert release-alert-info">The access-request form is enabled on the published IBS site. This isolated preview does not use production registration records.</p>}
@@ -382,12 +521,12 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         <button className="primary-button" type="button" onClick={sendReset} disabled={working || !email.trim()}>{working ? 'Sending…' : 'Send reset link'}</button>
       </div> : <div className="release-form">
         <h2>Sign in</h2>
-        <p>Use the email address that received your approved test invitation.</p>
+        <p>Use the email address and password you registered with.</p>
         <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username"/></label>
         <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password"/></label>
         <button className="primary-button" type="button" onClick={submitLogin} disabled={!client || working || !email.trim() || !password}>{working ? 'Signing in…' : 'Sign in'}</button>
       </div>}
-      <p className="release-form-footnote">New accounts are created by administrator invitation only. Public self-registration is disabled.</p>
+      <p className="release-form-footnote">Each tester has an individual account. Email confirmation and administrator approval are required before workspace access is granted.</p>
     </section> : <div className="account-content-grid">
       <section className="release-card account-profile-card">
         <div className="eyebrow">SIGNED-IN ACCOUNT</div>
@@ -400,9 +539,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           <div className="account-quota-meter"><span style={{width: (quota.requests_limit ? (quota.requests_used / quota.requests_limit) * 100 : 0) + '%'}}/></div>
           <small>Usage resets at 00:00 UTC. Your AI allowance is shared with the other approved test users through the programme-wide daily budget.</small>
         </div>}
-        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review access requests and test-user feedback below.</span><button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button></div>}
+        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review registrations and manage tester access below.</span>{!config?.previewTesterProgramme && <button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button>}</div>}
       </section>
-      {isAdmin && <section className="release-card admin-tester-card">
+      {isAdmin && !config?.previewTesterProgramme && <section className="release-card admin-tester-card">
         <div className="eyebrow">TEST PROGRAMME</div>
         <h2>Approved tester capacity</h2>
         {dashboard ? <>
@@ -429,14 +568,25 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         </> : <p>{adminLoading ? 'Loading tester programme…' : 'Tester programme information is not available.'}</p>}
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">
-        <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending access requests</h2></div><span className="release-count">{requests.length}</span></div>
+        <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>
+        {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Approved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. Only email-confirmed accounts can be approved.</p>}
         {requests.length ? requests.map(item => <article className="admin-request-item" key={item.id}>
           <div><strong>{item.full_name}</strong><span>{item.email}</span><small>{item.church_or_ministry || 'No ministry supplied'} · {new Date(item.created_at).toLocaleDateString()}</small><p>{item.message || 'No message supplied.'}</p></div>
-          <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>Approve &amp; invite</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>Decline</button></div>
+          <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>{config?.previewTesterProgramme ? 'Approve account' : 'Approve account / send invitation'}</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>Decline</button></div>
         </article>) : <p className="release-empty">There are no pending access requests.</p>}
+
+        {config?.previewTesterProgramme && previewTesters.length > 0 && <div className="admin-tester-list">
+          <h3>Approved tester accounts</h3>
+          {previewTesters.map(tester => <article className="admin-tester-item" key={tester.id}>
+            <div><strong>{tester.email}</strong><small>{tester.status}{tester.activated_at ? ' · approved ' + new Date(tester.activated_at).toLocaleDateString() : ''}</small></div>
+            <label>Access status<select aria-label={'Access status for ' + tester.email} value={tester.status} onChange={event => void updateTester(tester.id, { status: event.target.value })} disabled={working}>
+              <option value="approved">Approved</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
+            </select></label>
+          </article>)}
+        </div>}
         {dashboard && dashboard.seatsUsed >= dashboard.maxTesters && <p className="release-alert release-alert-info">The tester cohort is full. Increase the cohort limit only after reviewing AI capacity.</p>}
       </section>}
-      {isAdmin && <section className="release-card admin-feedback-card">
+      {isAdmin && !config?.previewTesterProgramme && <section className="release-card admin-feedback-card">
         <div className="release-section-heading"><div><div className="eyebrow">TESTER SUPPORT</div><h2>Recent test-user feedback</h2></div><span className="release-count">{feedback.length}</span></div>
         {feedback.length ? feedback.map(item => <article className="admin-feedback-item" key={item.id}>
           <div><strong>{item.subject}</strong><span>{item.user_email || 'Test user'} · {item.category.replace(/_/g, ' ')} · {new Date(item.created_at).toLocaleString()}</span><p>{item.description}</p><small>{item.app_version} · {item.page_context || 'No page specified'}</small></div>

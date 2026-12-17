@@ -260,3 +260,23 @@ test('workspace storage copy does not instruct household users to sign out', () 
   const copy = fs.readFileSync(path.join(root, 'next-app/src/lib/workspace-storage-copy.mjs'), 'utf8');
   assert.doesNotMatch(copy, /Sign out when another household member is ready to use IBS/);
 });
+
+
+test('password recovery displays a success confirmation before signing out', () => {
+  const account = fs.readFileSync(path.join(root, 'next-app/src/AccountPage.tsx'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'next-app/src/App.tsx'), 'utf8');
+  const saveHandler = account.slice(account.indexOf('const saveNewPassword'), account.indexOf('const returnToSignIn'));
+  assert.ok(account.includes("const [passwordSaved, setPasswordSaved] = useState(false)"));
+  assert.ok(saveHandler.includes('await client.auth.updateUser({ password: newPassword })'));
+  assert.ok(saveHandler.includes('setPasswordSaved(true)'));
+  assert.ok(!saveHandler.includes('auth.signOut()'));
+  assert.ok(account.includes('Password reset successful'));
+  assert.ok(account.includes('Your password has been reset successfully.'));
+  assert.ok(account.includes('Continue to sign in'));
+  assert.ok(app.includes("if (recoveryLinkDetected && event === 'USER_UPDATED') return;"));
+});
+
+test('password reset email confirmation clearly explains the next step', () => {
+  const account = fs.readFileSync(path.join(root, 'next-app/src/AccountPage.tsx'), 'utf8');
+  assert.ok(account.includes('Password reset instructions have been sent, if the account exists.'));
+});

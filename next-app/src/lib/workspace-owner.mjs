@@ -8,7 +8,7 @@ function assertStorage(storage) {
 
 function normalizeUserId(userId) {
   const value = String(userId || '').trim();
-  if (!value) throw new TypeError('A signed-in preview account is required.');
+  if (!value) throw new TypeError('A signed-in IBS account is required.');
   return value;
 }
 

@@ -240,6 +240,31 @@ test('preview-only stage notes persist per passage without using the existing st
   assert.equal(restored['John|1'].observe, 'The Word is introduced.');
 });
 
+test('preview draft persistence normalizes and restores a selected study-focus verse set', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const drafts = {
+    'Romans|10': {
+      observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe',
+      studyVerseNumbers: [17, 10, 13, 14, 15, 11, 13, 0, 177, '12']
+    }
+  };
+  assert.equal(writePreviewDrafts(drafts, storage), true);
+  assert.deepEqual(readPreviewDrafts(storage)['Romans|10'].studyVerseNumbers, [10, 11, 13, 14, 15, 17]);
+  assert.deepEqual(readPreviewDrafts({
+    getItem: () => JSON.stringify({
+      'Romans|10': {
+        observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe',
+        cloudMetadata: { studyVerseNumbers: [17, 10, 13, 14, 15, 11] }
+      }
+    }),
+    setItem: () => {}
+  })['Romans|10'].studyVerseNumbers, [10, 11, 13, 14, 15, 17]);
+});
+
 test('preview draft restoration ignores malformed passages and non-text note values', () => {
   const values = new Map([[PREVIEW_DRAFTS_STORAGE_KEY, JSON.stringify({
     'Genesis|1': { observe: 'Valid note', interpret: 7, doctrine: null, apply: '' },
@@ -606,4 +631,15 @@ test('cloud sync automatically resumes for an already-bound workspace and preser
   assert.match(cloudSync, /Saving changes to cloud/);
   assert.match(cloudSync, /Manual sync · review cloud studies/);
   assert.match(cloudSync, /Automatic sync runs when IBS opens/);
+});
+
+test('Verse of the Day reference opens its exact verse in the Bible Reader', () => {
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /className="daily-verse-reference daily-verse-reference-link"/);
+  assert.match(app, /onClick={openDailyVerseInReader}/);
+  assert.match(app, /referenceNavigationRef\\.current = \\{/);
+  assert.match(app, /start: target\\.verse,\\s*end: target\\.verse/);
+  assert.match(app, /setTranslation\\('BSB'\\)/);
+  assert.match(app, /setView\\('reader'\\)/);
+  assert.match(app, /aria-label={`Open \\$\\{dailyVerseReference\\.book\\}/);
 });

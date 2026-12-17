@@ -47,3 +47,15 @@ test('the reference passage remains accessible above the notes editor on tablet 
   assert.match(css, /@media\(max-width:900px\)\{[\s\S]*?\.active-study-source\{[\s\S]*?grid-row:1[\s\S]*?position:sticky[\s\S]*?max-height:40dvh[\s\S]*?\.active-study-editor\{grid-row:2\}/);
   assert.match(css, /@media\(max-width:560px\)\{[\s\S]*?\.active-study-source\{top:60px;max-height:38dvh/);
 });
+
+
+test('Active Study heading identifies the saved verse range rather than only the chapter', () => {
+  assert.match(app, /<h1>\\{book\\} <em>\\{chapter\\}\\{hasStudyFocus \\? ':' \\+ studyFocusCitation : ''\\}\\}<\\/em><\\/h1>/);
+});
+
+test('Active Study explains when selected evidence verses have not yet been saved as the study focus', () => {
+  assert.match(app, /!hasStudyFocus && selectedVerseRecords\\.length > 0/);
+  assert.match(app, /Selected verses are not yet the study focus/);
+  assert.match(app, /onClick=\\{setStudyFocusFromSelection\\}/);
+  assert.match(app, /Set \\{selectedVerseCitation\\} as study focus/);
+});

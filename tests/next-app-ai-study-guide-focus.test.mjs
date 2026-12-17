@@ -33,6 +33,6 @@ test('preview and published AI endpoints retain the exact passage reference in s
 test('AI Study Guide treats the saved passage reference as the authoritative analysis scope', () => {
   assert.match(server, /PASSAGE SCOPE \(authoritative\)/);
   assert.match(server, /exact passage focus selected by the student/);
-  assert.match(server, /The supplied `passage` text is the text to analyse/);
+  assert.match(server, /The supplied passage text is the text to analyse/);
   assert.match(server, /unless the user explicitly asks to examine the wider chapter or another passage/);
 });

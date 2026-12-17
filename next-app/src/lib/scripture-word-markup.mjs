@@ -1,4 +1,5 @@
 import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
+import { getWorkspaceStorage } from './workspace-storage.mjs';
 
 export const PREVIEW_WORD_MARKUP_STORAGE_KEY = 'ibs-next-generation-preview-word-markup-v1';
 
@@ -24,14 +25,14 @@ function normalizeWordMarkup(input) {
 
 export function readPreviewWordMarkup(storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     return target ? normalizeWordMarkup(JSON.parse(target.getItem(PREVIEW_WORD_MARKUP_STORAGE_KEY) || 'null')) : Object.create(null);
   } catch (_) { return Object.create(null); }
 }
 
 export function writePreviewWordMarkup(markup, storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!target) return false;
     target.setItem(PREVIEW_WORD_MARKUP_STORAGE_KEY, JSON.stringify(normalizeWordMarkup(markup)));
     return true;

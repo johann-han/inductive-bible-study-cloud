@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getIbsSupabaseClient, type SupabaseSession } from './lib/ibs-auth';
 import AiMarkdown from './AiMarkdown';
 import { conversationKey, conversationMessagesForStage, readConversation, writeConversation, type AiGuideMessage, type AiGuideStage } from './lib/ai-guide-storage.mjs';
+import { getWorkspaceStorage } from './lib/workspace-storage.mjs';
 
 type Quota = {
   requests_used: number;
@@ -71,14 +72,14 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
       setLoadedConversationKey('');
       return;
     }
-    setMessages(readConversation(window.localStorage, storageKey));
+    setMessages(readConversation(getWorkspaceStorage(), storageKey));
     setLoadedConversationKey(storageKey);
   }, [storageKey]);
 
   useEffect(() => {
     if (!storageKey) return;
     const refreshConversation = () => {
-      setMessages(readConversation(window.localStorage, storageKey));
+      setMessages(readConversation(getWorkspaceStorage(), storageKey));
       setLoadedConversationKey(storageKey);
     };
     window.addEventListener('ibs-ai-guide-conversations-updated', refreshConversation);
@@ -87,7 +88,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
 
   useEffect(() => {
     if (!storageKey || loadedConversationKey !== storageKey) return;
-    writeConversation(window.localStorage, storageKey, messages);
+    writeConversation(getWorkspaceStorage(), storageKey, messages);
   }, [messages, storageKey, loadedConversationKey]);
 
   useEffect(() => {

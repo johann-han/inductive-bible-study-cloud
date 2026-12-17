@@ -129,7 +129,7 @@ test('Cloudflare AI response extraction reads final answer text but never leaks 
 
 test('new IBS workspace is mounted only after central tester or administrator verification', () => {
   assert.match(app, /function IbsAccessGate/);
-  assert.match(app, /verifyAccess\(session\.access_token\)/);
+  assert.match(app, /verifyAccess\(session\.access_token, session\.user\.id\)/);
   assert.match(app, /\/api\/admin\/status/);
   assert.match(app, /\/api\/account\/activate/);
   assert.match(app, /Access pending approval/);

@@ -143,10 +143,10 @@ test('new IBS resumes automatic cloud sync only when the restored preview sessio
     'utf8'
   );
   assert.equal(source.includes('const workspaceOwnership = existing.data.session'), true);
-  assert.equal(source.includes('assertWorkspaceOwner(window.localStorage, existing.data.session.user.id)'), true);
+  assert.equal(source.includes('assertWorkspaceOwner(getWorkspaceStorage(), existing.data.session.user.id)'), true);
   assert.equal(source.includes('existing.data.session && workspaceOwnership && workspaceOwnership.ownerId'), true);
   assert.equal(source.includes('setCloudConnected(true)'), true);
-  assert.equal(source.includes('const ownership = assertWorkspaceOwner(window.localStorage, nextSession.user.id)'), true);
+  assert.equal(source.includes('const ownership = assertWorkspaceOwner(getWorkspaceStorage(), nextSession.user.id)'), true);
   assert.equal(source.includes('created.auth.onAuthStateChange'), true);
   assert.equal(source.includes('if (!cloudConnected || !client || !session || working) return;'), true);
 });

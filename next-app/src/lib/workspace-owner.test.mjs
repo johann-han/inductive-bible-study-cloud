@@ -10,12 +10,12 @@ function memoryStorage(initial = {}) {
   };
 }
 
-test('allows an unowned workspace to be reviewed for its first preview account', () => {
+test('allows an unowned account workspace to be reviewed before its first sync', () => {
   const storage = memoryStorage();
   assert.deepEqual(assertWorkspaceOwner(storage, 'preview-user-a'), { ownerId: null, isUnowned: true });
 });
 
-test('binds the browser workspace only to the account confirming its first sync', () => {
+test('binds one account workspace when that account confirms its first sync', () => {
   const storage = memoryStorage();
   assert.equal(bindWorkspaceOwner(storage, 'preview-user-a'), 'preview-user-a');
   assert.equal(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY), 'preview-user-a');

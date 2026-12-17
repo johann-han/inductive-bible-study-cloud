@@ -577,14 +577,21 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           <div className="account-quota-meter"><span style={{width: (quota.requests_limit ? (quota.requests_used / quota.requests_limit) * 100 : 0) + '%'}}/></div>
           <small>Usage resets at 00:00 UTC. Your AI allowance is shared with the other approved test users through the programme-wide daily budget.</small>
         </div>}
-        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review access requests and test-user feedback below.</span><button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button></div>}
+        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>Manage tester invitations, review access requests, control access and review feedback.</span><div className="account-admin-action-buttons"><button className="outline-button" type="button" onClick={refreshProgramme} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh tester programme'}</button><button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button></div></div>}
       </section>
       {isAdmin && <section className="release-card admin-tester-card">
         <div className="eyebrow">TEST PROGRAMME</div>
-        <h2>Approved tester capacity</h2>
+        <h2>Tester programme and access management</h2>
         {dashboard ? <>
           <div className="tester-capacity"><strong>{dashboard.seatsUsed} / {dashboard.maxTesters}</strong><span>reserved tester places</span></div>
-          <div className="tester-status-row"><span>{dashboard.activeTesters} active</span><span>{dashboard.invitedTesters} invited</span></div>
+          <div className="tester-status-row"><span>{dashboard.activeTesters} active</span><span>{dashboard.invitedTesters} invited</span><span>{dashboard.suspendedTesters} suspended</span><span>{dashboard.revokedTesters} revoked</span></div>
+          <div className="tester-invite-panel">
+            <div><strong>Invite a tester</strong><p>Send an invitation email directly, or approve a request below. Existing confirmed accounts can be linked without creating a duplicate sign-in account.</p></div>
+            <div className="tester-invite-row">
+              <label>Email address<input type="email" value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} maxLength={254} autoComplete="email" placeholder="name@example.com"/></label>
+              <button className="primary-button" type="button" onClick={sendTesterInvitation} disabled={working || !/^\\S+@\\S+\\.\\S+$/.test(inviteEmail.trim()) || dashboard.seatsUsed >= dashboard.maxTesters}>{working ? 'Sending…' : 'Send invitation'}</button>
+            </div>
+          </div>
           <div className="tester-settings-grid">
             <label>Maximum approved testers<input type="number" min={1} max={500} value={maxTestersValue} onChange={event => setMaxTestersValue(Number(event.target.value))}/></label>
             <label>Default AI requests per user/day<input type="number" min={0} max={100} value={defaultAiLimitValue} onChange={event => setDefaultAiLimitValue(Number(event.target.value))}/></label>
@@ -600,7 +607,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
               if(Number.isInteger(value) && value>=0 && value<=100 && value!==tester.aiRequestsPerDay) void updateTester(tester.id,{aiRequestsPerDay:value});
             }}/></label>
             <label>Status<select aria-label={'Account status for '+tester.email} value={tester.status} onChange={event => void updateTester(tester.id,{status:event.target.value})} disabled={working}>
-              <option value="invited">Invited</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
+              <option value="invited" disabled={tester.status !== 'invited'}>Invited</option><option value="active" disabled={!tester.hasUserAccount || tester.status === 'revoked'}>Active</option><option value="suspended" disabled={tester.status === 'revoked'}>Suspended</option><option value="revoked">Revoked</option>
             </select></label>
           </article>)}</div>
         </> : <p>{adminLoading ? 'Loading tester programme…' : 'Tester programme information is not available.'}</p>}

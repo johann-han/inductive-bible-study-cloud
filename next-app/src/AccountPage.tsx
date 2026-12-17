@@ -162,23 +162,46 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         if (!admin.passwordAuthenticated) return;
         if (!admin.isAdmin) {
           await apiRequest('/api/account/activate', session.access_token, { method: 'POST', body: '{}' });
-          const limits = await apiRequest<{ quota: AiQuota }>('/api/account/limits', session.access_token);
-          if (!cancelled) setQuota(limits.quota);
+          if (config?.previewTesterProgramme) {
+            if (!cancelled) setQuota(null);
+          } else {
+            const limits = await apiRequest<{ quota: AiQuota }>('/api/account/limits', session.access_token);
+            if (!cancelled) setQuota(limits.quota);
+          }
         }
         if (admin.isAdmin) {
           setAdminLoading(true);
-          const [overview, pending, submissions] = await Promise.all([
-            apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
-            apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token),
-            apiRequest<{ feedback: FeedbackRecord[] }>('/api/admin/tester-feedback', session.access_token)
-          ]);
-          if (!cancelled) {
-            setDashboard(overview.dashboard);
-            setMaxTestersValue(overview.dashboard.maxTesters);
-            setDefaultAiLimitValue(overview.dashboard.defaultAiRequestsPerDay);
-            setNeuronBudgetValue(overview.dashboard.dailyNeuronBudget);
-            setRequests(pending.requests);
-            setFeedback(submissions.feedback);
+          if (config?.previewTesterProgramme) {
+            const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
+            if (dashboardError) throw new Error(dashboardError.message);
+            const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; pendingRegistrations: number; registrations: RequestRecord[] };
+            if (!cancelled) {
+              setDashboard({
+                maxTesters: preview.maxTesters,
+                seatsUsed: preview.seatsUsed,
+                activeTesters: preview.activeTesters,
+                invitedTesters: 0,
+                defaultAiRequestsPerDay: 0,
+                dailyNeuronBudget: 0,
+                testers: []
+              });
+              setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+              setFeedback([]);
+            }
+          } else {
+            const [overview, pending, submissions] = await Promise.all([
+              apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
+              apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token),
+              apiRequest<{ feedback: FeedbackRecord[] }>('/api/admin/tester-feedback', session.access_token)
+            ]);
+            if (!cancelled) {
+              setDashboard(overview.dashboard);
+              setMaxTestersValue(overview.dashboard.maxTesters);
+              setDefaultAiLimitValue(overview.dashboard.defaultAiRequestsPerDay);
+              setNeuronBudgetValue(overview.dashboard.dailyNeuronBudget);
+              setRequests(pending.requests);
+              setFeedback(submissions.feedback);
+            }
           }
         }
       } catch (reason) {
@@ -333,14 +356,32 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     if (!session) return;
     setWorking(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest<{ message: string }>('/api/admin/access-requests/' + id + '/' + action, session.access_token, { method: 'POST', body: '{}' });
-      setNotice(result.message);
-      const [overview, pending] = await Promise.all([
-        apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
-        apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token)
-      ]);
-      setDashboard(overview.dashboard);
-      setRequests(pending.requests);
+      if (config?.previewTesterProgramme && client) {
+        const { data: reviewResult, error: reviewError } = await client.rpc('ibs_preview_admin_review_registration', {
+          p_registration_id: id,
+          p_action: action === 'invite' ? 'approve' : 'decline'
+        });
+        if (reviewError) throw new Error(reviewError.message);
+        const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
+        if (dashboardError) throw new Error(dashboardError.message);
+        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[] };
+        setDashboard({
+          maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
+          activeTesters: preview.activeTesters, invitedTesters: 0,
+          defaultAiRequestsPerDay: 0, dailyNeuronBudget: 0, testers: []
+        });
+        setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
+        setNotice((reviewResult as { message?: string } | null)?.message || 'Registration reviewed.');
+      } else {
+        const result = await apiRequest<{ message: string }>('/api/admin/access-requests/' + id + '/' + action, session.access_token, { method: 'POST', body: '{}' });
+        setNotice(result.message);
+        const [overview, pending] = await Promise.all([
+          apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
+          apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token)
+        ]);
+        setDashboard(overview.dashboard);
+        setRequests(pending.requests);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The request could not be reviewed.');
     } finally { setWorking(false); }
@@ -475,7 +516,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         </div>}
         {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review access requests and test-user feedback below.</span><button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button></div>}
       </section>
-      {isAdmin && <section className="release-card admin-tester-card">
+      {isAdmin && !config?.previewTesterProgramme && <section className="release-card admin-tester-card">
         <div className="eyebrow">TEST PROGRAMME</div>
         <h2>Approved tester capacity</h2>
         {dashboard ? <>
@@ -509,7 +550,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         </article>) : <p className="release-empty">There are no pending access requests.</p>}
         {dashboard && dashboard.seatsUsed >= dashboard.maxTesters && <p className="release-alert release-alert-info">The tester cohort is full. Increase the cohort limit only after reviewing AI capacity.</p>}
       </section>}
-      {isAdmin && <section className="release-card admin-feedback-card">
+      {isAdmin && !config?.previewTesterProgramme && <section className="release-card admin-feedback-card">
         <div className="release-section-heading"><div><div className="eyebrow">TESTER SUPPORT</div><h2>Recent test-user feedback</h2></div><span className="release-count">{feedback.length}</span></div>
         {feedback.length ? feedback.map(item => <article className="admin-feedback-item" key={item.id}>
           <div><strong>{item.subject}</strong><span>{item.user_email || 'Test user'} · {item.category.replace(/_/g, ' ')} · {new Date(item.created_at).toLocaleString()}</span><p>{item.description}</p><small>{item.app_version} · {item.page_context || 'No page specified'}</small></div>

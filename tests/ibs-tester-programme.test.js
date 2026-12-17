@@ -194,8 +194,8 @@ test('password recovery URL is captured before Supabase session initialisation a
   assert.match(gate, /queryParams\.get\('ibs_auth'\)/);
   assert.match(gate, /\['recovery', 'reset'\]\.includes\(initialAuthType/);
   assert.match(server, /redirectUrl\.searchParams\.set\('ibs_auth', 'invite'\)/);
-  assert.match(account, /getIbsAuthRedirectUrl\\(\\{/);
-  assert.match(account, /purpose:\\s*'reset'/);
+  assert.match(account, /getIbsAuthRedirectUrl\(\{/);
+  assert.match(account, /purpose:\s*'reset'/);
   assert.ok(listener >= 0 && listener < sessionRead, 'access gate must subscribe before getSession');
   assert.match(gate, /initialRecoveryPurpose=\{recoveryPurpose\}/);
   assert.match(account, /initialRecoveryPurpose\?: 'invite' \| 'reset'/);

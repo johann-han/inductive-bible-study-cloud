@@ -71,6 +71,14 @@ test('access-request approval uses only statuses allowed by the live request tab
   assert.ok(route.includes('invitationAlreadyReserved'));
 });
 
+test('tester invitation and registration accept standard email addresses', () => {
+  const validPattern = String.raw\`/^\S+@\S+\.\S+$/\`;
+  const overEscapedPattern = String.raw\`/^\\S+@\\S+\\.\\S+$/\`;
+  assert.equal(account.split(validPattern).length - 1, 5);
+  assert.equal(account.includes(overEscapedPattern), false);
+  assert.ok(account.includes('onClick={sendTesterInvitation}'));
+});
+
 test('access requests, tester roster, settings and quota ledger remain server-only', () => {
   for (const table of ['ibs_access_requests', 'ibs_tester_settings', 'ibs_tester_accounts', 'ibs_tester_feedback', 'ibs_ai_usage_daily']) {
     const source = table === 'ibs_access_requests' ? accessMigration : migration;

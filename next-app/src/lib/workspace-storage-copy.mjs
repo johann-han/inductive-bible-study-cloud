@@ -9,9 +9,9 @@ export function getWorkspaceStorageCopy(storageProvider, workspaceBound) {
       sectionTitle: 'Saved study drafts',
       sectionEyebrow: 'YOUR WORKSPACE · BROWSER DRAFTS',
       studyCardLabel: 'BROWSER DRAFT',
-      sectionDescription: 'These study notes are saved in this browser's separate workspace for the signed-in account. Open Cloud Sync, review the cloud studies and confirm the first merge to connect this workspace to your approved test account. Other household accounts use separate browser workspaces.',
-      dashboardNote: 'Storage: study drafts are saved in this browser's separate workspace for the signed-in account. To synchronise them with your account, open Cloud Sync, review the cloud studies and confirm the first merge.',
-      libraryDescription: 'Studies are saved in this browser's separate workspace for the signed-in account. Use Cloud Sync to review the account workspace and confirm the first merge before relying on cloud synchronisation.'
+      sectionDescription: 'These study notes are saved in this browser only, in a separate workspace for the signed-in account. Open Cloud Sync, review the cloud studies and confirm the first merge to connect this workspace to your approved test account. Other household accounts use separate browser workspaces.',
+      dashboardNote: 'Storage: study drafts are saved in this browser only, in a separate workspace for the signed-in account. To synchronise them with your account, open Cloud Sync, review the cloud studies and confirm the first merge.',
+      libraryDescription: 'Studies are saved in this browser only, in a separate workspace for the signed-in account. Use Cloud Sync to review the account workspace and confirm the first merge before relying on cloud synchronisation.'
     };
   }
 

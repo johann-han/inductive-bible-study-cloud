@@ -50,7 +50,7 @@ test('the reference passage remains accessible above the notes editor on tablet 
 
 
 test('Active Study heading identifies the saved verse range rather than only the chapter', () => {
-  assert.match(app, /<h1>\\{book\\} <em>\\{chapter\\}\\{hasStudyFocus \\? ':' \\+ studyFocusCitation : ''\\}\\}<\\/em><\\/h1>/);
+  assert.ok(app.includes(`<h1>{book} <em>{chapter}{hasStudyFocus ? ':' + studyFocusCitation : ''}</em></h1>`));
 });
 
 test('Active Study explains when selected evidence verses have not yet been saved as the study focus', () => {

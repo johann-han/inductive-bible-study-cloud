@@ -41,6 +41,8 @@ test('preview config returns only dedicated preview Auth credentials and forces 
   assert.equal(config.clientConfig.aiConfigured, false);
   assert.equal(config.clientConfig.geminiConfigured, false);
   assert.equal(config.clientConfig.openrouterConfigured, false);
+  assert.equal(config.clientConfig.testerProgrammeConfigured, true);
+  assert.equal(config.clientConfig.previewTesterProgramme, true);
 });
 
 test('preview SQL settings are isolated from ordinary production SQL environment variables', () => {
@@ -222,7 +224,6 @@ test('successful cloud merge clears the stale read-only preview and diagnostic s
 test('production account, feedback and Cloudflare AI routes remain unavailable in PR previews', () => {
   for (const pathname of [
     '/api/access-requests',
-    '/api/account/activate',
     '/api/account/limits',
     '/api/tester/feedback',
     '/api/admin/tester-dashboard',
@@ -232,6 +233,14 @@ test('production account, feedback and Cloudflare AI routes remain unavailable i
   ]) {
     assert.equal(isPreviewApiPathAllowed(pathname), false, pathname + ' must not be exposed by the isolated PR preview');
   }
+});
+
+test('preview exposes only the isolated account activation check, not production account administration', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/account/activate'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/status'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/account/limits'), false);
+  assert.equal(isPreviewApiPathAllowed('/api/admin/tester-dashboard'), false);
+  assert.equal(isPreviewApiPathAllowed('/api/access-requests'), false);
 });
 
 test('the isolated PR preview only exposes its explicit Azure study storage routes', () => {

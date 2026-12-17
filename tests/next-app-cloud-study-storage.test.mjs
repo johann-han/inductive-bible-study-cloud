@@ -51,7 +51,7 @@ test('automatic sync keeps the local selected verse range in the top-level Activ
 
   assert.deepEqual(plan.conflicts, []);
   assert.deepEqual(plan.drafts[BOOK + '|' + CHAPTER].studyVerseNumbers, FOCUS);
-  assert.deepEqual(plan.drafts[BOOK + '|' + CHAPTER].cloudMetadata.studyVerseNumbers, FOCUS);
+  assert.equal(plan.drafts[BOOK + '|' + CHAPTER].cloudMetadata?.studyVerseNumbers, undefined);
   assert.deepEqual(plan.rows[0].sections._studyVerseNumbers, FOCUS);
 });
 
@@ -72,6 +72,25 @@ test('automatic sync restores the cloud verse range to the top-level Active Stud
 
   assert.deepEqual(plan.conflicts, []);
   assert.deepEqual(plan.drafts[BOOK + '|' + CHAPTER].studyVerseNumbers, FOCUS);
-  assert.deepEqual(plan.drafts[BOOK + '|' + CHAPTER].cloudMetadata.studyVerseNumbers, FOCUS);
+  assert.equal(plan.drafts[BOOK + '|' + CHAPTER].cloudMetadata?.studyVerseNumbers, undefined);
+  assert.deepEqual(plan.rows[0].sections._studyVerseNumbers, FOCUS);
+});
+
+
+test('sync migrates the earlier nested cloud-metadata focus into the top-level draft field', () => {
+  const legacyDraft = {
+    ...localDraft({ updatedAt: '2026-12-17T11:00:00.000Z' }),
+    cloudMetadata: { studyVerseNumbers: FOCUS }
+  };
+  const plan = buildStudySyncPlan({
+    userId: USER_ID,
+    localDrafts: { [BOOK + '|' + CHAPTER]: legacyDraft },
+    cloudRows: [cloudRow({ updatedAt: '2026-12-17T10:00:00.000Z' })],
+    now: '2026-12-17T11:01:00.000Z'
+  });
+
+  assert.deepEqual(plan.conflicts, []);
+  assert.deepEqual(plan.drafts[BOOK + '|' + CHAPTER].studyVerseNumbers, FOCUS);
+  assert.equal(plan.drafts[BOOK + '|' + CHAPTER].cloudMetadata?.studyVerseNumbers, undefined);
   assert.deepEqual(plan.rows[0].sections._studyVerseNumbers, FOCUS);
 });

@@ -97,8 +97,8 @@ export function getActiveWorkspaceUserId() {
 
 /** Return the browser storage namespace for the currently verified IBS account. */
 export function getWorkspaceStorage() {
-  if (typeof window === 'undefined') throw new Error('Browser workspace storage is available only in a browser.');
   const userId = normalizeUserId(activeWorkspaceUserId);
+  if (typeof window === 'undefined') throw new Error('Browser workspace storage is available only in a browser.');
   const storage = window.localStorage;
   let byUser = storageCache.get(storage);
   if (!byUser) {

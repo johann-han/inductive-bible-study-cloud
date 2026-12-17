@@ -476,7 +476,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     <div className="release-page-heading">
       <div className="eyebrow">ACCOUNT &amp; TEST USER ACCESS</div>
       <h1>Account</h1>
-      <p>Sign in to the Inductive Bible Study workspace, request access to the limited test programme, or manage your account.</p>
+      <p>Sign in, create an individual IBS tester account, or manage your account.</p>
     </div>
     {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}
     {notice && <p className="release-alert release-alert-success" role="status">{notice}</p>}
@@ -521,7 +521,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         <button className="primary-button" type="button" onClick={sendReset} disabled={working || !email.trim()}>{working ? 'Sending…' : 'Send reset link'}</button>
       </div> : <div className="release-form">
         <h2>Sign in</h2>
-        <p>Use the email address that received your approved test invitation.</p>
+        <p>Use the email address and password you registered with.</p>
         <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username"/></label>
         <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password"/></label>
         <button className="primary-button" type="button" onClick={submitLogin} disabled={!client || working || !email.trim() || !password}>{working ? 'Signing in…' : 'Sign in'}</button>
@@ -539,7 +539,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           <div className="account-quota-meter"><span style={{width: (quota.requests_limit ? (quota.requests_used / quota.requests_limit) * 100 : 0) + '%'}}/></div>
           <small>Usage resets at 00:00 UTC. Your AI allowance is shared with the other approved test users through the programme-wide daily budget.</small>
         </div>}
-        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review access requests and test-user feedback below.</span>{!config?.previewTesterProgramme && <button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button>}</div>}
+        {isAdmin && <div className="account-admin-actions"><strong>Administrator</strong><span>You can review registrations and manage tester access below.</span>{!config?.previewTesterProgramme && <button className="outline-button" type="button" onClick={refreshFeedback} disabled={adminLoading}>{adminLoading ? 'Refreshing…' : 'Refresh feedback'}</button>}</div>}
       </section>
       {isAdmin && !config?.previewTesterProgramme && <section className="release-card admin-tester-card">
         <div className="eyebrow">TEST PROGRAMME</div>

@@ -772,6 +772,16 @@ const server = http.createServer(async (req, res) => {
         passwordAuthenticated: auth.passwordAuthenticated
       });
     }
+    if (url.pathname === '/api/kerygma/sermon-ai' || url.pathname === '/api/kerygma/bible-passage') {
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Kerygma is available to the IBS administrator only.' });
+      }
+    }
     if (req.method === 'POST' && url.pathname === '/api/ibs/ai') {
       // Preview AI is opt-in and accepts only a separate, scoped Cloudflare
       // token from getPreviewApiConfiguration. It never falls back to production

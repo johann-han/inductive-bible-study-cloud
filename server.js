@@ -1451,64 +1451,78 @@ const server = http.createServer(async (req, res) => {
       if (request.status !== 'pending') return send(res, 409, { error: 'This access request has already been reviewed.' });
 
       let existingAccountLinked = false;
+      let invitationAlreadyReserved = false;
       if (action === 'invite') {
         const email = String(request.email || '').trim().toLowerCase();
         if (IS_NEXT_APP_PRODUCTION) {
-          // Resolve existing Auth accounts before sending a new-user invitation.
-          // Supabase rejects inviteUserByEmail when the address already exists.
-          const existingUser = await findSupabaseAuthUserByEmail({
-            supabaseUrl: process.env.SUPABASE_URL,
-            serviceKey,
-            email
-          });
-          if (existingUser && !(existingUser.email_confirmed_at || existingUser.confirmed_at)) {
-            return send(res, 409, {
-              error: 'A Supabase account already exists for this address, but its email is not confirmed. Ask the applicant to confirm the email before approving access.'
-            });
-          }
-
-          const reservation = await reserveTesterSeat(email);
-          if (!reservation?.allowed) {
-            const reason = reservation?.reason === 'cohort_full'
-              ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
-              : 'This request cannot reserve a tester place because the email already has a reserved or active account.';
-            return send(res, 409, { error: reason });
-          }
-
-          if (existingUser) {
-            try {
-              await activateExistingTesterAccount(email, existingUser.id);
-              existingAccountLinked = true;
-            } catch (error) {
-              await revokeTesterReservation(email);
-              throw error;
-            }
+          const existingTester = await testerAccountForEmail(email);
+          if (existingTester?.status === 'active' && existingTester.user_id) {
+            existingAccountLinked = true;
+          } else if (existingTester?.status === 'invited') {
+            // Supports retrying approval when an Auth invitation was sent but the
+            // request record could not be marked as reviewed on the previous attempt.
+            invitationAlreadyReserved = true;
+          } else if (existingTester?.status === 'suspended') {
+            return send(res, 409, { error: 'This email already belongs to a suspended tester account. Restore or revoke that account before reviewing a new request.' });
+          } else if (existingTester?.status === 'active') {
+            return send(res, 409, { error: 'The existing tester record has no linked sign-in account. Revoke that stale record before sending a fresh invitation.' });
           } else {
-            const invitation = await sendIbsInvitation(email, serviceKey);
-            if (!invitation.ok) {
-              // Close the small race where an applicant creates an account after
-              // the first lookup but before the invitation request reaches Auth.
-              let racedUser = null;
+            // Resolve existing Auth accounts before sending a new-user invitation.
+            // Supabase rejects inviteUserByEmail when the address already exists.
+            const existingUser = await findSupabaseAuthUserByEmail({
+              supabaseUrl: process.env.SUPABASE_URL,
+              serviceKey,
+              email
+            });
+            if (existingUser && !(existingUser.email_confirmed_at || existingUser.confirmed_at)) {
+              return send(res, 409, {
+                error: 'A sign-in account already exists for this address, but its email is not confirmed. Ask the applicant to confirm the address before approving access.'
+              });
+            }
+
+            const reservation = await reserveTesterSeat(email);
+            if (!reservation?.allowed) {
+              const reason = reservation?.reason === 'cohort_full'
+                ? 'The approved tester cohort is full (' + reservation.seats_used + ' of ' + reservation.max_testers + ').'
+                : 'This request cannot reserve a tester place because the email already has a reserved or active account.';
+              return send(res, 409, { error: reason });
+            }
+
+            if (existingUser) {
               try {
-                racedUser = await findSupabaseAuthUserByEmail({
-                  supabaseUrl: process.env.SUPABASE_URL,
-                  serviceKey,
-                  email
-                });
-              } catch (_) {
-                // A failed lookup must not be treated as proof that the user exists.
-              }
-              if (racedUser && (racedUser.email_confirmed_at || racedUser.confirmed_at)) {
-                try {
-                  await activateExistingTesterAccount(email, racedUser.id);
-                  existingAccountLinked = true;
-                } catch (error) {
-                  await revokeTesterReservation(email);
-                  throw error;
-                }
-              } else {
+                await activateExistingTesterAccount(email, existingUser.id);
+                existingAccountLinked = true;
+              } catch (error) {
                 await revokeTesterReservation(email);
-                return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+                throw error;
+              }
+            } else {
+              const invitation = await sendIbsInvitation(email, serviceKey);
+              if (!invitation.ok) {
+                // Close the small race where an applicant creates an account after
+                // the first lookup but before the invitation request reaches Auth.
+                let racedUser = null;
+                try {
+                  racedUser = await findSupabaseAuthUserByEmail({
+                    supabaseUrl: process.env.SUPABASE_URL,
+                    serviceKey,
+                    email
+                  });
+                } catch (_) {
+                  // A failed lookup is not proof that the address has an existing account.
+                }
+                if (racedUser && (racedUser.email_confirmed_at || racedUser.confirmed_at)) {
+                  try {
+                    await activateExistingTesterAccount(email, racedUser.id);
+                    existingAccountLinked = true;
+                  } catch (error) {
+                    await revokeTesterReservation(email);
+                    throw error;
+                  }
+                } else {
+                  await revokeTesterReservation(email);
+                  return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
+                }
               }
             }
           }
@@ -1522,10 +1536,10 @@ const server = http.createServer(async (req, res) => {
       const updateUrl = new URL(baseUrl + '/rest/v1/ibs_access_requests');
       updateUrl.searchParams.set('id', 'eq.' + requestId);
       updateUrl.searchParams.set('status', 'eq.pending');
+      // The current database constraint permits pending, invited and declined.
+      // "Invited" also records that an existing confirmed account was approved.
       const updateBody = action === 'invite'
-        ? (existingAccountLinked
-          ? { status: 'approved', reviewed_at: reviewedAt, invited_by: auth.user.id }
-          : { status: 'invited', reviewed_at: reviewedAt, invited_at: reviewedAt, invited_by: auth.user.id })
+        ? { status: 'invited', reviewed_at: reviewedAt, invited_at: reviewedAt, invited_by: auth.user.id }
         : { status: 'declined', reviewed_at: reviewedAt };
       const update = await fetch(updateUrl.toString(), {
         method: 'PATCH',
@@ -1545,10 +1559,13 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         message: action === 'invite'
           ? (existingAccountLinked
-            ? 'The existing account for ' + request.email + ' has been approved and linked. The user can sign in with the existing email and password.'
-            : 'Invitation sent to ' + request.email + '.')
+            ? 'The existing confirmed account for ' + request.email + ' is already active or has been linked to the tester programme.'
+            : invitationAlreadyReserved
+              ? 'A tester invitation is already reserved for ' + request.email + '. The request has been closed.'
+              : 'Invitation sent to ' + request.email + '.')
           : 'The access request was declined.',
-        existingAccountLinked
+        existingAccountLinked,
+        invitationAlreadyReserved
       });
     } catch (error) {
       console.error('IBS access request review failed:', error.message || error);

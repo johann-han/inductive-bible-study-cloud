@@ -28,12 +28,14 @@ type Props = {
   chapter: number;
   translation: string;
   stage: AiGuideStage;
+  passageReference: string;
+  selectedVerses: number[];
   passageText: string;
   onStageChange: (stage: AiGuideStage) => void;
   notes: string;
 };
 
-export default function AiStudyGuidePage({ book, chapter, translation, stage, passageText, notes, onStageChange }: Props) {
+export default function AiStudyGuidePage({ book, chapter, translation, stage, passageReference, selectedVerses, passageText, notes, onStageChange }: Props) {
   const [session, setSession] = useState<SupabaseSession | null>(null);
   const [aiConfigured, setAiConfigured] = useState(false);
   const [question, setQuestion] = useState('');
@@ -127,6 +129,8 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
             chapter,
             translation,
             activeStudyStage: stage,
+            passageReference,
+            selectedVerses,
             passageText,
             notes
           },
@@ -154,7 +158,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
     {!aiConfigured && <p className="release-alert release-alert-info">Cloudflare Workers AI is not enabled in this environment. The isolated Azure SQL preview does not use production AI credentials.</p>}
     {!session && <section className="release-card"><h2>Sign in to use the AI Study Guide</h2><p>AI access is available only to approved test users. Open Account &amp; Registration to sign in or request access.</p></section>}
     {session && <section className="release-card ai-chat-card">
-      <div className="ai-context-strip"><strong>{book} {chapter}</strong><span>{translation} · {STAGE_LABELS[stage]}</span><span>{notes.trim() ? 'Study notes included' : 'No study notes entered yet'}</span></div>
+      <div className="ai-context-strip"><strong>{passageReference || book + ' ' + chapter}</strong><span>{translation} · {STAGE_LABELS[stage]}</span><span>{notes.trim() ? 'Study notes included' : 'No study notes entered yet'}</span></div>
       <nav className="ai-stage-navigation" aria-label="Study stage navigation">
         <button className="outline-button" type="button" onClick={() => onStageChange(STAGE_ORDER[STAGE_ORDER.indexOf(stage) - 1])} disabled={STAGE_ORDER.indexOf(stage) === 0 || working}>← Previous stage</button>
         <div className="ai-stage-navigation-progress" aria-live="polite"><strong>{STAGE_LABELS[stage]}</strong><span>Stage {STAGE_ORDER.indexOf(stage) + 1} of 4</span></div>
@@ -164,7 +168,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
       {quota && <div className="ai-quota-line"><span>{quota.requests_remaining} of {quota.requests_limit} AI requests remaining today</span><span>{quota.neurons_remaining.toLocaleString()} shared neurons remaining</span></div>}
       {notice && <p className="release-alert release-alert-info" role="status">{notice}</p>}
       <div className="ai-chat-messages" aria-live="polite">
-        {!messages.length && <div className="ai-chat-welcome"><strong>Begin with the text.</strong><p>Ask one question about the wording, structure, repeated ideas, linking words or meaning of {book} {chapter}.</p></div>}
+        {!messages.length && <div className="ai-chat-welcome"><strong>Begin with the text.</strong><p>Ask one question about the wording, structure, repeated ideas, linking words or meaning of {passageReference || book + ' ' + chapter}.</p></div>}
         {messages.map((message,index) => <article className={'ai-chat-message '+message.role} key={index}><strong>{message.role === 'user' ? 'You' : 'IBS Study Guide'} · {message.stage ? STAGE_LABELS[message.stage] : 'Earlier history · stage not recorded'}</strong>{message.role === 'assistant' ? <div className="ai-markdown"><AiMarkdown content={message.content}/></div> : <p>{message.content}</p>}</article>)}
         {working && <div className="ai-chat-message assistant"><strong>IBS Study Guide</strong><p>Examining your question…</p></div>}
       </div>

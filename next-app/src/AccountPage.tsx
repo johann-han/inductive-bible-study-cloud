@@ -74,6 +74,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [passwordSaved, setPasswordSaved] = useState(false);
   const [fullName, setFullName] = useState('');
   const [ministry, setMinistry] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
@@ -300,15 +301,28 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     try {
       const result = await client.auth.updateUser({ password: newPassword });
       if (result.error) throw new Error(result.error.message);
-      const signOutResult = await client.auth.signOut();
+      // Keep the recovery screen mounted until the user has seen the success
+      // confirmation. The outer access gate must ignore USER_UPDATED while
+      // the one-time recovery session is being completed.
       setNewPassword('');
-      setMode('login');
-      setNotice(signOutResult.error
-        ? 'Your password has been saved. Sign out, then sign in with your email and new password to continue.'
-        : 'Your password has been saved. Sign in with your email and new password to continue.');
+      setPasswordSaved(true);
+      setNotice('');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Password could not be updated.');
     } finally { setWorking(false); }
+  };
+
+  const returnToSignIn = async () => {
+    if (!client) return;
+    setWorking(true); setError('');
+    try {
+      const result = await client.auth.signOut();
+      if (result.error) throw new Error(result.error.message);
+      // The access gate observes SIGNED_OUT and returns to the normal sign-in form.
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not return to sign in.');
+      setWorking(false);
+    }
   };
 
   const logout = async () => {
@@ -410,10 +424,18 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     {notice && <p className="release-alert release-alert-success" role="status">{notice}</p>}
     {mode === 'recovery' ? <section className="release-card account-auth-card">
       <div className="release-form">
-        <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
-        <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>
-        <label>New password<input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password"/></label>
-        <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose === 'invite' ? 'Create account password' : 'Update password'}</button>
+        {passwordSaved ? <>
+          <h2>{recoveryPurpose === 'invite' ? 'Password created successfully' : 'Password reset successful'}</h2>
+          <p>{recoveryPurpose === 'invite'
+            ? 'Your account password has been created. You can now sign in with your email address and new password.'
+            : 'Your password has been reset successfully. You can now sign in with your email address and new password.'}</p>
+          <button className="primary-button" type="button" onClick={returnToSignIn} disabled={working}>{working ? 'Returning…' : 'Continue to sign in'}</button>
+        </> : <>
+          <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
+          <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>
+          <label>New password<input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password"/></label>
+          <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose === 'invite' ? 'Create account password' : 'Update password'}</button>
+        </>}
       </div>
     </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">

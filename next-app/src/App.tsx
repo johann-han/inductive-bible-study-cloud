@@ -3552,6 +3552,10 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
             setStatus('recovery');
             return;
           }
+          // A successful updateUser call emits USER_UPDATED. Keep the recovery
+          // screen mounted so AccountPage can display its password-success state.
+          // The user explicitly signs out after reading that confirmation.
+          if (recoveryLinkDetected && event === 'USER_UPDATED') return;
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) {
             if (skipInitialRecoverySession) return;

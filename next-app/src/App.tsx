@@ -1602,8 +1602,8 @@ function WorkspaceApp() {
     if (result.error || !result.data.user?.id) {
       throw new Error('Sign in again before exporting or restoring an account-specific workspace archive.');
     }
-    // Browser-local studies are bound to the first account that confirms cloud sync.
-    // Stop an account switch before any local study records are exported or restored.
+    // Browser-local studies are read from the verified account's namespace.
+    // Stop any archive action if the active browser namespace does not match the signed-in account.
     assertWorkspaceOwner(getWorkspaceStorage(), result.data.user.id);
     return result.data.user.id;
   };

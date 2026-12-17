@@ -578,6 +578,15 @@ async function testerAccountForUser(userId) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
+async function testerAccountForEmail(email) {
+  const url = new URL(process.env.SUPABASE_URL.replace(/\\/+$/, '') + '/rest/v1/ibs_tester_accounts');
+  url.searchParams.set('select', 'id,email,user_id,status,ai_requests_per_day');
+  url.searchParams.set('email', 'eq.' + String(email || '').trim().toLowerCase());
+  url.searchParams.set('limit', '1');
+  const rows = await supabaseServiceRequest(url.pathname + url.search);
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
 async function ensureActiveTester(user, passwordAuthenticated) {
   const serviceKey = getSupabaseServiceKey();
   if (!serviceKey) throw Object.assign(new Error('The production tester service is not configured.'), { statusCode: 503 });

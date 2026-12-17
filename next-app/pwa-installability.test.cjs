@@ -34,3 +34,10 @@ test('service worker excludes API and authentication responses from caching', ()
   assert.ok(worker.includes("url.pathname.startsWith('/assets/')"));
   assert.ok(!worker.includes("caches.open('/api/"));
 });
+
+
+test('service worker invalidates the previous installed IBS app shell on update', () => {
+  assert.ok(worker.includes("const CACHE_NAME = 'ibs-next-app-shell-v2'"));
+  assert.ok(worker.includes("key.startsWith('ibs-next-app-shell-') && key !== CACHE_NAME"));
+  assert.ok(worker.includes("fetch(request, { cache: 'no-cache' })"));
+});

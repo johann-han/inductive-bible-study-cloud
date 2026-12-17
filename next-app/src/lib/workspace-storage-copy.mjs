@@ -21,7 +21,7 @@ export function getWorkspaceStorageCopy(storageProvider, workspaceBound) {
       sectionEyebrow: 'YOUR WORKSPACE · SUPABASE CLOUD RECORDS',
       studyCardLabel: 'SUPABASE CLOUD STUDY',
       sectionDescription: "Study notes are cached in this browser's separate workspace for your account and synchronised with the production Supabase database. Other household accounts use separate browser workspaces. Changes synchronise when the cloud connection is available.",
-      dashboardNote: "Storage: study records are synchronised with the production Supabase database and cached in this browser's separate workspace for your account. Sign out when another household member is ready to use IBS.",
+      dashboardNote: "Storage: study records are synchronised with the production Supabase database and cached in this browser's separate workspace for your account.",
       libraryDescription: 'Study records are linked to your approved IBS account in the production Supabase database. A separate local browser copy is retained for each account.'
     };
   }

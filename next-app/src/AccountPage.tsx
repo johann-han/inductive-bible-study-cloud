@@ -194,7 +194,13 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     setWorking(true); setError(''); setNotice('');
     try {
       const result = await client.auth.signInWithPassword({ email: email.trim(), password });
-      if (result.error || !result.data.session) throw new Error(result.error?.message || 'Sign-in did not return a session.');
+      if (result.error) {
+        if (result.error.code === 'invalid_credentials') {
+          throw new Error('Email address or password is incorrect. Use Reset password if you cannot remember your password.');
+        }
+        throw new Error(result.error.message);
+      }
+      if (!result.data.session) throw new Error('Sign-in did not return a session.');
       setSession(result.data.session);
       setPassword('');
       setNotice('You are signed in.');
@@ -412,7 +418,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">
         <button className={mode === 'login' ? 'selected' : ''} type="button" onClick={() => {setMode('login');setError('');}}>Sign in</button>
-        <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>\n        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>
+        <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>
+        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>
         <button className={mode === 'reset' ? 'selected' : ''} type="button" onClick={() => {setMode('reset');setError('');}}>Reset password</button>
       </div>
       {mode === 'register' ? <div className="release-form">

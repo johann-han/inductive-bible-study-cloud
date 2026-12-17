@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const account = readFileSync(new URL('../next-app/src/AccountPage.tsx', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('../supabase/migrations/20261206183433_ibs_test_user_programme.sql', import.meta.url), 'utf8');
+const accessMigration = readFileSync(new URL('../supabase/migrations/20261105180551_ibs_access_requests.sql', import.meta.url), 'utf8');
 
 test('administrator can invite a tester directly from the new account-management screen', () => {
   assert.ok(account.includes('tester-invite-panel'));
@@ -72,8 +73,11 @@ test('access-request approval uses only statuses allowed by the live request tab
 
 test('access requests, tester roster, settings and quota ledger remain server-only', () => {
   for (const table of ['ibs_access_requests', 'ibs_tester_settings', 'ibs_tester_accounts', 'ibs_tester_feedback', 'ibs_ai_usage_daily']) {
-    assert.ok(migration.includes('alter table public.' + table + ' enable row level security'));
+    const source = table === 'ibs_access_requests' ? accessMigration : migration;
+    assert.ok(source.includes('alter table public.' + table + ' enable row level security'));
   }
+  assert.ok(accessMigration.includes('revoke all on table public.ibs_access_requests from anon'));
+  assert.ok(accessMigration.includes('revoke all on table public.ibs_access_requests from authenticated'));
   for (const table of ['ibs_tester_settings', 'ibs_tester_accounts', 'ibs_tester_feedback', 'ibs_ai_usage_daily']) {
     assert.ok(migration.includes('revoke all on public.' + table + ' from public, anon, authenticated'));
   }

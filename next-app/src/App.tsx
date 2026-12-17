@@ -3560,8 +3560,8 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
             return;
           }
           // A successful updateUser call emits USER_UPDATED. Keep the recovery
-          // screen mounted so AccountPage can display its password-success state.
-          // The user explicitly signs out after reading that confirmation.
+          // screen mounted so AccountPage can complete a password-authenticated
+          // sign-in, activate the reserved tester seat, and offer Continue to IBS.
           if (recoveryLinkDetected && event === 'USER_UPDATED') return;
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) {
@@ -3602,7 +3602,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (status === 'approved') return <>{children}</>;
-  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose}/></main>;
+  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose} onContinueToWorkspace={acceptedSession => { void verifyAccess(acceptedSession.access_token, acceptedSession.user.id); }}/></main>;
   if (status === 'checking' || status === 'verifying') {
     return <main className="release-page account-page"><section className="release-card account-auth-card"><h1>Verifying IBS access</h1><p>Please wait while your account and test-programme approval are checked.</p></section></main>;
   }

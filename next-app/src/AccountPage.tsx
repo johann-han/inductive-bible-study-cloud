@@ -50,7 +50,7 @@ type AiQuota = {
   neurons_remaining: number;
 };
 
-type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset' };
+type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset'; onContinueToWorkspace?: (session: SupabaseSession) => void };
 
 async function apiRequest<T>(url: string, token?: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -101,7 +101,7 @@ function PasswordField({ label, value, onChange, autoComplete, minLength }: Pass
   </label>;
 }
 
-export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Props) {
+export default function AccountPage({ onFeedback, initialRecoveryPurpose, onContinueToWorkspace }: Props) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<SupabaseSession | null>(null);
@@ -112,6 +112,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [confirmPassword, setConfirmPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [passwordSaved, setPasswordSaved] = useState(false);
+  const [inviteActivated, setInviteActivated] = useState(false);
+  const [inviteSession, setInviteSession] = useState<SupabaseSession | null>(null);
+  const [inviteActivationError, setInviteActivationError] = useState('');
   const [fullName, setFullName] = useState('');
   const [ministry, setMinistry] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
@@ -189,7 +192,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   }, []);
 
   useEffect(() => {
-    if (!client || !session?.access_token || !config?.testerProgrammeConfigured) return;
+    if (!client || !session?.access_token || !config?.testerProgrammeConfigured || mode === 'recovery') return;
     let cancelled = false;
     const loadAccount = async () => {
       try {
@@ -226,7 +229,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     };
     void loadAccount();
     return () => { cancelled = true; };
-  }, [client, session?.access_token, config?.testerProgrammeConfigured]);
+  }, [client, session?.access_token, config?.testerProgrammeConfigured, mode]);
 
   const submitLogin = async () => {
     if (!client) return;
@@ -335,13 +338,40 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       setError('Use a password with at least 10 characters.');
       return;
     }
-    setWorking(true); setError(''); setNotice('');
+    setWorking(true); setError(''); setNotice(''); setInviteActivationError('');
     try {
       const result = await client.auth.updateUser({ password: newPassword });
       if (result.error) throw new Error(result.error.message);
-      // Keep the recovery screen mounted until the user has seen the success
-      // confirmation. The outer access gate must ignore USER_UPDATED while
-      // the one-time recovery session is being completed.
+
+      if (recoveryPurpose === 'invite') {
+        // An invitation callback has an invite-authenticated session, not a
+        // password-authenticated session. Sign in with the password just set
+        // so the server can securely verify password AMR and activate the
+        // reserved tester seat.
+        const inviteEmail = String(result.data.user?.email || session?.user?.email || email).trim().toLowerCase();
+        if (!inviteEmail) throw new Error('Your invitation email could not be identified. Please sign in using the email address to which the invitation was sent.');
+        const signIn = await client.auth.signInWithPassword({ email: inviteEmail, password: newPassword });
+        if (signIn.error) throw new Error('Your password was created, but sign-in could not be completed. Please use the sign-in form with your new password. ' + signIn.error.message);
+        const acceptedSession = signIn.data.session;
+        if (!acceptedSession?.access_token) throw new Error('Your password was created, but IBS did not receive a sign-in session. Please sign in with your new password.');
+
+        setSession(acceptedSession);
+        try {
+          await apiRequest('/api/account/activate', acceptedSession.access_token, {
+            method: 'POST',
+            body: '{}'
+          });
+          setInviteSession(acceptedSession);
+          setInviteActivated(true);
+        } catch (activationError) {
+          setInviteActivationError(activationError instanceof Error
+            ? activationError.message
+            : 'Your password was created, but tester activation could not be completed. Please contact the IBS administrator.');
+        }
+      }
+
+      // Keep the recovery screen mounted until the user chooses Continue to IBS.
+      // The access gate ignores the invitation callback until this explicit hand-off.
       setNewPassword('');
       setPasswordSaved(true);
       setNotice('');
@@ -512,11 +542,15 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     {mode === 'recovery' ? <section className="release-card account-auth-card">
       <div className="release-form">
         {passwordSaved ? <>
-          <h2>{recoveryPurpose === 'invite' ? 'Password created successfully' : 'Password reset successful'}</h2>
+          <h2>{recoveryPurpose === 'invite' ? (inviteActivated ? 'Your IBS tester account is active' : 'Password created successfully') : 'Password reset successful'}</h2>
           <p>{recoveryPurpose === 'invite'
-            ? 'Your account password has been created. You can now sign in with your email address and new password.'
+            ? inviteActivated
+              ? 'Your password has been created, your tester place is active, and you are signed in. Continue to the IBS Workspace to begin.'
+              : inviteActivationError || 'Your password has been created. Sign in with your email address and new password to complete tester activation.'
             : 'Your password has been reset successfully. You can now sign in with your email address and new password.'}</p>
-          <button className="primary-button" type="button" onClick={returnToSignIn} disabled={working}>{working ? 'Returning…' : 'Continue to sign in'}</button>
+          {recoveryPurpose === 'invite' && inviteActivated
+            ? <button className="primary-button" type="button" onClick={() => inviteSession && onContinueToWorkspace?.(inviteSession)} disabled={working || !inviteSession || !onContinueToWorkspace}>Continue to IBS Workspace</button>
+            : <button className="primary-button" type="button" onClick={returnToSignIn} disabled={working}>{working ? 'Returning…' : 'Continue to sign in'}</button>}
         </> : <>
           <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
           <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>

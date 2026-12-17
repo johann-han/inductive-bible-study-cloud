@@ -61,6 +61,8 @@ function recordFromDraft(book, chapter, draft, deletedAt = null, fallbackUpdated
 function draftFromRecord(record) {
   const cloudMetadata = {};
   CLOUD_METADATA_FIELDS.forEach(field => {
+    // Study focus is a first-class study draft field, not nested cloud metadata.
+    if (field === 'studyVerseNumbers') return;
     if (Object.prototype.hasOwnProperty.call(record, field)) cloudMetadata[field] = record[field];
   });
   const draft = {
@@ -72,6 +74,7 @@ function draftFromRecord(record) {
     updatedAt: record.updatedAt
   };
   if (Array.isArray(record.versionHistory)) draft.versionHistory = record.versionHistory;
+  if (Array.isArray(record.studyVerseNumbers)) draft.studyVerseNumbers = [...record.studyVerseNumbers];
   if (Object.keys(cloudMetadata).length) draft.cloudMetadata = cloudMetadata;
   return draft;
 }

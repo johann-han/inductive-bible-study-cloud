@@ -60,7 +60,7 @@ test('Discipleship guides users from established truth to a specific, practical 
 
 test('each stage provides its own note-writing help and placeholder', () => {
   assert.match(app, /stageGuide\[stage\]\.noteHelp/);
-  assert.match(app, /stageGuide\[stage\]\.notePlaceholder\(book \+ ' ' \+ chapter\)/);
+  assert.match(app, /stageGuide\[stage\]\.notePlaceholder\(activeStudyPassage\)/);
   assert.match(app, /Explain the author’s meaning in your own words/);
   assert.match(app, /State the theological truth established by the passage/);
   assert.match(app, /Describe a specific response to the passage/);

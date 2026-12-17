@@ -47,3 +47,26 @@ test('the reference passage remains accessible above the notes editor on tablet 
   assert.match(css, /@media\(max-width:900px\)\{[\s\S]*?\.active-study-source\{[\s\S]*?grid-row:1[\s\S]*?position:sticky[\s\S]*?max-height:40dvh[\s\S]*?\.active-study-editor\{grid-row:2\}/);
   assert.match(css, /@media\(max-width:560px\)\{[\s\S]*?\.active-study-source\{top:60px;max-height:38dvh/);
 });
+
+
+test('Active Study identifies the saved verse range in its heading and stage prompts', () => {
+  assert.ok(app.includes(`<h1>{book} <em>{chapter}{hasStudyFocus ? ':' + studyFocusCitation : ''}</em></h1>`));
+  assert.ok(app.includes("const activeStudyPassage = hasStudyFocus ? book + ' ' + chapter + ':' + studyFocusCitation : book + ' ' + chapter;"));
+  assert.ok(app.includes('notePlaceholder(activeStudyPassage)'));
+  assert.ok(app.includes('Study Note History · {activeStudyPassage}'));
+});
+
+test('Active Study offers a direct action to save selected verses as the study focus', () => {
+  assert.ok(app.includes('!hasStudyFocus && selectedVerseRecords.length > 0'));
+  assert.ok(app.includes('Set {selectedVerseCitation} as study focus'));
+  assert.ok(app.includes('onClick={setStudyFocusFromSelection}'));
+});
+
+test('clearing the study focus also removes a legacy nested cloud-metadata copy', () => {
+  const start = app.indexOf('const clearStudyFocus = () =>');
+  const end = app.indexOf('const addVerseAsObservation = () =>', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = app.slice(start, end);
+  assert.ok(handler.includes('delete currentDraft.studyVerseNumbers'));
+  assert.ok(handler.includes('delete cloudMetadata.studyVerseNumbers'));
+});

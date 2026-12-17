@@ -1,7 +1,7 @@
 /* Installable shell for the new React IBS production app.
    Cache only the public app shell and versioned static assets.
    Never intercept or cache API, authentication, or study-data responses. */
-const CACHE_NAME = 'ibs-next-app-shell-v1';
+const CACHE_NAME = 'ibs-next-app-shell-v2';
 const SHELL_URLS = [
   '/',
   '/index.html',
@@ -46,7 +46,7 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: 'no-cache' });
         if (response && response.ok &&
             (url.pathname === '/' || url.pathname === '/index.html')) {
           const cache = await caches.open(CACHE_NAME);

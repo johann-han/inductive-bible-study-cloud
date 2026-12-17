@@ -61,6 +61,9 @@ function recordFromDraft(book, chapter, draft, deletedAt = null, fallbackUpdated
 function draftFromRecord(record) {
   const cloudMetadata = {};
   CLOUD_METADATA_FIELDS.forEach(field => {
+    // Study focus is a first-class PreviewStudyDraft field, not cloudMetadata.
+    // Keeping it only in cloudMetadata makes Active Study lose the range after sync.
+    if (field === 'studyVerseNumbers') return;
     if (Object.prototype.hasOwnProperty.call(record, field)) cloudMetadata[field] = record[field];
   });
   const draft = {

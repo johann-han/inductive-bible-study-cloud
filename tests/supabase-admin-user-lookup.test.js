@@ -117,6 +117,7 @@ test('administrator approval links confirmed existing accounts instead of sendin
   assert.ok(action.includes("updateBody = action === 'invite'"));
   assert.ok(action.includes("? { status: 'invited', reviewed_at: reviewedAt, invited_at: reviewedAt, invited_by: auth.user.id }"));
   assert.ok(action.includes("The existing confirmed account for ' + request.email + ' is already active or has been linked to the tester programme."));
+});
 
 test('existing-account tester linking only activates the reserved invitation row and binds its Auth user id', () => {
   const server = fs.readFileSync(require.resolve('../server'), 'utf8');

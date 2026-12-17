@@ -250,10 +250,10 @@ test('new IBS Study Guide audits complete verse ranges and distinguishes related
 
 test('account page keeps the sign-in tabs clean and gives actionable invalid-credential guidance', () => {
   const account = fs.readFileSync(path.join(root, 'next-app/src/AccountPage.tsx'), 'utf8');
-  assert.equal(account.includes('</button>\\\\n        <button'), false);
+  assert.equal(account.includes('</button>\\n        <button'), false);
   assert.doesNotMatch(account, /On a shared household browser, sign out when you finish/);
-  assert.match(account, /result\\.error\\.code === 'invalid_credentials'/);
-  assert.match(account, /Use Reset password if you cannot remember your password/);
+  assert.ok(account.includes("result.error.code === 'invalid_credentials'"));
+  assert.ok(account.includes('Use Reset password if you cannot remember your password'));
 });
 
 test('workspace storage copy does not instruct household users to sign out', () => {

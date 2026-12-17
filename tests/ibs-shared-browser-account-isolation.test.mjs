@@ -39,12 +39,12 @@ test('a shared browser preserves each household member workspace across sign-out
   assert.equal(householdMember.getItem('ibs-next-generation-preview-drafts-v1'), null);
 
   householdMember.setItem('ibs-next-generation-preview-drafts-v1',
-    JSON.stringify({ 'John|3': { observe: 'Different person's notes' } }));
+    JSON.stringify({ 'John|3': { observe: 'Different person notes' } }));
 
   assert.equal(phd.getItem('ibs-next-generation-preview-drafts-v1'),
     JSON.stringify({ 'Micah|6': { observe: 'Private Micah 6 notes' } }));
   assert.equal(householdMember.getItem('ibs-next-generation-preview-drafts-v1'),
-    JSON.stringify({ 'John|3': { observe: "Different person's notes" } }));
+    JSON.stringify({ 'John|3': { observe: "Different person notes" } }));
 });
 
 test('the access gate activates storage only after account approval and passes the authenticated user id', () => {

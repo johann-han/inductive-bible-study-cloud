@@ -650,16 +650,19 @@ async function getTesterDashboard() {
   const config = Array.isArray(settings) ? settings[0] : null;
   const rows = Array.isArray(accounts) ? accounts : [];
   return {
-    maxTesters: Number(config?.max_testers || 10),
+    maxTesters: Number(config?.max_testers || 12),
     seatsUsed: rows.filter(row => ['invited', 'active', 'suspended'].includes(row.status)).length,
     activeTesters: rows.filter(row => row.status === 'active').length,
     invitedTesters: rows.filter(row => row.status === 'invited').length,
+    suspendedTesters: rows.filter(row => row.status === 'suspended').length,
+    revokedTesters: rows.filter(row => row.status === 'revoked').length,
     defaultAiRequestsPerDay: Number(config?.default_ai_requests_per_day || 5),
     dailyNeuronBudget: Number(config?.daily_neuron_budget || 10000),
     testers: rows.map(row => ({
       id: row.id,
       email: row.email,
       status: row.status,
+      hasUserAccount: !!row.user_id,
       aiRequestsPerDay: Number(row.ai_requests_per_day || 0),
       invitedAt: row.invited_at,
       activatedAt: row.activated_at

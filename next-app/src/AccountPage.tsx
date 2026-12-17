@@ -69,6 +69,41 @@ async function apiRequest<T>(url: string, token?: string, init: RequestInit = {}
   return payload as T;
 }
 
+
+type PasswordFieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  minLength?: number;
+};
+
+function PasswordField({ label, value, onChange, autoComplete, minLength }: PasswordFieldProps) {
+  const [visible, setVisible] = useState(false);
+  return <label>{label}
+    <span style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+      <input
+        type={visible ? 'text' : 'password'}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        autoComplete={autoComplete}
+        minLength={minLength}
+        style={{ paddingRight: '4.5rem' }}
+      />
+      <button
+        type="button"
+        className="account-password-toggle"
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        aria-pressed={visible}
+        onClick={() => setVisible(current => !current)}
+        style={{ position: 'absolute', right: '0.5rem', border: 0, background: 'transparent', padding: '0.35rem 0.5rem', cursor: 'pointer', color: 'inherit', font: 'inherit' }}
+      >
+        {visible ? 'Hide' : 'Show'}
+      </button>
+    </span>
+  </label>;
+}
+
 export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Props) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
@@ -493,7 +528,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       <div className="release-form">
         <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
         <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>
-        <label>New password<input type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} autoComplete="new-password"/></label>
+        <PasswordField label="New password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={10}/>
         <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose === 'invite' ? 'Create account password' : 'Update password'}</button>
       </div>
     </section> : !session ? <section className="release-card account-auth-card">
@@ -508,8 +543,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         <p>Register with your own email address and password. Confirm your email address, then wait for the administrator to approve your place in the ten-person test programme.</p>
         <label>Full name<input value={fullName} onChange={event => setFullName(event.target.value)} maxLength={120} autoComplete="name"/></label>
         <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={254} autoComplete="email"/></label>
-        <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} minLength={10} autoComplete="new-password"/></label>
-        <label>Confirm password<input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} minLength={10} autoComplete="new-password"/></label>
+        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="new-password" minLength={10}/>
+        <PasswordField label="Confirm password" value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" minLength={10}/>
         <label>Church or ministry <span className="field-optional">Optional</span><input value={ministry} onChange={event => setMinistry(event.target.value)} maxLength={160}/></label>
         <label>Why would you like to test IBS? <span className="field-optional">Optional</span><textarea rows={3} value={requestMessage} onChange={event => setRequestMessage(event.target.value)} maxLength={600}/></label>
         <button className="primary-button" type="button" onClick={submitRegistration} disabled={!client || !config?.testerProgrammeConfigured || working || fullName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 10 || password !== confirmPassword}>{working ? 'Creating account…' : 'Create account and request approval'}</button>
@@ -532,7 +567,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         <h2>Sign in</h2>
         <p>Use the email address and password you registered with.</p>
         <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username"/></label>
-        <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password"/></label>
+        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password"/>
         <button className="primary-button" type="button" onClick={submitLogin} disabled={!client || working || !email.trim() || !password}>{working ? 'Signing in…' : 'Sign in'}</button>
       </div>}
       <p className="release-form-footnote">Each tester has an individual account. Email confirmation and administrator approval are required before workspace access is granted.</p>

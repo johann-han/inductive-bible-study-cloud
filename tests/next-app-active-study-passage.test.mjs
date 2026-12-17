@@ -59,3 +59,10 @@ test('Active Study explains when selected evidence verses have not yet been save
   assert.ok(app.includes('onClick={setStudyFocusFromSelection}'));
   assert.ok(app.includes('Set {selectedVerseCitation} as study focus'));
 });
+
+
+test('Active Study note prompts and history identify the saved verse-range focus', () => {
+  assert.ok(app.includes("const activeStudyPassage = hasStudyFocus ? book + ' ' + chapter + ':' + studyFocusCitation : book + ' ' + chapter;"));
+  assert.ok(app.includes('notePlaceholder(activeStudyPassage)'));
+  assert.ok(app.includes('Study Note History · {activeStudyPassage}'));
+});

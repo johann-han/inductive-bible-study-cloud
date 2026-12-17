@@ -6,6 +6,7 @@ import { DELETED_STUDIES_STORAGE_KEY } from './lib/study-recovery.mjs';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
 import { getIbsSupabaseClient, type SupabaseBrowserClient, type SupabaseSession } from './lib/ibs-auth';
 import { assertWorkspaceOwner, bindWorkspaceOwner } from './lib/workspace-owner.mjs';
+import { getWorkspaceStorage, getActiveWorkspaceUserId } from './lib/workspace-storage.mjs';
 import './cloud-sync.css';
 
 type PreviewConfig = {
@@ -78,7 +79,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         if (cancelled) return;
         if (existing.error) throw new Error(existing.error.message || 'The account sign-in session could not be restored.');
         const workspaceOwnership = existing.data.session
-          ? assertWorkspaceOwner(window.localStorage, existing.data.session.user.id)
+          ? assertWorkspaceOwner(getWorkspaceStorage(), existing.data.session.user.id)
           : null;
         setConfig(resolved);
         setClient(created);
@@ -106,7 +107,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
             return;
           }
           try {
-            const ownership = assertWorkspaceOwner(window.localStorage, nextSession.user.id);
+            const ownership = assertWorkspaceOwner(getWorkspaceStorage(), nextSession.user.id);
             if (ownership.ownerId) {
               setCloudConnected(true);
               setStatus('Cloud workspace recognised · checking for unsynchronised changes…');
@@ -133,7 +134,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     if (result.error || !result.data.session?.access_token) {
       throw new Error(result.error?.message || 'Sign in to your IBS account before accessing study records.');
     }
-    assertWorkspaceOwner(window.localStorage, result.data.session.user.id);
+    assertWorkspaceOwner(getWorkspaceStorage(), result.data.session.user.id);
     setSession(result.data.session);
     return result.data.session;
   };
@@ -237,11 +238,11 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       }
       // The explicit confirmation also binds this browser-local workspace to this account.
       // A different test user must use a separate browser profile.
-      bindWorkspaceOwner(window.localStorage, activeSession.user.id);
+      bindWorkspaceOwner(getWorkspaceStorage(), activeSession.user.id);
       onWorkspaceBound?.();
       const saved = await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
       try {
-        window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
+        getWorkspaceStorage().setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
       } catch {
         throw new Error('The cloud save completed, but the local Recently Deleted list could not be saved. Export the workspace before continuing.');
       }
@@ -309,7 +310,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
         const mergedSignature = signature([plan.drafts, plan.deletedStudies]);
         try {
-          window.localStorage.setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
+          getWorkspaceStorage().setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
         } catch {
           throw new Error('The local Recently Deleted list could not be saved. Cloud data remains intact.');
         }

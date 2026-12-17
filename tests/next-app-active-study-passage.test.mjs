@@ -54,8 +54,8 @@ test('Active Study heading identifies the saved verse range rather than only the
 });
 
 test('Active Study explains when selected evidence verses have not yet been saved as the study focus', () => {
-  assert.match(app, /!hasStudyFocus && selectedVerseRecords\\.length > 0/);
-  assert.match(app, /Selected verses are not yet the study focus/);
-  assert.match(app, /onClick=\\{setStudyFocusFromSelection\\}/);
-  assert.match(app, /Set \\{selectedVerseCitation\\} as study focus/);
+  assert.ok(app.includes('!hasStudyFocus && selectedVerseRecords.length > 0'));
+  assert.ok(app.includes('Selected verses are not yet the study focus'));
+  assert.ok(app.includes('onClick={setStudyFocusFromSelection}'));
+  assert.ok(app.includes('Set {selectedVerseCitation} as study focus'));
 });

@@ -1917,6 +1917,14 @@ function WorkspaceApp() {
     setDraftsByPassage(previous => {
       const currentDraft = { ...emptyNotes, ...(previous[passageDraftKey] || emptyNotes) };
       delete currentDraft.studyVerseNumbers;
+      // Remove the legacy nested copy too, so a later cloud merge cannot
+      // resurrect a focus that the user explicitly cleared.
+      if (currentDraft.cloudMetadata && typeof currentDraft.cloudMetadata === 'object') {
+        const cloudMetadata = { ...currentDraft.cloudMetadata };
+        delete cloudMetadata.studyVerseNumbers;
+        if (Object.keys(cloudMetadata).length) currentDraft.cloudMetadata = cloudMetadata;
+        else delete currentDraft.cloudMetadata;
+      }
       return { ...previous, [passageDraftKey]: currentDraft };
     });
     setShowFullChapterInStudy(false);

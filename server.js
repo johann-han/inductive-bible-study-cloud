@@ -1327,6 +1327,25 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { error: 'Enter a valid email address.' });
       }
       if (IS_NEXT_APP_PRODUCTION) {
+        const existingTester = await testerAccountForEmail(email);
+        if (existingTester && ['active', 'invited', 'suspended'].includes(existingTester.status)) {
+          const statusMessage = existingTester.status === 'active'
+            ? 'This email address already has an active tester account.'
+            : existingTester.status === 'invited'
+              ? 'An invitation is already reserved for this email address.'
+              : 'This tester account is suspended. Restore it from the tester roster instead of sending another invitation.';
+          return send(res, 409, { error: statusMessage });
+        }
+
+        const existingUser = await findSupabaseAuthUserByEmail({
+          supabaseUrl: process.env.SUPABASE_URL,
+          serviceKey,
+          email
+        });
+        if (existingUser && !(existingUser.email_confirmed_at || existingUser.confirmed_at)) {
+          return send(res, 409, { error: 'A sign-in account already exists for this address, but its email is not confirmed. Ask the applicant to confirm the address before inviting them.' });
+        }
+
         const reservation = await reserveTesterSeat(email);
         if (!reservation?.allowed) {
           const message = reservation?.reason === 'cohort_full'
@@ -1336,14 +1355,57 @@ const server = http.createServer(async (req, res) => {
               : 'A tester place could not be reserved.';
           return send(res, 409, { error: message });
         }
+
+        if (existingUser) {
+          try {
+            await activateExistingTesterAccount(email, existingUser.id);
+            return send(res, 200, {
+              ok: true,
+              message: 'The existing confirmed account for ' + email + ' has been linked and activated as a tester.',
+              seatsUsed: reservation.seats_used,
+              maxTesters: reservation.max_testers,
+              existingAccountLinked: true
+            });
+          } catch (error) {
+            await revokeTesterReservation(email);
+            throw error;
+          }
+        }
+
         const invitation = await sendIbsInvitation(email, serviceKey);
         if (!invitation.ok) {
+          // A user may register between the account lookup and the invite request.
+          let racedUser = null;
+          try {
+            racedUser = await findSupabaseAuthUserByEmail({
+              supabaseUrl: process.env.SUPABASE_URL,
+              serviceKey,
+              email
+            });
+          } catch (_) {
+            // A failed lookup is not proof that the address has an existing account.
+          }
+          if (racedUser && (racedUser.email_confirmed_at || racedUser.confirmed_at)) {
+            try {
+              await activateExistingTesterAccount(email, racedUser.id);
+              return send(res, 200, {
+                ok: true,
+                message: 'The existing confirmed account for ' + email + ' has been linked and activated as a tester.',
+                seatsUsed: reservation.seats_used,
+                maxTesters: reservation.max_testers,
+                existingAccountLinked: true
+              });
+            } catch (error) {
+              await revokeTesterReservation(email);
+              throw error;
+            }
+          }
           await revokeTesterReservation(email);
           return send(res, invitation.status || 502, { error: invitation.error + ' The reserved place has been released.' });
         }
         return send(res, 200, {
           ok: true,
-          message: 'Invitation email sent to ' + email + '.',
+          message: 'Invitation email sent to ' + email + '. The tester place is reserved until the invitation is accepted.',
           seatsUsed: reservation.seats_used,
           maxTesters: reservation.max_testers
         });

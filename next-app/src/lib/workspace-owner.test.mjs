@@ -45,7 +45,7 @@ test('does not report a workspace as bound if storage refuses the owner marker',
 
 test('rejects an empty account identity', () => {
   const storage = memoryStorage();
-  assert.throws(() => assertWorkspaceOwner(storage, ''), /signed-in preview account/);
+  assert.throws(() => assertWorkspaceOwner(storage, ''), /signed-in IBS account/);
 });
 
 test('an account-bound browser workspace remains owned by the original user after a failed account switch', () => {

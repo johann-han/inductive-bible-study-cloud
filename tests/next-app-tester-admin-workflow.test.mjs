@@ -54,6 +54,13 @@ test('revoked tester access can only be restored by the invitation workflow', ()
   assert.ok(server.includes('existingTester && [\'active\', \'invited\', \'suspended\'].includes(existingTester.status)'));
 });
 
+
+test('unaccepted suspended invitations can return to invited without reopening active accounts', () => {
+  assert.ok(server.includes("body.status === 'invited' && !(current.status === 'suspended' && !current.user_id)"));
+  assert.ok(account.includes("tester.status === 'suspended' && !tester.hasUserAccount"));
+  assert.ok(server.includes("body.status === 'active' && !current.user_id"));
+});
+
 test('access-request approval uses only statuses allowed by the live request table constraint', () => {
   const routeStart = server.indexOf('const accessRequestAction');
   const routeEnd = server.indexOf("if (req.method === 'GET' && url.pathname === '/api/admin/tester-feedback')", routeStart);

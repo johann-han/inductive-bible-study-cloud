@@ -72,6 +72,10 @@ function draftFromRecord(record) {
     updatedAt: record.updatedAt
   };
   if (Array.isArray(record.versionHistory)) draft.versionHistory = record.versionHistory;
+  // Active Study reads the saved focus from the top-level draft field.
+  // Keep that contract when rebuilding drafts from cloud records; the value
+  // also remains in cloudMetadata for lossless cloud-record round trips.
+  if (Array.isArray(record.studyVerseNumbers)) draft.studyVerseNumbers = [...record.studyVerseNumbers];
   if (Object.keys(cloudMetadata).length) draft.cloudMetadata = cloudMetadata;
   return draft;
 }

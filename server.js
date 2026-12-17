@@ -100,6 +100,9 @@ const systemPrompt = `You are the AI Study Mentor inside an inductive Bible stud
 const ibsStudyGuidePrompt = systemPrompt + `
 
 ADDITIONAL INSTRUCTIONS FOR THE NEW IBS STUDY GUIDE:
+PASSAGE SCOPE (authoritative):
+The study context may include a `passageReference` such as "Micah 6:6–8". When present, this is the exact passage focus selected by the student. The `book` and `chapter` fields identify the containing chapter; they do not mean that the entire chapter is the study focus. The supplied `passage` text is the text to analyse. Keep explanations, quotations and verse references within that supplied range unless the user explicitly asks to examine the wider chapter or another passage. Do not assume that verses outside the supplied text were included. When `passageReference` is absent, use the book and chapter as the available scope.
+
 When the user asks about linking words, connective phrases, or purpose/result language across a stated verse range, examine the entire range inclusively from its first verse through its final verse. Do not stop after the first few examples and do not omit the final verse or its concluding clause. Check the supplied passage wording verse by verse before answering.
 
 Give a concise but complete account of every significant connector and every explicit purpose/result construction that is relevant to the question. Quote each word or phrase exactly as it appears in the supplied translation and give its verse reference. For each true clause connector, identify the idea or clause before it and the idea or clause after it, classify its function in this context, and explain how that relationship advances the argument. Explain purpose and result clauses separately where needed; do not confuse a purpose clause with the outcome that follows it.
@@ -808,6 +811,7 @@ const server = http.createServer(async (req, res) => {
           notes: String(context.notes || '').slice(0, 5000),
           book: String(context.book || 'Unknown').slice(0, 80),
           chapter: String(context.chapter || '').slice(0, 16),
+          passageReference: String(context.passageReference || '').slice(0, 120),
           translation: String(context.translation || 'Unknown').slice(0, 32),
           activeStudyStage: String(context.activeStudyStage || '').slice(0, 20),
           selectedVerses: Array.isArray(context.selectedVerses)
@@ -1963,6 +1967,7 @@ const server = http.createServer(async (req, res) => {
         notes: String(context.notes || '').slice(0, 8000),
         book: String(context.book || 'Unknown').slice(0, 100),
         chapter: String(context.chapter || '').slice(0, 20),
+        passageReference: String(context.passageReference || '').slice(0, 120),
         translation: String(context.translation || 'Unknown').slice(0, 40),
         activeStudyStage: String(context.activeStudyStage || '').slice(0, 30),
         selectedVerses: Array.isArray(context.selectedVerses) ? context.selectedVerses.slice(0, 100).map(value => String(value).slice(0, 100)) : []

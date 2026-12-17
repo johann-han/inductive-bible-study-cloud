@@ -78,14 +78,14 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
       setLoadedConversationKey('');
       return;
     }
-    setMessages(readConversation(window.localStorage, storageKey));
+    setMessages(readConversation(getWorkspaceStorage(), storageKey));
     setLoadedConversationKey(storageKey);
   }, [storageKey]);
 
   useEffect(() => {
     if (!storageKey) return;
     const refreshConversation = () => {
-      setMessages(readConversation(window.localStorage, storageKey));
+      setMessages(readConversation(getWorkspaceStorage(), storageKey));
       setLoadedConversationKey(storageKey);
     };
     window.addEventListener('ibs-ai-guide-conversations-updated', refreshConversation);
@@ -94,7 +94,7 @@ export default function AiStudyGuidePage({ book, chapter, translation, stage, pa
 
   useEffect(() => {
     if (!storageKey || loadedConversationKey !== storageKey) return;
-    writeConversation(window.localStorage, storageKey, messages);
+    writeConversation(getWorkspaceStorage(), storageKey, messages);
   }, [messages, storageKey, loadedConversationKey]);
 
   useEffect(() => {

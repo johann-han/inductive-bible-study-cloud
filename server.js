@@ -101,7 +101,7 @@ const ibsStudyGuidePrompt = systemPrompt + `
 
 ADDITIONAL INSTRUCTIONS FOR THE NEW IBS STUDY GUIDE:
 PASSAGE SCOPE (authoritative):
-The study context may include a `passageReference` such as "Micah 6:6–8". When present, this is the exact passage focus selected by the student. The `book` and `chapter` fields identify the containing chapter; they do not mean that the entire chapter is the study focus. The supplied `passage` text is the text to analyse. Keep explanations, quotations and verse references within that supplied range unless the user explicitly asks to examine the wider chapter or another passage. Do not assume that verses outside the supplied text were included. When `passageReference` is absent, use the book and chapter as the available scope.
+The study context may include a passageReference such as "Micah 6:6–8". When present, this is the exact passage focus selected by the student. The book and chapter fields identify the containing chapter; they do not mean that the entire chapter is the study focus. The supplied passage text is the text to analyse. Keep explanations, quotations and verse references within that supplied range unless the user explicitly asks to examine the wider chapter or another passage. Do not assume that verses outside the supplied text were included. When passageReference is absent, use the book and chapter as the available scope.
 
 When the user asks about linking words, connective phrases, or purpose/result language across a stated verse range, examine the entire range inclusively from its first verse through its final verse. Do not stop after the first few examples and do not omit the final verse or its concluding clause. Check the supplied passage wording verse by verse before answering.
 

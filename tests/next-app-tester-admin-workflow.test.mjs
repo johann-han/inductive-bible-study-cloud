@@ -71,6 +71,14 @@ test('access-request approval uses only statuses allowed by the live request tab
   assert.ok(route.includes('invitationAlreadyReserved'));
 });
 
+test('tester invitation and registration accept standard email addresses', () => {
+  const standardEmailPattern = '/' + '^' + '\\S+@\\S+\\.\\S+$' + '/';
+  assert.ok(account.includes('if (!' + standardEmailPattern + '.test(normalizedEmail))'));
+  assert.ok(account.includes('disabled={working || !' + standardEmailPattern + '.test(inviteEmail.trim()) || dashboard.seatsUsed >= dashboard.maxTesters}'));
+  assert.ok(account.includes('fullName.trim().length < 2 || !' + standardEmailPattern + '.test(normalizedEmail)'));
+  assert.equal(account.includes('/^' + '\\\\S+@\\\\S+\\\\.\\\\S+$' + '/'), false);
+});
+
 test('access requests, tester roster, settings and quota ledger remain server-only', () => {
   for (const table of ['ibs_access_requests', 'ibs_tester_settings', 'ibs_tester_accounts', 'ibs_tester_feedback', 'ibs_ai_usage_daily']) {
     const source = table === 'ibs_access_requests' ? accessMigration : migration;

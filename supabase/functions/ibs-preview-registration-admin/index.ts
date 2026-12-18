@@ -170,13 +170,27 @@ Deno.serve(async (request: Request) => {
 
     const { data: registration, error: registrationError } = await adminClient
       .from("ibs_preview_tester_registrations")
-      .select("id,status")
-      .eq("user_id", user.id)
+      .select("id,status,user_id")
       .eq("email", normalizeEmail(user.email))
+      .in("status", ["inviting", "invited", "approved"])
       .maybeSingle();
 
     if (registrationError) return json({ error: "Your invitation could not be verified." }, 502);
     if (!registration) return json({ ok: false, awaitingInvitation: true, message: "No approved invitation is waiting for this account." });
+
+    // The applicant can open the invite immediately after Supabase sends it,
+    // before the approval request has finished linking the new Auth account.
+    // Complete that link only after the invitee has confirmed the email and
+    // established password authentication.
+    if (registration.status === "inviting" && !registration.user_id) {
+      const { error: finishError } = await adminClient.rpc(
+        "ibs_preview_finish_registration_invitation",
+        { p_registration_id: registration.id, p_user_id: user.id },
+      );
+      if (finishError) return json({ error: "Your invitation is still being linked. Please try again shortly." }, 409);
+    } else if (registration.user_id !== user.id) {
+      return json({ error: "This invitation belongs to a different account." }, 403);
+    }
 
     const { data: activation, error: activationError } = await adminClient.rpc(
       "ibs_preview_activate_invited_tester",

@@ -27,13 +27,30 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
   }
 }
 
-function hasPasswordAuthentication(token: string): boolean {
+function hasPasswordAuthentication(token: string, userId: string): boolean {
   const claims = decodeJwtPayload(token);
-  const methods = Array.isArray(claims?.amr) ? claims.amr : [];
-  return methods.some((entry) =>
-    entry && typeof entry === "object" &&
-    (entry as Record<string, unknown>).method === "password"
-  );
+  if (claims?.sub !== userId || claims?.role !== "authenticated" || !Array.isArray(claims.amr)) return false;
+
+  const methods = claims.amr.map((entry) => {
+    if (typeof entry === "string") return entry;
+    if (entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).method === "string") {
+      return String((entry as Record<string, unknown>).method);
+    }
+    return null;
+  }).filter((method): method is string => typeof method === "string");
+
+  const passwordIndex = methods.indexOf("password");
+  if (passwordIndex < 0) return false;
+
+  const allowedAfterPassword = new Set([
+    "token_refresh",
+    "totp",
+    "mfa/totp",
+    "mfa/phone",
+    "mfa/webauthn",
+    "mfa/recovery_code",
+  ]);
+  return methods.slice(0, passwordIndex).every((method) => allowedAfterPassword.has(method));
 }
 
 function normalizeEmail(value: unknown): string {
@@ -161,7 +178,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "activate") {
-    if (!hasPasswordAuthentication(accessToken)) {
+    if (!hasPasswordAuthentication(accessToken, user.id)) {
       return json({ ok: false, passwordRequired: true, message: "Create your password and sign in before activating IBS access." }, 403);
     }
     if (!user.email_confirmed_at && !user.confirmed_at) {

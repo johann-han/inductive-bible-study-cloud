@@ -47,3 +47,12 @@ test('administrator status controls cannot manually activate an unaccepted invit
   assert.match(migration, /if p_status not in \('invited', 'suspended', 'revoked'\)/);
   assert.match(migration, /Use the secure invitation workflow to approve a registration/);
 });
+
+
+test('invitation password completion releases the outer IBS recovery gate for access verification', () => {
+  const appSource = fs.readFileSync(path.join(__dirname, '..', 'next-app/src/App.tsx'), 'utf8');
+  assert.match(account, /onInvitationActivated\?\.\(acceptedSession\.access_token, acceptedSession\.user\.id\)/);
+  assert.match(appSource, /recoveryLinkSessionPendingRef\.current = false/);
+  assert.match(appSource, /onInvitationActivated=\{\(accessToken, userId\) =>/);
+  assert.match(appSource, /void verifyAccess\(accessToken, userId\)/);
+});

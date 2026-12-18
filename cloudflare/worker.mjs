@@ -17,7 +17,12 @@ function isPublicKerygmaEntry(pathname) {
 }
 
 async function handleKerygmaAsset(request, env, ctx) {
-  if (isPublicKerygmaEntry(new URL(request.url).pathname)) {
+  const assetUrl = new URL(request.url);
+  if (assetUrl.pathname === "/sermon-preview" || assetUrl.pathname === "/sermon-preview/") {
+    assetUrl.pathname = "/sermon-preview/index.html";
+    request = new Request(assetUrl, request);
+  }
+  if (isPublicKerygmaEntry(assetUrl.pathname)) {
     return env.ASSETS.fetch(request);
   }
 

@@ -179,8 +179,10 @@ test('IBS workspace and APIs require a Supabase password-authenticated session',
   assert.ok(account.includes('newPassword.length < 10'));
   assert.ok(account.includes('await client.auth.updateUser({ password: newPassword })'));
   assert.ok(account.includes('await client.auth.signOut()'));
-  assert.ok(app.includes('if (skipInitialRecoverySession) return;'));
-  assert.ok(app.includes('skipInitialRecoverySession = false;'));
+  assert.ok(app.includes('if (recoveryLinkSessionPendingRef.current) return;'));
+  assert.ok(app.includes('recoveryLinkSessionPendingRef.current = false;'));
+  assert.ok(app.includes('onInvitationActivated={(accessToken, userId) =>'));
+  assert.ok(app.includes('void verifyAccess(accessToken, userId);'));
 });
 
 test('password recovery URL is captured before Supabase session initialisation and opens the password form', () => {

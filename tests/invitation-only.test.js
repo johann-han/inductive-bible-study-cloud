@@ -110,7 +110,7 @@ test('public access request endpoint validates input, rate-limits requests and s
 });
 
 test('access request records are private and available only to the server service role', () => {
-  const migrationPath = path.join(root, 'supabase', 'migrations', '20261105190000_ibs_access_requests.sql');
+  const migrationPath = path.join(root, 'supabase', 'migrations', '20261105180551_ibs_access_requests.sql');
   const migration = fs.readFileSync(migrationPath, 'utf8');
   assert.match(migration, /create table if not exists public\.ibs_access_requests/i);
   assert.match(migration, /enable row level security/i);
@@ -124,7 +124,9 @@ test('only an approved administrator can view and review access requests', () =>
   assert.match(server, /url\.pathname === '\/api\/admin\/access-requests'/);
   assert.match(server, /isConfiguredIbsAdmin\(auth\.user\)/);
   assert.match(server, /accessRequestAction/);
-  assert.match(server, /sendIbsInvitation\(String\(request\.email/);
+  assert.match(server, /findSupabaseAuthUserByEmail/);
+  assert.match(server, /sendIbsInvitation\(email, serviceKey\)/);
+  assert.match(server, /activateExistingTesterAccount\(email, existingUser\.id\)/);
   assert.match(server, /status: 'invited'/);
   assert.match(server, /status: 'declined'/);
 });
@@ -141,7 +143,9 @@ test('administrator dashboard renders pending request data safely and exposes re
 
 test('email administrator link opens a dedicated administrator route served by the IBS app', () => {
   const notification = fs.readFileSync(path.join(root, 'lib', 'ibs-access-request-email.js'), 'utf8');
-  assert.match(notification, /DASHBOARD_URL = 'https:\/\/study\.woordvanlewe\.co\.za\/admin'/);
+  assert.match(notification, /function getAdminDashboardUrl/);
+  assert.match(notification, /env\.IBS_INVITE_REDIRECT_URL/);
+  assert.match(notification, /new URL\('\/admin', redirectUrl\.origin\)/);
   assert.match(server, /pathname === '\/admin' \|\| pathname === '\/admin\/'/);
 });
 

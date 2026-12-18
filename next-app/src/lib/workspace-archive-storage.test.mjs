@@ -92,3 +92,32 @@ test('rejects malformed and duplicate storage write keys before any mutation', (
   assert.throws(() => persistWorkspaceArchiveWrites(storage, [['', 'value']]), /key\/value string pairs/);
   assert.equal(storage.getItem('drafts'), 'old-drafts');
 });
+
+test('removes obsolete keys and restores them if a later archive write fails', () => {
+  const storage = makeStorage(
+    { 'ai-guide-old': 'old-transcript', drafts: 'old-drafts' },
+    { failWriteKey: 'evidence' }
+  );
+  assert.throws(
+    () => persistWorkspaceArchiveWrites(storage, [
+      ['ai-guide-old', null],
+      ['drafts', 'new-drafts'],
+      ['evidence', 'new-evidence']
+    ]),
+    /Simulated quota failure/
+  );
+  assert.equal(storage.getItem('ai-guide-old'), 'old-transcript');
+  assert.equal(storage.getItem('drafts'), 'old-drafts');
+  assert.equal(storage.getItem('evidence'), null);
+});
+
+test('commits removal operations when all archive writes succeed', () => {
+  const storage = makeStorage({ 'stale-ai-guide-key': 'old-transcript', drafts: 'old-drafts' });
+  const count = persistWorkspaceArchiveWrites(storage, [
+    ['stale-ai-guide-key', null],
+    ['drafts', 'new-drafts']
+  ]);
+  assert.equal(count, 2);
+  assert.equal(storage.getItem('stale-ai-guide-key'), null);
+  assert.equal(storage.getItem('drafts'), 'new-drafts');
+});

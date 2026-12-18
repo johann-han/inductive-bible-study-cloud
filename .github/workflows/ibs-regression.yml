@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - "feat/ibs-test-user-onboarding-feedback"
   workflow_dispatch:
 
 permissions:

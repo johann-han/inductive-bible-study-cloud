@@ -3,10 +3,46 @@ services:
     name: inductive-bible-study-workspace
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build:next
+    buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /healthz
-    previews:
-      generation: automatic
-    # Configure OPENROUTER_API_KEY, SUPABASE_URL and SUPABASE_ANON_KEY
-    # in the hosting dashboard. Do not store secrets in this file.
+    # Legacy IBS/Kerygma service remains unchanged.
+    # Configure its existing environment variables in Render; do not put secrets here.
+
+  - type: web
+    name: inductive-bible-study-next
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build:next:production
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: IBS_NEXT_APP_PRODUCTION
+        value: "true"
+      - key: IBS_STORAGE_PROVIDER
+        value: supabase
+      - key: IBS_AZURE_SQL_ENABLED
+        value: "false"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: IBS_ADMIN_EMAILS
+        value: "ibs-admin@woordvanlewe.co.za"
+      - key: IBS_INVITE_REDIRECT_URL
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_AI_MODEL
+        value: "@cf/google/gemma-4-26b-a4b-it"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: IBS_NOTIFICATION_FROM
+        sync: false
+      - key: IBS_ACCESS_REQUEST_NOTIFICATION_EMAIL
+        sync: false

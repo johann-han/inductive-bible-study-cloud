@@ -18,9 +18,18 @@ export interface StudySyncConflict {
       newestCloudAt: string | null;
     };
     conflictingVersionHistoryIds?: string[];
+    versionHistoryConflicts?: Array<{
+      id: string;
+      local: { savedAt: string; activeStage: string; sections: Record<string, string> } | null;
+      cloud: { savedAt: string; activeStage: string; sections: Record<string, string> } | null;
+    }>;
   };
   localUpdatedAt?: string | null;
   cloudUpdatedAt?: string | null;
+  resolutionKey?: string;
+  canResolve?: boolean;
+  localKind?: 'active' | 'deleted';
+  cloudKind?: 'active' | 'deleted';
 }
 export interface StudySyncSummary {
   localActive: number;
@@ -44,6 +53,7 @@ export interface StudySyncPlanOptions {
   localDeletedStudies?: DeletedStudyEntry[];
   cloudRows?: CloudStudyRow[];
   now?: string;
+  conflictResolutions?: Record<string, 'local' | 'cloud'>;
 }
 export declare function buildStudySyncPlan(options: StudySyncPlanOptions): StudySyncPlan;
 export declare function draftFromCloudStudyRow(row: CloudStudyRow): {

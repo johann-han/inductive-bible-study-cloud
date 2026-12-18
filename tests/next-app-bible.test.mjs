@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { formatCopiedVerses, formatVerseReference } from '../next-app/src/lib/verse-copy-format.mjs';
 import {
   BIBLE_BOOKS,
   fetchBibleChapter,
@@ -237,6 +238,31 @@ test('preview-only stage notes persist per passage without using the existing st
   assert.equal(restored['Genesis|1'].doctrine, 'God is the Creator.');
   assert.equal(restored['Genesis|1'].activeStage, 'doctrine');
   assert.equal(restored['John|1'].observe, 'The Word is introduced.');
+});
+
+test('preview draft persistence normalizes and restores a selected study-focus verse set', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const drafts = {
+    'Romans|10': {
+      observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe',
+      studyVerseNumbers: [17, 10, 13, 14, 15, 11, 13, 0, 177, '12']
+    }
+  };
+  assert.equal(writePreviewDrafts(drafts, storage), true);
+  assert.deepEqual(readPreviewDrafts(storage)['Romans|10'].studyVerseNumbers, [10, 11, 13, 14, 15, 17]);
+  assert.deepEqual(readPreviewDrafts({
+    getItem: () => JSON.stringify({
+      'Romans|10': {
+        observe: '', interpret: '', doctrine: '', apply: '', activeStage: 'observe',
+        cloudMetadata: { studyVerseNumbers: [17, 10, 13, 14, 15, 11] }
+      }
+    }),
+    setItem: () => {}
+  })['Romans|10'].studyVerseNumbers, [10, 11, 13, 14, 15, 17]);
 });
 
 test('preview draft restoration ignores malformed passages and non-text note values', () => {
@@ -513,4 +539,106 @@ test('preview draft persistence discards invalid note history without discarding
   const restored = readPreviewDrafts(storage)['John|1'];
   assert.equal(restored.observe, 'Keep this note');
   assert.equal(restored.versionHistory, undefined);
+});
+
+
+test('Bible Reader keeps verse selection on the verse-number control and text selection independent', () => {
+  const appSource = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  const verseRender = appSource.slice(appSource.indexOf("bible?.verses.map(verse => {"), appSource.indexOf("!bible?.verses.length"));
+  assert.match(verseRender, /<div key=\{verse\.number\} className=\{selectedVerseNumbers\.includes\(verse\.number\)\?['"]verse selected-verse['"]:['"]verse['"]\}(?: data-verse-number=\{verse\.number\})?>/);
+  assert.match(verseRender, /<button type="button" className="verse-number"[\s\S]*?toggleVerseSelection/);
+  assert.doesNotMatch(verseRender, /<div key=\{verse\.number\} role="button"/);
+  assert.match(verseRender, /onMouseUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
+  assert.match(verseRender, /onKeyUp=\{event=>\{[\s\S]*?setSelectedVerseNumbers\(\[\]\);[\s\S]*?setSelectedTextMarkup\(/);
+});
+
+
+test('selected verse references compact consecutive numbers into readable ranges', () => {
+  assert.equal(formatVerseReference([1, 2, 3, 4, 5, 6]), '1–6');
+  assert.equal(formatVerseReference([1, 2, 4, 5, 8]), '1–2,4–5,8');
+});
+
+test('copied single verse includes its verse number and full reference after the text', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [{ number: 23, text: 'Then Jesus said to all of them, “If anyone wants to come after Me, he must deny himself and take up his cross daily and follow Me.”' }]),
+    '23 Then Jesus said to all of them, “If anyone wants to come after Me, he must deny himself and take up his cross daily and follow Me.” — Luke 9:23 (BSB)'
+  );
+});
+
+test('copied consecutive verses are numbered on separate lines with one range citation', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [
+      { number: 26, text: 'If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels.' },
+      { number: 24, text: 'For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.' },
+      { number: 25, text: 'What does it profit a man to gain the whole world, yet lose or forfeit his very self?' }
+    ]),
+    '24 For whoever wants to save his life will lose it, but whoever loses his life for My sake will save it.\n25 What does it profit a man to gain the whole world, yet lose or forfeit his very self?\n26 If anyone is ashamed of Me and My words, the Son of Man will be ashamed of him when He comes in His glory and in the glory of the Father and of the holy angels. — Luke 9:24–26 (BSB)'
+  );
+});
+
+test('copied non-consecutive verses use an accurate comma-separated reference', () => {
+  assert.equal(
+    formatCopiedVerses('Luke', 9, 'BSB', [
+      { number: 26, text: 'Verse twenty-six.' },
+      { number: 24, text: 'Verse twenty-four.' }
+    ]),
+    '24 Verse twenty-four.\n26 Verse twenty-six. — Luke 9:24,26 (BSB)'
+  );
+});
+
+test('cloud sync exposes automatic-save progress and completion status', () => {
+  const cloudSync = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(cloudSync, /Unsaved changes · cloud save scheduled/);
+  assert.match(cloudSync, /Saving changes to cloud/);
+  assert.match(cloudSync, /Saved to cloud · changes are up to date/);
+  assert.match(cloudSync, /Cloud save failed · browser data remains available/);
+  assert.match(app, /cloud-sync-live-status/);
+});
+
+
+test('Verse of the Day is selected consistently from the local calendar date', async () => {
+  const dailyVerse = await import('../next-app/src/lib/daily-verse.mjs');
+  const bible = await import('../next-app/src/lib/bible.mjs');
+  const morning = new Date(2026, 11, 16, 5, 0, 0);
+  const evening = new Date(2026, 11, 16, 22, 0, 0);
+  assert.equal(dailyVerse.getLocalDateKey(morning), '2026-12-16');
+  assert.deepEqual(dailyVerse.getDailyVerseReference(morning), dailyVerse.getDailyVerseReference(evening));
+  assert.notDeepEqual(dailyVerse.getDailyVerseReference(morning), dailyVerse.getDailyVerseReference(new Date(2026, 11, 17, 5, 0, 0)));
+  assert.equal(dailyVerse.DAILY_VERSE_REFERENCES.length, 31);
+  for (const reference of dailyVerse.DAILY_VERSE_REFERENCES) {
+    const book = bible.getBibleBook(reference.book);
+    assert.ok(book, 'Unknown Bible book in daily verse: ' + reference.book);
+    assert.ok(reference.chapter >= 1 && reference.chapter <= book.chapters);
+    assert.ok(Number.isInteger(reference.verse) && reference.verse > 0);
+  }
+});
+
+test('Verse of the Day opens once per local day after the first-use introduction', () => {
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /DAILY_VERSE_STORAGE_KEY/);
+  assert.match(app, /getLocalDateKey\(new Date\(\)\)/);
+  assert.match(app, /if \(showWorkspaceIntroduction\) return/);
+  assert.match(app, /role="dialog" aria-modal="true" aria-labelledby="daily-verse-title"/);
+  assert.match(app, /getWorkspaceStorage\(\)\.setItem\(DAILY_VERSE_STORAGE_KEY, dailyVerseDate\)/);
+  assert.match(app, /fetchBibleChapter\(reference\.book, reference\.chapter, 'BSB'/);
+});
+
+test('cloud sync automatically resumes for an already-bound workspace and preserves manual review', () => {
+  const cloudSync = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+  assert.match(cloudSync, /setCloudConnected\(true\)/);
+  assert.match(cloudSync, /if \(!cloudConnected \|\| !client \|\| !session \|\| working\) return/);
+  assert.match(cloudSync, /Saving changes to cloud/);
+  assert.match(cloudSync, /Manual sync · review cloud studies/);
+  assert.match(cloudSync, /Automatic sync runs when IBS opens/);
+});
+
+test('Verse of the Day reference opens its exact verse in the Bible Reader', () => {
+  const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /className="daily-verse-reference daily-verse-reference-link"/);
+  assert.match(app, /onClick={openDailyVerseInReader}/);
+  assert.match(app, /referenceNavigationRef\.current = \{/);
+  assert.match(app, /start: target\.verse,\s*end: target\.verse/);
+  assert.match(app, /setTranslation\('BSB'\)/);
+  assert.match(app, /setView\('reader'\)/);
 });

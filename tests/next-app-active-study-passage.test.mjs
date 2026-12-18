@@ -5,22 +5,35 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../next-app/src/App.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../next-app/src/styles.css', import.meta.url), 'utf8');
 
-test('Active Study displays every verse from the current loaded Scripture chapter in its right-hand source panel', () => {
+test('Active Study displays saved study-focus verses by default while retaining access to the full chapter', () => {
   assert.match(app, /className="active-study-source"/);
-  assert.match(app, /className="active-study-source-preview"[^>]*aria-label=\{book \+ ' ' \+ chapter \+ ' full Scripture passage'\}/);
-  assert.match(app, /bible\?\.verses\.length \? bible\.verses\.map\(verse =>/);
+  assert.match(app, /notesByStage\.studyVerseNumbers/);
+  assert.match(app, /const sourceVersesForStudy = hasStudyFocus && !showFullChapterInStudy \? studyFocusVerses : \(bible\?\.verses \|\| \[\]\)/);
+  assert.match(app, /sourceVersesForStudy\.length \? sourceVersesForStudy\.map\(verse =>/);
+  assert.match(app, /Show full chapter context/);
+  assert.match(app, /Show selected verses only/);
+  assert.match(app, /aria-label=\{book \+ ' ' \+ chapter \+ \(hasStudyFocus && !showFullChapterInStudy \? ' selected study verses' : ' full Scripture passage'\)\}/);
+  assert.match(app, /bible\?\.verses\.length \|\| 0/);
   assert.doesNotMatch(app, /bible\?\.verses\.slice\(0,\s*3\)/,
-    'the study source panel must not truncate the passage to three verses');
-  assert.match(app, /<span>\{verse\.text\}<\/span>/);
+    'the focus panel must show every selected verse, not an arbitrary truncated excerpt');
 });
 
-test('verses in the Active Study reference panel can be selected for evidence and show existing observation markings', () => {
-  assert.match(app, /className=\{selected \? 'active-study-source-verse selected' : 'active-study-source-verse'\}/);
+test('Active Study source verses retain clickable evidence and observation-marking controls', () => {
+  assert.match(app, /className=\{classNames\}/);
+  assert.match(app, /const inStudyFocus = hasStudyFocus && studyFocusVerseNumbers\.includes\(verse\.number\)/);
   assert.match(app, /setSelectedVerseNumbers\(\[verse\.number\]\)/);
   assert.match(app, /verseSelectionAnchorRef\.current = verse\.number/);
   assert.match(app, /const verseTags = previewMarkup\[passageDraftKey\]/);
   assert.match(app, /verseTags\.map\(tag => scriptureMarkupLabel\(tag\)\)/);
   assert.match(app, /Use selected verses as evidence/);
+});
+
+test('Bible Reader can save a multi-verse selection as persistent study focus without replacing notes', () => {
+  assert.match(app, /Set study focus/);
+  assert.match(app, /const setStudyFocusFromSelection = \(\) =>/);
+  assert.match(app, /studyVerseNumbers: verseNumbers/);
+  assert.match(app, /const editStudyFocusInReader = \(\) =>/);
+  assert.match(app, /const clearStudyFocus = \(\) =>/);
 });
 
 test('the complete Active Study reference passage stays sticky with its own scroll area on desktop', () => {
@@ -33,4 +46,27 @@ test('the complete Active Study reference passage stays sticky with its own scro
 test('the reference passage remains accessible above the notes editor on tablet and phone layouts', () => {
   assert.match(css, /@media\(max-width:900px\)\{[\s\S]*?\.active-study-source\{[\s\S]*?grid-row:1[\s\S]*?position:sticky[\s\S]*?max-height:40dvh[\s\S]*?\.active-study-editor\{grid-row:2\}/);
   assert.match(css, /@media\(max-width:560px\)\{[\s\S]*?\.active-study-source\{top:60px;max-height:38dvh/);
+});
+
+
+test('Active Study identifies the saved verse range in its heading and stage prompts', () => {
+  assert.ok(app.includes(`<h1>{book} <em>{chapter}{hasStudyFocus ? ':' + studyFocusCitation : ''}</em></h1>`));
+  assert.ok(app.includes("const activeStudyPassage = hasStudyFocus ? book + ' ' + chapter + ':' + studyFocusCitation : book + ' ' + chapter;"));
+  assert.ok(app.includes('notePlaceholder(activeStudyPassage)'));
+  assert.ok(app.includes('Study Note History · {activeStudyPassage}'));
+});
+
+test('Active Study offers a direct action to save selected verses as the study focus', () => {
+  assert.ok(app.includes('!hasStudyFocus && selectedVerseRecords.length > 0'));
+  assert.ok(app.includes('Set {selectedVerseCitation} as study focus'));
+  assert.ok(app.includes('onClick={setStudyFocusFromSelection}'));
+});
+
+test('clearing the study focus also removes a legacy nested cloud-metadata copy', () => {
+  const start = app.indexOf('const clearStudyFocus = () =>');
+  const end = app.indexOf('const addVerseAsObservation = () =>', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = app.slice(start, end);
+  assert.ok(handler.includes('delete currentDraft.studyVerseNumbers'));
+  assert.ok(handler.includes('delete cloudMetadata.studyVerseNumbers'));
 });

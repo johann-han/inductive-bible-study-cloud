@@ -9,6 +9,7 @@
   ],
   "workers_dev": true,
   "upload_source_maps": true,
+  "keep_vars": true,
   "assets": {
     "directory": "./cloudflare/public",
     "binding": "ASSETS",

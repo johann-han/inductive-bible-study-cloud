@@ -22,6 +22,11 @@ function sampleMarkup() {
       { number: 21, text: 'To those without the law I became like one without the law.' },
       { number: 22, text: 'To the weak I became weak.' }
     ],
+    verseLayouts: [
+      { number: 20, numberX: 8, numberY: 10, numberWidth: 18, numberHeight: 18, textX: 38, textY: 8, textWidth: 850, textHeight: 40, textFontSize: 18, textLineHeight: 33.3 },
+      { number: 21, numberX: 8, numberY: 60, numberWidth: 18, numberHeight: 18, textX: 38, textY: 58, textWidth: 850, textHeight: 40, textFontSize: 18, textLineHeight: 33.3 },
+      { number: 22, numberX: 8, numberY: 110, numberWidth: 18, numberHeight: 18, textX: 38, textY: 108, textWidth: 850, textHeight: 40, textFontSize: 18, textLineHeight: 33.3 }
+    ],
     strokes: [
       { id: 'circle-1', tool: 'circle', color: '#1677d2', width: 38, points: [{ x: 100, y: 220 }, { x: 5000, y: 2500 }], verseNumbers: [20, 21] },
       { id: 'arrow-1', tool: 'arrow', color: '#1677d2', width: 38, points: [{ x: 900, y: 5000 }, { x: 8000, y: 7600 }], verseNumbers: [21, 22] }
@@ -131,4 +136,41 @@ test('saved visual markup preview scaling rejects invalid dimensions and coordin
   assert.throws(() => scaleVisualMarkupStrokeForPreview({
     ...stroke, points: [{ x: 12000, y: 20 }]
   }, 900, 1500), /preview dimensions/);
+});
+
+test('visual markup preserves the actual Bible Reader verse and text bounding boxes through cloud sync', () => {
+  const markup = sampleMarkup();
+  assert.equal(isVisualMarkupRecord(markup), true);
+  assert.deepEqual(markup.verseLayouts[1], {
+    number: 21,
+    numberX: 8, numberY: 60, numberWidth: 18, numberHeight: 18,
+    textX: 38, textY: 58, textWidth: 850, textHeight: 40,
+    textFontSize: 18, textLineHeight: 33.3
+  });
+  const row = studyRecordToCloudRow({
+    book: BOOK, chapter: CHAPTER,
+    sections: { observe: '', interpret: '', doctrine: '', apply: '' },
+    activeSection: 'observe', visualMarkups: [markup]
+  }, USER_ID);
+  assert.deepEqual(row.sections._visualMarkups[0].verseLayouts, markup.verseLayouts);
+  assert.deepEqual(cloudRowToStudyRecord(row).visualMarkups[0].verseLayouts, markup.verseLayouts);
+});
+
+test('legacy visual markup records remain valid without captured verse layout', () => {
+  const legacy = sampleMarkup();
+  delete legacy.verseLayouts;
+  assert.equal(isVisualMarkupRecord(legacy), true);
+  assert.equal(normalizeVisualMarkupRecords([legacy])[0].verseLayouts, undefined);
+});
+
+test('visual markup rejects verse-layout geometry outside the saved passage bounds', () => {
+  const markup = sampleMarkup();
+  const invalid = {
+    ...markup,
+    verseLayouts: markup.verseLayouts.map((layout, index) =>
+      index === 0 ? { ...layout, textX: markup.width + 5 } : layout
+    )
+  };
+  assert.equal(isVisualMarkupRecord(invalid), false);
+  assert.deepEqual(normalizeVisualMarkupRecords([invalid]), []);
 });

@@ -1,0 +1,5 @@
+name: Deploy IBS Cloudflare Preview
+
+on:
+  workflow_dispatch:
+    description: Deploy the isolated IBS preview from the selected branch.

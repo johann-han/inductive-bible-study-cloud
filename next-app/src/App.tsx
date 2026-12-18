@@ -3504,6 +3504,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   // reader state and other in-memory UI state are not destroyed.
   const hasVerifiedAccessRef = useRef(false);
   const verifiedUserIdRef = useRef<string | null>(null);
+  const recoveryLinkSessionPendingRef = useRef(false);
 
   const verifyAccess = async (accessToken: string, userId: string) => {
     const normalizedUserId = String(userId || '').trim();
@@ -3581,7 +3582,7 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
     const initialAuthType = hashParams.get('type') || queryParams.get('ibs_auth') || queryParams.get('type');
     const initialRecoveryPurpose = initialAuthType === 'invite' ? 'invite' : ['recovery', 'reset'].includes(initialAuthType || '') ? 'reset' : null;
     const recoveryLinkDetected = initialRecoveryPurpose !== null;
-    let skipInitialRecoverySession = recoveryLinkDetected;
+    recoveryLinkSessionPendingRef.current = recoveryLinkDetected;
     if (initialRecoveryPurpose) {
       setRecoveryPurpose(initialRecoveryPurpose || 'reset');
       setStatus('recovery');
@@ -3610,10 +3611,10 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
           }
           if (event === 'INITIAL_SESSION') return;
           if (session?.access_token) {
-            if (skipInitialRecoverySession) return;
+            if (recoveryLinkSessionPendingRef.current) return;
             void verifyAccess(session.access_token, session.user.id);
           } else {
-            skipInitialRecoverySession = false;
+            recoveryLinkSessionPendingRef.current = false;
             hasVerifiedAccessRef.current = false;
             verifiedUserIdRef.current = null;
             setActiveWorkspaceUserId(null);
@@ -3647,7 +3648,10 @@ function IbsAccessGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (status === 'approved') return <>{children}</>;
-  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose}/></main>;
+  if (status === 'recovery') return <main className="release-page account-page"><AccountPage initialRecoveryPurpose={recoveryPurpose} onInvitationActivated={(accessToken, userId) => {
+    recoveryLinkSessionPendingRef.current = false;
+    void verifyAccess(accessToken, userId);
+  }}/></main>;
   if (status === 'checking' || status === 'verifying') {
     return <main className="release-page account-page"><section className="release-card account-auth-card"><h1>Verifying IBS access</h1><p>Please wait while your account and test-programme approval are checked.</p></section></main>;
   }

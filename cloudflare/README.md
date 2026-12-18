@@ -5,8 +5,10 @@ This deployment is a separate preview Worker. It does not replace Render, alter 
 ## Runtime layout
 
 - Cloudflare Workers runs the existing Node HTTP application through `httpServerHandler`.
-- Workers Static Assets serves the Vite build at `/next-preview/`.
+- Workers Static Assets serves the Vite build at `/next-preview/` and the Kerygma preview files at `/sermon-preview/`.
+- The build workflow stages both static applications in `cloudflare/public` before Wrangler validation or deployment.
 - The existing API routes remain at the origin root, for example `/api/config` and `/api/account/activate`.
+- Kerygma entry HTML, its access-gate script and styles are public as before; private Kerygma scripts are returned only after the Worker asks the Node server to validate the preview Supabase password session and administrator identity.
 - The preview continues to use the isolated IBS Azure Preview Supabase Auth project and the existing Azure SQL evaluation database.
 - The Azure SQL adapter uses Workers DNS-over-HTTPS plus a direct TCP socket so Tedious does not call the unsupported `dns.lookup()` implementation.
 
@@ -51,9 +53,10 @@ The invite callback then becomes:
 1. `/healthz` returns HTTP 200.
 2. `/next-preview/` and versioned assets load without 404s.
 3. `/api/config` returns the dedicated preview Auth URL and enables the preview tester programme.
-4. Password sign-in and the invitation password-creation screen work.
-5. The preview Azure SQL diagnostics and read/write cloud study storage work.
-6. The preview registration changes from `invited` to `approved` only after password authentication and activation.
-7. Study sync, Bible Reader, Strong’s lookup, AI Guide and Kerygma preview regression checks pass.
+4. Kerygma's public access screen loads, but private Kerygma scripts are denied to non-admin users and load for the configured IBS administrator.
+5. Password sign-in and the invitation password-creation screen work.
+6. The preview Azure SQL diagnostics and read/write cloud study storage work.
+7. The preview registration changes from `invited` to `approved` only after password authentication and activation.
+8. Study sync, Bible Reader, Strong’s lookup, AI Guide and Kerygma preview regression checks pass.
 
 No production domain or production database changes are part of this preview.

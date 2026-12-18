@@ -3,6 +3,17 @@
 -- Workspace access is granted only after the invitee creates a password and activates the account.
 
 alter table public.ibs_preview_tester_registrations
+  add column if not exists activated_at timestamptz;
+
+-- Existing approved or suspended records were created through the former
+-- confirmed-account approval workflow, so preserve their activation history.
+update public.ibs_preview_tester_registrations
+set activated_at = coalesce(approved_at, updated_at, created_at)
+where status in ('approved', 'suspended')
+  and user_id is not null
+  and activated_at is null;
+
+alter table public.ibs_preview_tester_registrations
   drop constraint if exists ibs_preview_tester_registrations_status_check;
 
 alter table public.ibs_preview_tester_registrations
@@ -108,8 +119,9 @@ begin
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', id, 'email', email, 'status', status,
-    'activated_at', approved_at
-  ) order by approved_at desc nulls last), '[]'::jsonb)
+    'invited_at', approved_at,
+    'activated_at', activated_at
+  ) order by coalesce(activated_at, approved_at) desc nulls last), '[]'::jsonb)
   into v_testers
   from public.ibs_preview_tester_registrations
   where status in ('invited', 'approved', 'suspended', 'revoked');
@@ -199,8 +211,8 @@ begin
   if not public.ibs_preview_is_admin() then
     raise exception 'Administrator access is required.';
   end if;
-  if p_status not in ('suspended', 'revoked') then
-    raise exception 'Only suspension or revocation can be applied manually. Invitation and activation states are managed by the secure invitation workflow.';
+  if p_status not in ('approved', 'suspended', 'revoked') then
+    raise exception 'Unsupported tester account status.';
   end if;
 
   perform 1 from public.ibs_preview_tester_settings where id = true for update;
@@ -214,6 +226,22 @@ begin
   end if;
   if v_registration.status not in ('invited', 'approved', 'suspended', 'revoked') then
     raise exception 'Only an invited or active tester account can be changed here.';
+  end if;
+
+  if p_status = 'approved' and v_registration.activated_at is null then
+    raise exception 'An invitation cannot be manually activated. The applicant must create a password and complete invitation activation first.';
+  end if;
+
+  -- Restoring a previously activated, revoked tester consumes a reserved seat.
+  if v_registration.status = 'revoked' and p_status <> 'revoked' then
+    select max_testers into v_max
+    from public.ibs_preview_tester_settings where id = true;
+    select count(*) into v_used
+    from public.ibs_preview_tester_registrations
+    where status in ('inviting', 'invited', 'approved', 'suspended');
+    if v_used >= coalesce(v_max, 10) then
+      raise exception 'The ten-person test cohort is full. No additional place can be restored.';
+    end if;
   end if;
 
   update public.ibs_preview_tester_registrations
@@ -403,7 +431,9 @@ begin
   end if;
 
   update public.ibs_preview_tester_registrations
-  set status = 'approved', updated_at = now()
+  set status = 'approved',
+      activated_at = coalesce(activated_at, now()),
+      updated_at = now()
   where id = v_registration.id;
 
   return jsonb_build_object('ok', true, 'message', 'Your IBS tester account is now active.');

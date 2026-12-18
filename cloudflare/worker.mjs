@@ -1,0 +1,58 @@
+import { httpServerHandler } from "cloudflare:node";
+import ibsServerModule from "../server.js";
+
+const server = ibsServerModule && ibsServerModule.server;
+if (!server) {
+  throw new Error("The IBS Node HTTP server was not exported for Cloudflare Workers.");
+}
+
+const handleNodeRequest = httpServerHandler(server);
+
+function isPublicKerygmaEntry(pathname) {
+  return pathname === "/sermon-preview" ||
+    pathname === "/sermon-preview/" ||
+    pathname === "/sermon-preview/index.html" ||
+    pathname === "/sermon-preview/access-gate.js" ||
+    pathname === "/sermon-preview/styles.css";
+}
+
+async function handleKerygmaAsset(request, env, ctx) {
+  const assetUrl = new URL(request.url);
+  if (assetUrl.pathname === "/sermon-preview" || assetUrl.pathname === "/sermon-preview/") {
+    assetUrl.pathname = "/sermon-preview/index.html";
+    request = new Request(assetUrl, request);
+  }
+  if (isPublicKerygmaEntry(assetUrl.pathname)) {
+    return env.ASSETS.fetch(request);
+  }
+
+  // Kerygma's browser access gate fetches private scripts with the signed-in
+  // Supabase bearer token. Reuse that token to ask the existing Node server
+  // to verify the isolated preview administrator before returning any script.
+  const authorization = request.headers.get("Authorization");
+  const headers = new Headers();
+  if (authorization) headers.set("Authorization", authorization);
+  const accessRequest = new Request(
+    new URL("/api/cloudflare/kerygma-asset-access", request.url),
+    { method: "GET", headers }
+  );
+  const accessResponse = await handleNodeRequest(accessRequest, env, ctx);
+  if (!accessResponse.ok) return accessResponse;
+  return env.ASSETS.fetch(request);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/") {
+      return Response.redirect(new URL("/next-preview/", url), 302);
+    }
+
+    if (url.pathname === "/sermon-preview" || url.pathname.startsWith("/sermon-preview/")) {
+      return handleKerygmaAsset(request, env, ctx);
+    }
+
+    return handleNodeRequest(request, env, ctx);
+  }
+};

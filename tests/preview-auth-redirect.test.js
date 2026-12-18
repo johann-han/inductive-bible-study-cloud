@@ -45,6 +45,53 @@ test('preview password-reset redirects also use the permanent hosted preview', a
   );
 });
 
+test('Cloudflare Workers preview authentication callbacks stay on the active preview origin', async () => {
+  const { getIbsAuthRedirectUrl } = await import(
+    '../next-app/src/lib/ibs-auth-redirect.mjs'
+  );
+
+  assert.equal(
+    getIbsAuthRedirectUrl({
+      previewTesterProgramme: true,
+      origin: 'https://ibs-preview-cloudflare.example.workers.dev',
+      pathname: '/'
+    }),
+    'https://ibs-preview-cloudflare.example.workers.dev/next-preview'
+  );
+  assert.equal(
+    getIbsAuthRedirectUrl({
+      previewTesterProgramme: true,
+      origin: 'https://ibs-preview-cloudflare.example.workers.dev',
+      pathname: '/',
+      purpose: 'invite'
+    }),
+    'https://ibs-preview-cloudflare.example.workers.dev/next-preview?ibs_auth=invite'
+  );
+});
+
+test('unrelated Workers hosts cannot capture IBS preview authentication callbacks', async () => {
+  const { getIbsAuthRedirectUrl } = await import(
+    '../next-app/src/lib/ibs-auth-redirect.mjs'
+  );
+
+  assert.equal(
+    getIbsAuthRedirectUrl({
+      previewTesterProgramme: true,
+      origin: 'https://another-app.example.workers.dev',
+      pathname: '/'
+    }),
+    'https://ibs-preview.onrender.com/next-preview'
+  );
+  assert.equal(
+    getIbsAuthRedirectUrl({
+      previewTesterProgramme: true,
+      origin: 'http://ibs-preview-cloudflare.example.workers.dev',
+      pathname: '/'
+    }),
+    'https://ibs-preview.onrender.com/next-preview'
+  );
+});
+
 test('non-preview authentication redirects retain the current application origin and path', async () => {
   const { getIbsAuthRedirectUrl } = await import(
     '../next-app/src/lib/ibs-auth-redirect.mjs'

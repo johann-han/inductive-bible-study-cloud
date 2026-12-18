@@ -34,6 +34,15 @@ function getAzureSqlStore(env = process.env) {
   return azureSqlStore;
 }
 
+function getPreviewAzureSqlStoreEnv(previewConfig) {
+  return {
+    ...previewConfig.sqlEnv,
+    // Preserve the isolated database credentials while selecting the
+    // Workers-specific Tedious connector for Cloudflare-hosted preview.
+    IBS_CLOUDFLARE_WORKERS: process.env.IBS_CLOUDFLARE_WORKERS === 'true' ? 'true' : 'false'
+  };
+}
+
 function loadEnv() {
   const envPath = path.join(__dirname, '.env');
   if (!fs.existsSync(envPath)) return;
@@ -775,6 +784,23 @@ const server = http.createServer(async (req, res) => {
         passwordAuthenticated: auth.passwordAuthenticated
       });
     }
+    if (req.method === 'GET' && url.pathname === '/api/cloudflare/kerygma-asset-access') {
+      // This internal route is consumed by the Cloudflare Worker before it
+      // fetches Kerygma files from Workers Static Assets. It is never enabled
+      // on the Render preview or production service.
+      if (process.env.IBS_CLOUDFLARE_WORKERS !== 'true') {
+        return send(res, 404, { error: 'Not found.' });
+      }
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Kerygma is available to the configured IBS administrator only.' });
+      }
+      return send(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/kerygma/sermon-ai' || url.pathname === '/api/kerygma/bible-passage') {
       const auth = await verifySupabaseRequestUser(req, {
         supabaseUrl: previewConfig.supabaseUrl,
@@ -915,7 +941,12 @@ const server = http.createServer(async (req, res) => {
     let dnsError = null;
 
     try {
-      addresses = await dns.lookup(host, { all: true, verbatim: true });
+      if (process.env.IBS_CLOUDFLARE_WORKERS === 'true') {
+        const resolved = await dns.resolve4(host);
+        addresses = resolved.map(address => ({ address, family: 4 }));
+      } else {
+        addresses = await dns.lookup(host, { all: true, verbatim: true });
+      }
     } catch (error) {
       dnsError = error && error.code ? String(error.code) : 'DNS_LOOKUP_FAILED';
     }
@@ -972,7 +1003,7 @@ const server = http.createServer(async (req, res) => {
       try {
         // Exercise the exact authenticated, owner-scoped SELECT used by Cloud sync.
         // This is read-only and does not expose the returned study content.
-        const store = getAzureSqlStore(previewConfig.sqlEnv);
+        const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
         const rows = await store.listStudies(auth.user.id);
         sql = {
           ok: true,
@@ -1062,7 +1093,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (storageProvider === 'azure_sql') {
-        const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
+        const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? getPreviewAzureSqlStoreEnv(previewConfig) : process.env);
         if (req.method === 'GET') {
           const rows = storageMatch[1] === 'studies'
             ? await store.listStudies(ownerId)
@@ -2146,4 +2177,12 @@ server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 100;
 
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));
+// Cloudflare Workers uses httpServerHandler(server) to adapt this same
+// Node HTTP handler to the Workers request lifecycle. It must not bind a
+// process-level socket during module initialization. Render retains the
+// existing listen behaviour unchanged.
+if (process.env.IBS_CLOUDFLARE_WORKERS !== 'true') {
+  server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));
+}
+
+module.exports = { server };

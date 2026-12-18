@@ -10,7 +10,7 @@ const STAGES = Object.freeze(['observe', 'interpret', 'doctrine', 'apply']);
 const CLOUD_METADATA_FIELDS = Object.freeze([
   'scriptureMarkups', 'crossReferences', 'relatedPassages', 'verseMaps',
   'passageOutline', 'versionHistory', 'evidenceLinks', 'studyClaims', 'stageReviews',
-  'studyVerseNumbers', 'cloudSectionExtras'
+  'studyVerseNumbers', 'visualMarkups', 'cloudSectionExtras'
 ]);
 
 function isObject(value) {

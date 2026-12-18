@@ -42,7 +42,7 @@ type TesterDashboard = {
   testers: Array<{ id: string; email: string; status: string; aiRequestsPerDay: number; invitedAt: string; activatedAt?: string | null }>;
 };
 
-type PreviewTester = { id: string; email: string; status: string; activated_at?: string | null };
+type PreviewTester = { id: string; email: string; status: string; invited_at?: string | null; activated_at?: string | null };
 
 type AiQuota = {
   requests_used: number;
@@ -728,9 +728,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
         {config?.previewTesterProgramme && previewTesters.length > 0 && <div className="admin-tester-list">
           <h3>Invited and active tester accounts</h3>
           {previewTesters.map(tester => <article className="admin-tester-item" key={tester.id}>
-            <div><strong>{tester.email}</strong><small>{tester.status}{tester.activated_at ? (tester.status === 'approved' ? ' · activated ' : ' · invitation sent ') + new Date(tester.activated_at).toLocaleDateString() : ''}</small></div>
+            <div><strong>{tester.email}</strong><small>{tester.status}{tester.invited_at ? ' · invitation sent ' + new Date(tester.invited_at).toLocaleDateString() : ''}{tester.activated_at ? ' · first activated ' + new Date(tester.activated_at).toLocaleDateString() : ''}</small></div>
             <label>Access status<select aria-label={'Access status for ' + tester.email} value={tester.status} onChange={event => void updateTester(tester.id, { status: event.target.value })} disabled={working}>
-              <option value="invited" disabled>Invited — awaiting password setup</option><option value="approved" disabled>Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
+              <option value="invited" disabled>Invited — awaiting password setup</option><option value="approved" disabled={!tester.activated_at}>Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
             </select></label>
           </article>)}
         </div>}

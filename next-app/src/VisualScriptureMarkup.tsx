@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { createVisualMarkupRecord } from './lib/visual-scripture-markup.mjs';
+import { createVisualMarkupRecord, scaleVisualMarkupStrokesForPreview } from './lib/visual-scripture-markup.mjs';
 import type { BibleVerse, BibleTranslation } from './lib/bible.mjs';
 import type { VisualMarkupPoint, VisualMarkupRecord, VisualMarkupStroke, VisualMarkupTool } from './lib/visual-scripture-markup.mjs';
 
@@ -220,6 +220,7 @@ export function VisualMarkupCard({ record, onOpen, onDelete }: {
   onDelete: () => void;
 }) {
   const markerId = 'visual-card-arrow-' + record.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const previewStrokes = scaleVisualMarkupStrokesForPreview(record.strokes, record.width, record.height);
   return <article className="visual-markup-card">
     <div className="visual-markup-card-heading">
       <div><strong>{record.title}</strong><span>{record.book} {record.chapter} · {record.translation} · {record.verses[0]?.number || 1}–{record.verses[record.verses.length - 1]?.number || 1}</span></div>
@@ -236,7 +237,7 @@ export function VisualMarkupCard({ record, onOpen, onDelete }: {
             </div>)}
           </div>
         </foreignObject>
-        {record.strokes.map(stroke => renderStroke(stroke, stroke.id, markerId))}
+        {previewStrokes.map(stroke => renderStroke(stroke, stroke.id, markerId))}
       </svg>
     </div>
     <div className="visual-markup-card-actions">

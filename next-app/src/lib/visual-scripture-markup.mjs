@@ -34,6 +34,34 @@ export function normalizeVisualMarkupRecords(value) {
   }));
 }
 
+/**
+ * Convert normalized drawing-grid coordinates to the saved passage's pixel
+ * coordinate system so the SVG preview aligns with the captured Scripture.
+ */
+export function scaleVisualMarkupStrokeForPreview(stroke, width, height) {
+  if (!isObject(stroke) || !Number.isFinite(width) || width < 100 ||
+      !Number.isFinite(height) || height < 100 ||
+      !Array.isArray(stroke.points) || !stroke.points.every(isPoint) ||
+      !Number.isFinite(stroke.width) || stroke.width <= 0) {
+    throw new TypeError('A valid visual markup stroke and preview dimensions are required.');
+  }
+  const xScale = width / 10000;
+  const yScale = height / 10000;
+  return {
+    ...stroke,
+    width: stroke.width * xScale,
+    points: stroke.points.map(point => ({
+      x: point.x * xScale,
+      y: point.y * yScale
+    }))
+  };
+}
+
+export function scaleVisualMarkupStrokesForPreview(strokes, width, height) {
+  if (!Array.isArray(strokes)) return [];
+  return strokes.map(stroke => scaleVisualMarkupStrokeForPreview(stroke, width, height));
+}
+
 export function createVisualMarkupRecord(input) {
   const record = { ...input, id: typeof input?.id === 'string' && input.id.trim() ? input.id : 'visual-' + Date.now().toString(36), savedAt: typeof input?.savedAt === 'string' ? input.savedAt : new Date().toISOString() };
   if (!isVisualMarkupRecord(record)) throw new TypeError('The visual Scripture markup is incomplete or exceeds the supported size.');

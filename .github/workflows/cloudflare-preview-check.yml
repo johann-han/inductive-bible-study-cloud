@@ -8,6 +8,7 @@ on:
       - "cloudflare/**"
       - "wrangler.jsonc"
       - "server.js"
+      - "supabase/functions/ibs-preview-registration-admin/**"
       - "lib/azure-sql-store.js"
       - "next-app/**"
       - "scripts/build-strongs-occurrences-index.mjs"

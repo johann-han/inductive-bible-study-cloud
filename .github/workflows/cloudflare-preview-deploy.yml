@@ -31,6 +31,9 @@ jobs:
       - name: Build permanent preview frontend
         run: npm run build:next
 
+      - name: Stage IBS and Kerygma static assets
+        run: npm run stage:cloudflare
+
       - name: Verify Cloudflare deployment credentials
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

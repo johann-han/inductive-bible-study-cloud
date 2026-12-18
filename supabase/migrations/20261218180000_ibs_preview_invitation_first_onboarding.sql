@@ -454,6 +454,16 @@ as $$ select private.ibs_preview_activate_invited_tester(p_registration_id, p_us
 
 grant usage on schema private to service_role;
 
+revoke all on function private.ibs_preview_reserve_registration_invitation(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.ibs_preview_finish_registration_invitation(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.ibs_preview_release_registration_invitation(uuid) from public, anon, authenticated;
+revoke all on function private.ibs_preview_activate_invited_tester(uuid, uuid) from public, anon, authenticated;
+
+grant execute on function private.ibs_preview_reserve_registration_invitation(uuid, uuid) to service_role;
+grant execute on function private.ibs_preview_finish_registration_invitation(uuid, uuid) to service_role;
+grant execute on function private.ibs_preview_release_registration_invitation(uuid) to service_role;
+grant execute on function private.ibs_preview_activate_invited_tester(uuid, uuid) to service_role;
+
 revoke all on function public.ibs_preview_reserve_registration_invitation(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.ibs_preview_finish_registration_invitation(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.ibs_preview_release_registration_invitation(uuid) from public, anon, authenticated;

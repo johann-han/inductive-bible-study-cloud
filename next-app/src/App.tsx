@@ -1940,7 +1940,7 @@ function WorkspaceApp() {
       const withHistory = appendStudyNoteVersionSnapshot(currentDraft);
       const metadata = currentDraft.cloudMetadata && typeof currentDraft.cloudMetadata === 'object' && !Array.isArray(currentDraft.cloudMetadata) ? { ...currentDraft.cloudMetadata } : {};
       const markups = normalizeVisualMarkupRecords(metadata.visualMarkups);
-      return { ...previous, [passageDraftKey]: { ...withHistory, activeStage: 'observe', cloudMetadata: { ...metadata, visualMarkups: [...markups, record].slice(-40) } };
+      return { ...previous, [passageDraftKey]: { ...withHistory, activeStage: 'observe', cloudMetadata: { ...metadata, visualMarkups: [...markups, record].slice(-40) } } };
     });
     setStage('observe');
     setView('study');

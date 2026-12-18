@@ -225,7 +225,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           if (config?.previewTesterProgramme) {
             const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
             if (dashboardError) throw new Error(dashboardError.message);
-            const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; pendingRegistrations: number; registrations: RequestRecord[]; testers: PreviewTester[] };
+            const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; invitedTesters?: number; pendingRegistrations: number; registrations: RequestRecord[]; testers: PreviewTester[] };
             if (!cancelled) {
               setDashboard({
                 maxTesters: preview.maxTesters,
@@ -616,7 +616,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     <div className="release-page-heading">
       <div className="eyebrow">ACCOUNT &amp; TEST USER ACCESS</div>
       <h1>Account</h1>
-      <p>Sign in, create an individual IBS tester account, or manage your account.</p>
+      <p>Sign in, request access to the tester programme, or manage your account.</p>
     </div>
     {error && <p className="release-alert release-alert-error" role="alert">{error}</p>}
     {notice && <p className="release-alert release-alert-success" role="status">{notice}</p>}
@@ -674,7 +674,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password"/>
         <button className="primary-button" type="button" onClick={submitLogin} disabled={!client || working || !email.trim() || !password}>{working ? 'Signing in…' : 'Sign in'}</button>
       </div>}
-      <p className="release-form-footnote">Each tester has an individual account. Email confirmation and administrator approval are required before workspace access is granted.</p>
+      <p className="release-form-footnote">{config?.previewTesterProgramme ? 'Each tester has an individual account. An administrator invitation and password creation are required before workspace access is granted.' : 'Each tester has an individual account. Email confirmation and administrator approval are required before workspace access is granted.'}</p>
     </section> : <div className="account-content-grid">
       <section className="release-card account-profile-card">
         <div className="eyebrow">SIGNED-IN ACCOUNT</div>

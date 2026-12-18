@@ -16,8 +16,9 @@ test('routine Supabase access revalidation does not unmount an already-approved 
   assert.match(app, /const hasVerifiedAccessRef = useRef\(false\)/);
   assert.match(app, /if \(verifiedUserIdRef\.current !== normalizedUserId\) \{[\s\S]*?setStatus\('verifying'\)/);
   assert.match(app, /verifiedUserIdRef\.current = normalizedUserId;[\s\S]*?hasVerifiedAccessRef\.current = true;[\s\S]*?setStatus\('approved'\)/);
-  assert.match(app, /if \(session\?\.access_token\) \{\s*if \(skipInitialRecoverySession\) return;\s*void verifyAccess\(session\.access_token, session\.user\.id\);/);
-  assert.match(app, /skipInitialRecoverySession = false;[\s\S]*?hasVerifiedAccessRef\.current = false;[\s\S]*?setActiveWorkspaceUserId\(null\);/);
+  assert.match(app, /if \(session\?\.access_token\) \{\s*if \(recoveryLinkSessionPendingRef\.current\) return;\s*void verifyAccess\(session\.access_token, session\.user\.id\);/);
+  assert.match(app, /recoveryLinkSessionPendingRef\.current = false;[\s\S]*?hasVerifiedAccessRef\.current = false;[\s\S]*?setActiveWorkspaceUserId\(null\);/);
+  assert.match(app, /onInvitationActivated=\{\(accessToken, userId\) => \{[\s\S]*?void verifyAccess\(accessToken, userId\)/);
 });
 
 test('reader stores book, chapter and translation immediately when the user changes them', () => {

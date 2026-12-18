@@ -44,6 +44,9 @@ function getPreviewAzureSqlStoreEnv(previewConfig) {
 }
 
 function loadEnv() {
+  // Cloudflare Workers receives its environment through bindings; it has no
+  // filesystem-backed .env file or CommonJS __dirname global.
+  if (process.env.IBS_CLOUDFLARE_WORKERS === 'true') return;
   const envPath = path.join(__dirname, '.env');
   if (!fs.existsSync(envPath)) return;
   for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
@@ -2135,6 +2138,11 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed.' });
+  // Cloudflare serves preview files through its Static Assets binding. Do not
+  // enter the Node filesystem fallback (which relies on __dirname and fs).
+  if (process.env.IBS_CLOUDFLARE_WORKERS === 'true') {
+    return send(res, 404, { error: 'Not found.' });
+  }
   const isNextProduction = process.env.IBS_NEXT_APP_PRODUCTION === 'true';
   const staticRoot = isNextProduction ? path.join(__dirname, 'next-app-dist') : __dirname;
   let pathname;

@@ -47,6 +47,28 @@ test('Cloudflare Worker delegates API requests to the existing Node server and r
   assert.match(serverSource, /module\.exports = \{ server \}/);
 });
 
+test('Cloudflare Workers skip Node filesystem-only environment and static-file paths', () => {
+  const loadEnvStart = serverSource.indexOf('function loadEnv() {');
+  const loadEnvDirname = serverSource.indexOf("path.join(__dirname, '.env')", loadEnvStart);
+  const loadEnvWorkerGuard = serverSource.indexOf(
+    "if (process.env.IBS_CLOUDFLARE_WORKERS === 'true') return;",
+    loadEnvStart
+  );
+  assert.ok(loadEnvStart >= 0, 'loadEnv must exist');
+  assert.ok(loadEnvWorkerGuard > loadEnvStart && loadEnvWorkerGuard < loadEnvDirname,
+    'Workers must return before the Node-only __dirname .env lookup');
+
+  const methodGuard = serverSource.indexOf("if (req.method !== 'GET' && req.method !== 'HEAD')");
+  const workerStaticGuard = serverSource.indexOf(
+    "if (process.env.IBS_CLOUDFLARE_WORKERS === 'true') {",
+    methodGuard
+  );
+  const staticRoot = serverSource.indexOf("const staticRoot =", methodGuard);
+  assert.ok(methodGuard >= 0 && workerStaticGuard > methodGuard && workerStaticGuard < staticRoot,
+    'Workers must return before the Node filesystem static-file fallback');
+  assert.match(serverSource, /Cloudflare serves preview files through its Static Assets binding/);
+});
+
 test('Cloudflare staging includes the complete IBS preview and the protected Kerygma files', () => {
   assert.match(stagingScript, /next-preview/);
   assert.match(stagingScript, /sermon-preview/);

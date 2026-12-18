@@ -18,7 +18,7 @@ function getInviteRedirectUrl(): string {
   try {
     const parsed = new URL(configuredOrigin);
     const allowedHost = parsed.hostname === "ibs-preview.onrender.com" ||
-      parsed.hostname.endsWith(".workers.dev");
+      parsed.hostname.startsWith("ibs-preview-cloudflare.") && parsed.hostname.endsWith(".workers.dev");
     if (parsed.protocol !== "https:" || !allowedHost ||
         parsed.username || parsed.password || parsed.search || parsed.hash ||
         (parsed.pathname !== "/" && parsed.pathname !== "")) {

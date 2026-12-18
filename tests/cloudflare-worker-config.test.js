@@ -54,6 +54,7 @@ test('Cloudflare staging includes the complete IBS preview and the protected Ker
 test('preview invitation Edge Function allows only known HTTPS preview callback hosts', () => {
   assert.match(inviteFunction, /IBS_PREVIEW_AUTH_REDIRECT_ORIGIN/);
   assert.match(inviteFunction, /startsWith\("ibs-preview-cloudflare\."\)/);
+  assert.match(inviteFunction, /startsWith\("ibs-preview-cloudflare\."\)/);
   assert.match(inviteFunction, /parsed\.hostname\.endsWith\("\.workers\.dev"\)/);
   assert.match(inviteFunction, /parsed\.protocol !== "https:"/);
   assert.match(inviteFunction, /DEFAULT_INVITE_REDIRECT_ORIGIN/);

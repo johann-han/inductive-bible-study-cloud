@@ -69,6 +69,29 @@ test('Cloudflare Workers preview authentication callbacks stay on the active pre
   );
 });
 
+test('unrelated Workers hosts cannot capture IBS preview authentication callbacks', async () => {
+  const { getIbsAuthRedirectUrl } = await import(
+    '../next-app/src/lib/ibs-auth-redirect.mjs'
+  );
+
+  assert.equal(
+    getIbsAuthRedirectUrl({
+      previewTesterProgramme: true,
+      origin: 'https://another-app.example.workers.dev',
+      pathname: '/'
+    }),
+    'https://ibs-preview.onrender.com/next-preview'
+  );
+  assert.equal(
+    getIbsAuthRedirectUrl({
+      previewTesterProgramme: true,
+      origin: 'http://ibs-preview-cloudflare.example.workers.dev',
+      pathname: '/'
+    }),
+    'https://ibs-preview.onrender.com/next-preview'
+  );
+});
+
 test('non-preview authentication redirects retain the current application origin and path', async () => {
   const { getIbsAuthRedirectUrl } = await import(
     '../next-app/src/lib/ibs-auth-redirect.mjs'

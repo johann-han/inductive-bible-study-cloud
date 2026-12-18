@@ -34,6 +34,15 @@ function getAzureSqlStore(env = process.env) {
   return azureSqlStore;
 }
 
+function getPreviewAzureSqlStoreEnv(previewConfig) {
+  return {
+    ...previewConfig.sqlEnv,
+    // Preserve the isolated database credentials while selecting the
+    // Workers-specific Tedious connector for Cloudflare-hosted preview.
+    IBS_CLOUDFLARE_WORKERS: process.env.IBS_CLOUDFLARE_WORKERS === 'true' ? 'true' : 'false'
+  };
+}
+
 function loadEnv() {
   const envPath = path.join(__dirname, '.env');
   if (!fs.existsSync(envPath)) return;
@@ -994,7 +1003,7 @@ const server = http.createServer(async (req, res) => {
       try {
         // Exercise the exact authenticated, owner-scoped SELECT used by Cloud sync.
         // This is read-only and does not expose the returned study content.
-        const store = getAzureSqlStore(previewConfig.sqlEnv);
+        const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
         const rows = await store.listStudies(auth.user.id);
         sql = {
           ok: true,
@@ -1084,7 +1093,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (storageProvider === 'azure_sql') {
-        const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? previewConfig.sqlEnv : process.env);
+        const store = getAzureSqlStore(IS_PULL_REQUEST_PREVIEW ? getPreviewAzureSqlStoreEnv(previewConfig) : process.env);
         if (req.method === 'GET') {
           const rows = storageMatch[1] === 'studies'
             ? await store.listStudies(ownerId)

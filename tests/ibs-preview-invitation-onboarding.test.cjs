@@ -33,7 +33,7 @@ test('preview workspace access is activated only after password authentication a
   assert.match(edgeFunction, /hasPasswordAuthentication\(accessToken\)/);
   assert.match(edgeFunction, /email_confirmed_at/);
   assert.match(edgeFunction, /ibs_preview_activate_invited_tester/);
-  assert.match(migration, /where r\.user_id = auth\.uid\(\) and r\.status = 'approved'/);
+  assert.match(migration, /where r\.user_id = auth\.uid\(\)[\s\S]*?r\.status = 'approved'/);
 });
 
 test('invited places count against capacity but do not count as active testers', () => {

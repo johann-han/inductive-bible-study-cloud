@@ -86,3 +86,49 @@ test('cloud study row adapter stores and restores the visual markup JSONB field'
   assert.deepEqual(row.sections._visualMarkups, [markup]);
   assert.deepEqual(cloudRowToStudyRecord(row).visualMarkups, [markup]);
 });
+
+test('saved visual markup strokes are scaled from the drawing grid into passage preview coordinates', async () => {
+  const { scaleVisualMarkupStrokeForPreview, scaleVisualMarkupStrokesForPreview } =
+    await import('../next-app/src/lib/visual-scripture-markup.mjs');
+  const stroke = {
+    id: 'arrow-preview',
+    tool: 'arrow',
+    color: '#1677d2',
+    width: 40,
+    points: [{ x: 1000, y: 2000 }, { x: 9000, y: 8000 }],
+    verseNumbers: [20, 22]
+  };
+  const scaled = scaleVisualMarkupStrokeForPreview(stroke, 900, 1500);
+  assert.deepEqual(scaled.points, [
+    { x: 90, y: 300 },
+    { x: 810, y: 1200 }
+  ]);
+  assert.equal(scaled.width, 3.6);
+  assert.deepEqual(stroke.points, [
+    { x: 1000, y: 2000 },
+    { x: 9000, y: 8000 }
+  ]);
+
+  const scaledStrokes = scaleVisualMarkupStrokesForPreview([stroke], 900, 1500);
+  assert.equal(scaledStrokes.length, 1);
+  assert.ok(scaledStrokes[0].points.every(point =>
+    point.x >= 0 && point.x <= 900 && point.y >= 0 && point.y <= 1500
+  ));
+});
+
+test('saved visual markup preview scaling rejects invalid dimensions and coordinates', async () => {
+  const { scaleVisualMarkupStrokeForPreview } =
+    await import('../next-app/src/lib/visual-scripture-markup.mjs');
+  const stroke = {
+    id: 'invalid-preview',
+    tool: 'circle',
+    color: '#1677d2',
+    width: 30,
+    points: [{ x: 10, y: 20 }, { x: 80, y: 90 }],
+    verseNumbers: [20]
+  };
+  assert.throws(() => scaleVisualMarkupStrokeForPreview(stroke, 0, 100), /preview dimensions/);
+  assert.throws(() => scaleVisualMarkupStrokeForPreview({
+    ...stroke, points: [{ x: 12000, y: 20 }]
+  }, 900, 1500), /preview dimensions/);
+});

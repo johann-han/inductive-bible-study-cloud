@@ -243,6 +243,11 @@ test('preview exposes only the isolated account activation check, not production
   assert.equal(isPreviewApiPathAllowed('/api/access-requests'), false);
 });
 
+test('the Kerygma asset authorization route is explicitly allowlisted for the Worker only', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/cloudflare/kerygma-asset-access'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/cloudflare/other'), false);
+});
+
 test('the isolated PR preview only exposes its explicit Azure study storage routes', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);

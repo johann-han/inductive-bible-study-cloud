@@ -9,6 +9,7 @@ const root = path.join(__dirname, '..');
 const wrangler = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.jsonc'), 'utf8'));
 const workerSource = fs.readFileSync(path.join(root, 'cloudflare', 'worker.mjs'), 'utf8');
 const serverSource = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+const stagingScript = fs.readFileSync(path.join(root, 'scripts', 'stage-cloudflare-assets.mjs'), 'utf8');
 const inviteFunction = fs.readFileSync(
   path.join(root, 'supabase', 'functions', 'ibs-preview-registration-admin', 'index.ts'),
   'utf8'
@@ -20,8 +21,9 @@ test('Cloudflare Worker configuration is isolated to the IBS preview deployment'
   assert.equal(wrangler.workers_dev, true);
   assert.ok(wrangler.compatibility_flags.includes('nodejs_compat'));
   assert.ok(wrangler.compatibility_flags.includes('nodejs_compat_populate_process_env'));
-  assert.equal(wrangler.assets.directory, './next-preview');
-  assert.equal(wrangler.assets.base_path, '/next-preview');
+  assert.equal(wrangler.assets.directory, './cloudflare/public');
+  assert.equal(wrangler.assets.base_path, undefined);
+  assert.ok(wrangler.assets.run_worker_first.includes('/sermon-preview/*'));
   assert.equal(wrangler.vars.IS_PULL_REQUEST, 'true');
   assert.equal(wrangler.vars.IBS_CLOUDFLARE_WORKERS, 'true');
   assert.equal(wrangler.vars.IBS_PREVIEW_API_ENABLED, 'true');
@@ -35,8 +37,18 @@ test('Cloudflare Worker delegates API requests to the existing Node server and r
   assert.match(workerSource, /httpServerHandler\(server\)/);
   assert.match(workerSource, /url\.pathname === "\/"/);
   assert.match(workerSource, /\/next-preview\//);
+  assert.match(workerSource, /handleKerygmaAsset/);
+  assert.match(workerSource, /\/api\/cloudflare\/kerygma-asset-access/);
+  assert.match(workerSource, /env\.ASSETS\.fetch\(request\)/);
+  assert.match(serverSource, /\/api\/cloudflare\/kerygma-asset-access/);
   assert.match(serverSource, /process\.env\.IBS_CLOUDFLARE_WORKERS !== 'true'/);
   assert.match(serverSource, /module\.exports = \{ server \}/);
+});
+
+test('Cloudflare staging includes the complete IBS preview and the protected Kerygma files', () => {
+  assert.match(stagingScript, /next-preview/);
+  assert.match(stagingScript, /sermon-preview/);
+  assert.match(stagingScript, /cloud-sync\\.js/);
 });
 
 test('preview invitation Edge Function allows only known HTTPS preview callback hosts', () => {

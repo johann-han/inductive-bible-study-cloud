@@ -103,7 +103,7 @@ test('saved visual markup strokes are scaled from the drawing grid into passage 
     { x: 90, y: 300 },
     { x: 810, y: 1200 }
   ]);
-  assert.equal(scaled.width, 3.6);
+  assert.ok(Math.abs(scaled.width - 3.6) < 1e-9);
   assert.deepEqual(stroke.points, [
     { x: 1000, y: 2000 },
     { x: 9000, y: 8000 }

@@ -11,6 +11,7 @@ on:
       - "lib/azure-sql-store.js"
       - "next-app/**"
       - "scripts/build-strongs-occurrences-index.mjs"
+      - "scripts/stage-cloudflare-assets.mjs"
       - "tests/**"
       - "package.json"
       - ".github/workflows/cloudflare-preview-check.yml"
@@ -43,6 +44,9 @@ jobs:
 
       - name: Build permanent preview frontend
         run: npm run build:next
+
+      - name: Stage IBS and Kerygma static assets
+        run: npm run stage:cloudflare
 
       - name: Validate Cloudflare Worker bundle and static assets
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc --outdir .wrangler/cloudflare-preview-dry-run

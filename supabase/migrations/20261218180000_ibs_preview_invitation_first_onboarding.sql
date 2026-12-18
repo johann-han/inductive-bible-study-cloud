@@ -167,6 +167,21 @@ begin
 end;
 $$;
 
+create or replace function private.ibs_preview_has_workspace_access()
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, private, auth
+as $$
+  select public.ibs_preview_is_admin() or exists (
+    select 1
+    from public.ibs_preview_tester_registrations r
+    where r.user_id = auth.uid()
+      and r.status = 'approved'
+  );
+$$;
+
 create or replace function private.ibs_preview_admin_set_tester_status(
   p_registration_id uuid,
   p_status text

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   createAzureSqlStore,
+  createCloudflareSqlConnector,
   getAzureSqlConfig,
   normalizeSermonRow,
   normalizeStudyRow
@@ -117,6 +118,92 @@ test('Azure SQL config enforces TLS and validates host and port', () => {
     () => getAzureSqlConfig({ ...VALID_ENV, AZURE_SQL_PORT: '70000' }),
     /valid TCP port/
   );
+});
+
+test('Cloudflare Workers Azure SQL config uses its DNS-over-HTTPS socket connector only in Workers', () => {
+  const workerConfig = getAzureSqlConfig({
+    ...VALID_ENV,
+    IBS_CLOUDFLARE_WORKERS: 'true'
+  });
+  const nodeConfig = getAzureSqlConfig(VALID_ENV);
+
+  assert.equal(typeof workerConfig.options.connector, 'function');
+  assert.equal(Object.hasOwn(nodeConfig.options, 'connector'), false);
+  assert.equal(workerConfig.options.encrypt, true);
+  assert.equal(workerConfig.options.trustServerCertificate, false);
+});
+
+test('Cloudflare SQL connector resolves the server and connects by IP without dns.lookup', async () => {
+  const { EventEmitter } = require('node:events');
+  const calls = [];
+  class FakeSocket extends EventEmitter {
+    connect(options) {
+      this.connectOptions = options;
+      calls.push(options);
+      queueMicrotask(() => this.emit('connect'));
+      return this;
+    }
+    destroy() {
+      this.destroyed = true;
+      return this;
+    }
+  }
+
+  const connector = createCloudflareSqlConnector({
+    resolve4: async host => {
+      assert.equal(host, VALID_ENV.AZURE_SQL_SERVER);
+      return ['203.0.113.20', '203.0.113.21'];
+    },
+    createSocket: () => new FakeSocket(),
+    isIP: () => 0
+  });
+
+  const socket = await connector(
+    { host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
+    () => { throw new Error('dns.lookup must not be called'); },
+    new AbortController().signal
+  );
+
+  assert.deepEqual(socket.connectOptions, { host: '203.0.113.20', port: 1433 });
+  assert.equal(calls.length, 1);
+  assert.equal(socket.destroyed, undefined);
+});
+
+test('Cloudflare SQL connector retries a failed resolved address before giving up', async () => {
+  const { EventEmitter } = require('node:events');
+  const addresses = [];
+  let created = 0;
+  class FakeSocket extends EventEmitter {
+    constructor() {
+      super();
+      created += 1;
+    }
+    connect(options) {
+      this.connectOptions = options;
+      addresses.push(options.host);
+      queueMicrotask(() => {
+        if (options.host === '203.0.113.20') this.emit('error', new Error('first address unavailable'));
+        else this.emit('connect');
+      });
+      return this;
+    }
+    destroy() { this.destroyed = true; return this; }
+  }
+
+  const connector = createCloudflareSqlConnector({
+    resolve4: async () => ['203.0.113.20', '203.0.113.21'],
+    createSocket: () => new FakeSocket(),
+    isIP: () => 0
+  });
+  const socket = await connector(
+    { host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
+    null,
+    new AbortController().signal
+  );
+
+  assert.deepEqual(addresses, ['203.0.113.20', '203.0.113.21']);
+  assert.equal(created, 2);
+  assert.equal(socket.connectOptions.host, '203.0.113.21');
 });
 
 test('study row validation retains all stage and extra JSON fields', () => {

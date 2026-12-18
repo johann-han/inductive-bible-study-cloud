@@ -199,8 +199,8 @@ begin
   if not public.ibs_preview_is_admin() then
     raise exception 'Administrator access is required.';
   end if;
-  if p_status not in ('invited', 'suspended', 'revoked') then
-    raise exception 'Unsupported tester account status.';
+  if p_status not in ('suspended', 'revoked') then
+    raise exception 'Only suspension or revocation can be applied manually. Invitation and activation states are managed by the secure invitation workflow.';
   end if;
 
   perform 1 from public.ibs_preview_tester_settings where id = true for update;
@@ -214,17 +214,6 @@ begin
   end if;
   if v_registration.status not in ('invited', 'approved', 'suspended', 'revoked') then
     raise exception 'Only an invited or active tester account can be changed here.';
-  end if;
-
-  if p_status = 'invited' and v_registration.status = 'revoked' then
-    select max_testers into v_max
-    from public.ibs_preview_tester_settings where id = true;
-    select count(*) into v_used
-    from public.ibs_preview_tester_registrations
-    where status in ('inviting', 'invited', 'approved', 'suspended');
-    if v_used >= coalesce(v_max, 10) then
-      raise exception 'The ten-person test cohort is full. No additional place can be restored.';
-    end if;
   end if;
 
   update public.ibs_preview_tester_registrations

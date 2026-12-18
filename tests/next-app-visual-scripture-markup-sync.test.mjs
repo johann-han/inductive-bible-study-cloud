@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createVisualMarkupRecord, isVisualMarkupRecord, normalizeVisualMarkupRecords } from '../next-app/src/lib/visual-scripture-markup.mjs';
+import { buildStudySyncPlan } from '../next-app/src/lib/cloud-study-storage.mjs';
+import { cloudRowToStudyRecord, studyRecordToCloudRow } from '../next-app/src/lib/study-records.mjs';
+
+const USER_ID = 'c2c3f02d-0b3c-4e50-94b1-8e50ebc1e099';
+const BOOK = '1 Corinthians';
+const CHAPTER = 9;
+
+function sampleMarkup() {
+  return createVisualMarkupRecord({
+    title: 'Paul adapts his approach',
+    book: BOOK,
+    chapter: CHAPTER,
+    translation: 'BSB',
+    width: 900,
+    height: 1500,
+    fontSize: 18,
+    verses: [
+      { number: 20, text: 'To the Jews I became like a Jew.' },
+      { number: 21, text: 'To those without the law I became like one without the law.' },
+      { number: 22, text: 'To the weak I became weak.' }
+    ],
+    strokes: [
+      { id: 'circle-1', tool: 'circle', color: '#1677d2', width: 38, points: [{ x: 100, y: 220 }, { x: 5000, y: 2500 }], verseNumbers: [20, 21] },
+      { id: 'arrow-1', tool: 'arrow', color: '#1677d2', width: 38, points: [{ x: 900, y: 5000 }, { x: 8000, y: 7600 }], verseNumbers: [21, 22] }
+    ]
+  });
+}
+
+test('visual Scripture markup retains phrase relationships and rejects malformed strokes', () => {
+  const markup = sampleMarkup();
+  assert.equal(isVisualMarkupRecord(markup), true);
+  assert.deepEqual(markup.strokes[1].verseNumbers, [21, 22]);
+  const invalid = { ...markup, strokes: [{ ...markup.strokes[0], color: 'blue' }] };
+  assert.deepEqual(normalizeVisualMarkupRecords([invalid, markup]).map(item => item.id), [markup.id]);
+  assert.throws(() => createVisualMarkupRecord({
+    title: 'Invalid', book: BOOK, chapter: CHAPTER, translation: 'BSB',
+    width: 900, height: 1500, fontSize: 18, verses: markup.verses,
+    strokes: [{ id: 'bad', tool: 'unknown', color: '#1677d2', width: 20, points: [{ x: 11000, y: 4 }], verseNumbers: [20] }]
+  }), /incomplete or exceeds/);
+});
+
+test('visual markup is included in study sync and restored into Active Study metadata', () => {
+  const markup = sampleMarkup();
+  const localDraft = {
+    observe: 'Observation notes',
+    interpret: '',
+    doctrine: '',
+    apply: '',
+    activeStage: 'observe',
+    cloudMetadata: { visualMarkups: [markup] }
+  };
+  const localPlan = buildStudySyncPlan({
+    userId: USER_ID,
+    localDrafts: { [BOOK + '|' + CHAPTER]: localDraft },
+    cloudRows: [],
+    now: '2026-12-18T05:30:00.000Z'
+  });
+  assert.equal(localPlan.conflicts.length, 0);
+  assert.deepEqual(localPlan.rows[0].sections._visualMarkups, [markup]);
+
+  const localRecord = cloudRowToStudyRecord(localPlan.rows[0]);
+  assert.deepEqual(localRecord.visualMarkups, [markup]);
+
+  const cloudPlan = buildStudySyncPlan({
+    userId: USER_ID,
+    localDrafts: {},
+    cloudRows: [localPlan.rows[0]],
+    now: '2026-12-18T05:31:00.000Z'
+  });
+  assert.equal(cloudPlan.conflicts.length, 0);
+  assert.deepEqual(cloudPlan.drafts[BOOK + '|' + CHAPTER].cloudMetadata.visualMarkups, [markup]);
+});
+
+test('cloud study row adapter stores and restores the visual markup JSONB field', () => {
+  const markup = sampleMarkup();
+  const row = studyRecordToCloudRow({
+    book: BOOK,
+    chapter: CHAPTER,
+    sections: { observe: '', interpret: '', doctrine: '', apply: '' },
+    activeSection: 'observe',
+    visualMarkups: [markup]
+  }, USER_ID);
+  assert.deepEqual(row.sections._visualMarkups, [markup]);
+  assert.deepEqual(cloudRowToStudyRecord(row).visualMarkups, [markup]);
+});

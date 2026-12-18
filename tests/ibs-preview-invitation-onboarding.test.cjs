@@ -30,7 +30,7 @@ test('administrator approval uses the isolated server-side invitation function',
 test('preview workspace access is activated only after password authentication and confirmed email', () => {
   assert.match(account, /signInWithPassword\(\{ email: inviteEmail, password: newPassword \}\)/);
   assert.match(account, /action:\s*'activate'/);
-  assert.match(edgeFunction, /hasPasswordAuthentication\\(accessToken, user.id\\)/);
+  assert.match(edgeFunction, /hasPasswordAuthentication\(accessToken, user\.id\)/);
   assert.match(edgeFunction, /email_confirmed_at/);
   assert.match(edgeFunction, /ibs_preview_activate_invited_tester/);
   assert.match(migration, /where r\.user_id = auth\.uid\(\)[\s\S]*?r\.status = 'approved'/);

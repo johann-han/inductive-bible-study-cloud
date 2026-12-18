@@ -775,6 +775,23 @@ const server = http.createServer(async (req, res) => {
         passwordAuthenticated: auth.passwordAuthenticated
       });
     }
+    if (req.method === 'GET' && url.pathname === '/api/cloudflare/kerygma-asset-access') {
+      // This internal route is consumed by the Cloudflare Worker before it
+      // fetches Kerygma files from Workers Static Assets. It is never enabled
+      // on the Render preview or production service.
+      if (process.env.IBS_CLOUDFLARE_WORKERS !== 'true') {
+        return send(res, 404, { error: 'Not found.' });
+      }
+      const auth = await verifySupabaseRequestUser(req, {
+        supabaseUrl: previewConfig.supabaseUrl,
+        supabaseAnonKey: previewConfig.supabaseAnonKey
+      });
+      if (auth.error) return send(res, auth.status || 401, { error: auth.error });
+      if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+        return send(res, 403, { error: 'Kerygma is available to the configured IBS administrator only.' });
+      }
+      return send(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/kerygma/sermon-ai' || url.pathname === '/api/kerygma/bible-passage') {
       const auth = await verifySupabaseRequestUser(req, {
         supabaseUrl: previewConfig.supabaseUrl,

@@ -53,7 +53,7 @@ type AiQuota = {
   neurons_remaining: number;
 };
 
-type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset' };
+type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset'; onInvitationActivated?: (accessToken: string, userId: string) => void };
 
 async function apiRequest<T>(url: string, token?: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -104,7 +104,7 @@ function PasswordField({ label, value, onChange, autoComplete, minLength }: Pass
   </label>;
 }
 
-export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Props) {
+export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvitationActivated }: Props) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [client, setClient] = useState<SupabaseBrowserClient | null>(null);
   const [session, setSession] = useState<SupabaseSession | null>(null);
@@ -419,6 +419,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         if (activationError) throw new Error(activationError.message || 'Your invitation could not be activated.');
         await apiRequest('/api/account/activate', acceptedSession.access_token, { method: 'POST', body: '{}' });
         setSession(acceptedSession);
+        onInvitationActivated?.(acceptedSession.access_token, acceptedSession.user.id);
         setNewPassword('');
         setPasswordSaved(true);
         setNotice('');

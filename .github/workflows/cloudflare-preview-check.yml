@@ -1,0 +1,48 @@
+name: IBS Cloudflare Preview Checks
+
+on:
+  pull_request:
+    branches:
+      - ibs-preview
+    paths:
+      - "cloudflare/**"
+      - "wrangler.jsonc"
+      - "server.js"
+      - "lib/azure-sql-store.js"
+      - "next-app/**"
+      - "scripts/build-strongs-occurrences-index.mjs"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/cloudflare-preview-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-dry-run:
+    name: Build IBS and validate Cloudflare Worker bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run IBS test suite
+        run: npm test
+
+      - name: Build in-app Strong's occurrence index
+        run: npm run build:strongs-occurrences
+
+      - name: Build permanent preview frontend
+        run: npm run build:next
+
+      - name: Validate Cloudflare Worker bundle and static assets
+        run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc --outdir .wrangler/cloudflare-preview-dry-run

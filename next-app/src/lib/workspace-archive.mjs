@@ -2,6 +2,7 @@ import { isWordStudyRecord } from './word-studies.mjs';
 import { SCRIPTURE_MARKUP_TYPES } from './scripture-markup.mjs';
 import { conversationKey } from './ai-guide-storage.mjs';
 import { BIBLE_TRANSLATIONS } from './bible.mjs';
+import { isVisualMarkupRecord } from './visual-scripture-markup.mjs';
 
 const WORKSPACE_ARCHIVE_FORMAT = 'ibs-workspace-archive';
 const WORKSPACE_ARCHIVE_VERSION = 4;
@@ -46,7 +47,10 @@ const STORE_VALIDATORS = {
         record[stage] === undefined || typeof record[stage] === 'string') &&
       (record.activeStage === undefined || ['observe', 'interpret', 'doctrine', 'apply'].includes(record.activeStage)) &&
       isNoteVersionHistory(record.versionHistory) &&
-      isStudyVerseNumbers(record.studyVerseNumbers);
+      isStudyVerseNumbers(record.studyVerseNumbers) &&
+      (record.cloudMetadata === undefined || (isObject(record.cloudMetadata) &&
+        (record.cloudMetadata.visualMarkups === undefined ||
+          (Array.isArray(record.cloudMetadata.visualMarkups) && record.cloudMetadata.visualMarkups.every(isVisualMarkupRecord)))));
   }),
   scriptureMarkup: value => isPassageMap(value, tags => Array.isArray(tags) &&
     tags.every(tag => VALID_TAGS.has(tag))),

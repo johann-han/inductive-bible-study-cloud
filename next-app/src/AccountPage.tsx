@@ -114,6 +114,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [passwordSaved, setPasswordSaved] = useState(false);
   const [fullName, setFullName] = useState('');
   const [ministry, setMinistry] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
@@ -202,6 +203,15 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         setIsAdmin(admin.isAdmin);
         if (!admin.passwordAuthenticated) return;
         if (!admin.isAdmin) {
+          if (config?.previewTesterProgramme) {
+            if (admin.passwordAuthenticated) {
+              const { error: invitationActivationError } = await client.functions.invoke('ibs-preview-registration-admin', {
+                body: { action: 'activate' },
+                headers: { Authorization: 'Bearer ' + session.access_token }
+              });
+              if (invitationActivationError) throw new Error(invitationActivationError.message || 'Tester invitation activation failed.');
+            }
+          }
           await apiRequest('/api/account/activate', session.access_token, { method: 'POST', body: '{}' });
           if (config?.previewTesterProgramme) {
             if (!cancelled) setQuota(null);
@@ -221,7 +231,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
                 maxTesters: preview.maxTesters,
                 seatsUsed: preview.seatsUsed,
                 activeTesters: preview.activeTesters,
-                invitedTesters: 0,
+                invitedTesters: preview.invitedTesters || 0,
                 defaultAiRequestsPerDay: 0,
                 dailyNeuronBudget: 0,
                 testers: []
@@ -335,16 +345,30 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const submitAccessRequest = async () => {
     setWorking(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest<{ message: string }>('/api/access-requests', undefined, {
-        method: 'POST',
-        body: JSON.stringify({
-          fullName,
-          email: email.trim(),
-          churchOrMinistry: ministry,
-          message: requestMessage
-        })
-      });
-      setNotice(result.message || 'Your request has been submitted for review.');
+      let requestMessageText = 'Your request has been submitted for review.';
+      if (config?.previewTesterProgramme) {
+        if (!client) throw new Error('The preview account service is not available.');
+        const { data, error: requestError } = await client.rpc('ibs_preview_submit_registration', {
+          p_email: email.trim().toLowerCase(),
+          p_full_name: fullName.trim(),
+          p_church_or_ministry: ministry.trim() || null,
+          p_message: requestMessage.trim() || null
+        } as never);
+        if (requestError) throw new Error(requestError.message);
+        requestMessageText = (data as { message?: string } | null)?.message || 'Your access request has been submitted.';
+      } else {
+        const result = await apiRequest<{ message: string }>('/api/access-requests', undefined, {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName,
+            email: email.trim(),
+            churchOrMinistry: ministry,
+            message: requestMessage
+          })
+        });
+        requestMessageText = result.message || requestMessageText;
+      }
+      setNotice(requestMessageText);
       setPassword('');
       setRequestMessage('');
     } catch (reason) {
@@ -379,6 +403,28 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     try {
       const result = await client.auth.updateUser({ password: newPassword });
       if (result.error) throw new Error(result.error.message);
+
+      if (recoveryPurpose === 'invite' && config?.previewTesterProgramme) {
+        const inviteEmail = String(result.data.user?.email || session?.user?.email || email).trim().toLowerCase();
+        if (!inviteEmail) throw new Error('Your invitation email could not be identified. Please sign in using the email address to which the invitation was sent.');
+        const signIn = await client.auth.signInWithPassword({ email: inviteEmail, password: newPassword });
+        if (signIn.error || !signIn.data.session?.access_token) {
+          throw new Error('Your password was created, but sign-in could not be completed. Please use the sign-in form with your new password. ' + (signIn.error?.message || ''));
+        }
+        const acceptedSession = signIn.data.session;
+        const { error: activationError } = await client.functions.invoke('ibs-preview-registration-admin', {
+          body: { action: 'activate' },
+          headers: { Authorization: 'Bearer ' + acceptedSession.access_token }
+        });
+        if (activationError) throw new Error(activationError.message || 'Your invitation could not be activated.');
+        await apiRequest('/api/account/activate', acceptedSession.access_token, { method: 'POST', body: '{}' });
+        setSession(acceptedSession);
+        setNewPassword('');
+        setPasswordSaved(true);
+        setNotice('');
+        return;
+      }
+
       const signOutResult = await client.auth.signOut();
       setNewPassword('');
       setMode('login');
@@ -413,12 +459,21 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     try {
       let reviewMessage = '';
       if (config?.previewTesterProgramme && client) {
-        const { data: reviewResult, error: reviewError } = await client.rpc('ibs_preview_admin_review_registration', {
-          p_registration_id: id,
-          p_action: action === 'invite' ? 'approve' : 'decline'
-        } as never);
-        if (reviewError) throw new Error(reviewError.message);
-        reviewMessage = (reviewResult as { message?: string } | null)?.message || 'Registration reviewed.';
+        if (action === 'invite') {
+          const { data: invitationResult, error: invitationError } = await client.functions.invoke('ibs-preview-registration-admin', {
+            body: { action: 'approve', registrationId: id },
+            headers: { Authorization: 'Bearer ' + session.access_token }
+          });
+          if (invitationError) throw new Error(invitationError.message || 'The invitation could not be sent.');
+          reviewMessage = (invitationResult as { message?: string } | null)?.message || 'The invitation has been sent.';
+        } else {
+          const { data: reviewResult, error: reviewError } = await client.rpc('ibs_preview_admin_review_registration', {
+            p_registration_id: id,
+            p_action: 'decline'
+          } as never);
+          if (reviewError) throw new Error(reviewError.message);
+          reviewMessage = (reviewResult as { message?: string } | null)?.message || 'Registration declined.';
+        }
 
         // The approval RPC may already have committed. Treat a later dashboard
         // refresh failure separately so the administrator is not told approval failed.
@@ -432,10 +487,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
           }));
           return;
         }
-        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[]; testers: PreviewTester[] };
+        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; invitedTesters?: number; registrations: RequestRecord[]; testers: PreviewTester[] };
         setDashboard({
           maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
-          activeTesters: preview.activeTesters, invitedTesters: 0,
+          activeTesters: preview.activeTesters, invitedTesters: preview.invitedTesters || 0,
           defaultAiRequestsPerDay: 0, dailyNeuronBudget: 0, testers: []
         });
         setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
@@ -509,10 +564,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         if (updateError) throw new Error(updateError.message);
         const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
         if (dashboardError) throw new Error(dashboardError.message);
-        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[]; testers: PreviewTester[] };
+        const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; invitedTesters?: number; registrations: RequestRecord[]; testers: PreviewTester[] };
         setDashboard({
           maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
-          activeTesters: preview.activeTesters, invitedTesters: 0,
+          activeTesters: preview.activeTesters, invitedTesters: preview.invitedTesters || 0,
           defaultAiRequestsPerDay: 0, dailyNeuronBudget: 0, testers: []
         });
         setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
@@ -567,16 +622,24 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
     {notice && <p className="release-alert release-alert-success" role="status">{notice}</p>}
     {mode === 'recovery' ? <section className="release-card account-auth-card">
       <div className="release-form">
-        <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
-        <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>
-        <PasswordField label="New password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={10}/>
-        <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose === 'invite' ? 'Create account password' : 'Update password'}</button>
+        {passwordSaved ? <>
+          <h2>{recoveryPurpose === 'invite' ? 'Your IBS tester account is active' : 'Password saved successfully'}</h2>
+          <p>{recoveryPurpose === 'invite'
+            ? 'Your password has been created and your tester place is active. Return to the IBS Workspace to begin.'
+            : 'Your password has been saved. You can now sign in with your email address and new password.'}</p>
+          <button className="primary-button" type="button" onClick={() => { setPasswordSaved(false); setMode('login'); }} disabled={working}>Continue</button>
+        </> : <>
+          <h2>{recoveryPurpose === 'invite' ? 'Complete your registration' : 'Choose a new password'}</h2>
+          <p>{session ? 'Create a password for your approved IBS account.' : 'Open the invitation or password-reset link in this same browser to establish a secure session, then choose your password.'}</p>
+          <PasswordField label="New password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={10}/>
+          <button className="primary-button" type="button" onClick={saveNewPassword} disabled={!session || working || newPassword.length < 10}>{working ? 'Saving…' : recoveryPurpose === 'invite' ? 'Create account password' : 'Update password'}</button>
+        </>}
       </div>
     </section> : !session ? <section className="release-card account-auth-card">
       <div className="release-tabs" role="tablist" aria-label="Account actions">
         <button className={mode === 'login' ? 'selected' : ''} type="button" onClick={() => {setMode('login');setError('');}}>Sign in</button>
-        <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>
-        {!config?.previewTesterProgramme && <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>}
+        {!config?.previewTesterProgramme && <button className={mode === 'register' ? 'selected' : ''} type="button" onClick={() => {setMode('register');setError('');}}>Create account</button>}
+        <button className={mode === 'request' ? 'selected' : ''} type="button" onClick={() => {setMode('request');setError('');}}>Request access</button>
         <button className={mode === 'reset' ? 'selected' : ''} type="button" onClick={() => {setMode('reset');setError('');}}>Reset password</button>
       </div>
       {mode === 'register' ? <div className="release-form">
@@ -654,7 +717,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">
         <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>
-        {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Approved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. Only email-confirmed accounts can be approved.</p>}
+        {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Reserved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. {dashboard.invitedTesters} invitation(s) awaiting account activation. Workspace access starts only after the applicant creates a password.</p>}
         {requests.length ? requests.map(item => <article className="admin-request-item" key={item.id}>
           <div><strong>{item.full_name}</strong><span>{item.email}</span><small>{item.church_or_ministry || 'No ministry supplied'} · {new Date(item.created_at).toLocaleDateString()}</small><p>{item.message || 'No message supplied.'}</p></div>
           <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>{working && reviewingRequest?.id === item.id && reviewingRequest.action === 'invite' ? 'Approving…' : config?.previewTesterProgramme ? 'Approve account' : 'Approve account / send invitation'}</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>{working && reviewingRequest?.id === item.id && reviewingRequest.action === 'decline' ? 'Declining…' : 'Decline'}</button></div>
@@ -662,11 +725,11 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         </article>) : <p className="release-empty">There are no pending access requests.</p>}
 
         {config?.previewTesterProgramme && previewTesters.length > 0 && <div className="admin-tester-list">
-          <h3>Approved tester accounts</h3>
+          <h3>Invited and active tester accounts</h3>
           {previewTesters.map(tester => <article className="admin-tester-item" key={tester.id}>
             <div><strong>{tester.email}</strong><small>{tester.status}{tester.activated_at ? ' · approved ' + new Date(tester.activated_at).toLocaleDateString() : ''}</small></div>
             <label>Access status<select aria-label={'Access status for ' + tester.email} value={tester.status} onChange={event => void updateTester(tester.id, { status: event.target.value })} disabled={working}>
-              <option value="approved">Approved</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
+              <option value="invited">Invited — awaiting password setup</option><option value="approved" disabled>Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option>
             </select></label>
           </article>)}
         </div>}

@@ -2084,3 +2084,37 @@
  .tester-invite-row{display:grid;grid-template-columns:minmax(0,1fr)}
  .tester-invite-row button{width:100%}
 }
+
+
+/* Freehand Scripture markup editor and saved study preview. */
+.visual-markup-controls{margin:10px 0 8px;padding:12px 14px;background:#f8faf7;border:1px solid #e3e9e2;border-radius:9px}
+.visual-markup-controls-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.visual-markup-controls-heading>div{display:grid;gap:4px}
+.visual-markup-controls-heading strong{font-size:12px;color:#405849}
+.visual-markup-controls-heading small{font-size:11px;color:#87938a;line-height:1.45}
+.visual-markup-toggle.active{background:#e7f0e7;border-color:#7da18a;color:#245b45}
+.visual-markup-tools{display:flex;align-items:end;flex-wrap:wrap;gap:9px;margin-top:12px;padding-top:11px;border-top:1px solid #e3e9e2}
+.visual-markup-tools label{display:grid;gap:4px;font-size:10px;font-weight:700;color:#68786d}
+.visual-markup-tools select,.visual-markup-tools input:not([type=color]){min-height:34px;border:1px solid #dce5dc;border-radius:6px;background:#fff;padding:6px 8px;color:#33483b;font:inherit;font-size:11px}
+.visual-markup-tools input[type=color]{width:38px;height:34px;padding:2px;border:1px solid #dce5dc;border-radius:6px;background:#fff}
+.visual-markup-tools .visual-markup-title{flex:1 1 210px;min-width:150px}
+.visual-markup-tools .visual-markup-title input{width:100%}
+.visual-markup-instruction{flex:1 1 100%;font-size:10px;color:#87938a}
+.visual-markup-stage{position:relative;display:block;width:100%;min-width:0}
+.visual-markup-overlay{position:absolute;inset:0;z-index:8;width:100%;height:100%;overflow:visible;pointer-events:none}
+.visual-markup-overlay.drawing{pointer-events:auto;cursor:crosshair;touch-action:none}
+.visual-markup-overlay.drawing path,.visual-markup-overlay.drawing ellipse{pointer-events:stroke}
+.visual-markup-card{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fbfcfa}
+.visual-markup-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.visual-markup-card-heading>div{display:grid;gap:4px;min-width:0}
+.visual-markup-card-heading strong{font-size:13px;color:var(--green-dark);overflow-wrap:anywhere}
+.visual-markup-card-heading span,.visual-markup-card-heading time{font-size:10px;color:var(--muted)}
+.visual-markup-preview{width:100%;max-height:420px;overflow:auto;border:1px solid #e3e9e2;border-radius:7px;background:#fff}
+.visual-markup-preview svg{display:block;width:100%;height:auto;min-height:100px}
+.visual-markup-card-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:9px}
+.visual-markup-delete{color:#8b4b43}
+.visual-markup-cards{display:grid;gap:12px}
+@media(max-width:560px){.visual-markup-controls{padding:10px}.visual-markup-controls-heading{align-items:flex-start;flex-direction:column}.visual-markup-tools{align-items:stretch}.visual-markup-tools label{flex:1 1 30%}.visual-markup-tools .visual-markup-title{flex:1 1 100%}.visual-markup-tools .primary-button{width:100%}.visual-markup-card-heading{flex-direction:column;gap:4px}.visual-markup-card-actions{align-items:flex-start;flex-direction:column}}
+/* Keep visual Scripture markup controls accessible while reading long passages. */
+.visual-markup-controls{position:sticky;top:78px;z-index:12;background:rgba(248,250,247,.98);box-shadow:0 5px 18px rgba(28,58,43,.12);backdrop-filter:blur(10px)}
+@media(max-width:560px){.visual-markup-controls{top:68px}}

@@ -8,6 +8,9 @@ import AccountPage from './AccountPage';
 import FeedbackPage from './FeedbackPage';
 import AiStudyGuidePage from './AiStudyGuidePage';
 import GlobalSearchPage from './GlobalSearchPage';
+import { VisualMarkupEditor, VisualMarkupCard } from './VisualScriptureMarkup';
+import type { VisualMarkupRecord } from './lib/visual-scripture-markup.mjs';
+import { normalizeVisualMarkupRecords } from './lib/visual-scripture-markup.mjs';
 import { conversationKey, listUserConversations, readLastWorkspaceView, writeLastWorkspaceView } from './lib/ai-guide-storage.mjs';
 import type { AiGuideConversationArchiveRecord } from './lib/ai-guide-storage.mjs';
 import {
@@ -747,6 +750,7 @@ function WorkspaceApp() {
   const earlierStageEvidence = useMemo(() => getPreviewStageEvidence(notesByStage, stage), [notesByStage, stage]);
   const stagesWithNotes = useMemo(() => new Set(getPreviewWrittenStages(notesByStage)), [notesByStage]);
   const wordCount = useMemo(() => note.trim() ? note.trim().split(/\s+/).length : 0, [note]);
+  const passageVisualMarkups = normalizeVisualMarkupRecords(notesByStage.cloudMetadata?.visualMarkups);
   const passageObservations = useMemo(() => listPassageObservations({
     passageKey: passageDraftKey,
     verses: bible?.verses || [],
@@ -1930,6 +1934,39 @@ function WorkspaceApp() {
     setShowFullChapterInStudy(false);
   };
 
+  const saveVisualMarkup = (record: VisualMarkupRecord) => {
+    setDraftsByPassage(previous => {
+      const currentDraft = { ...emptyNotes, ...(previous[passageDraftKey] || {}) };
+      const withHistory = appendStudyNoteVersionSnapshot(currentDraft);
+      const metadata = currentDraft.cloudMetadata && typeof currentDraft.cloudMetadata === 'object' && !Array.isArray(currentDraft.cloudMetadata) ? { ...currentDraft.cloudMetadata } : {};
+      const markups = normalizeVisualMarkupRecords(metadata.visualMarkups);
+      return { ...previous, [passageDraftKey]: { ...withHistory, activeStage: 'observe', cloudMetadata: { ...metadata, visualMarkups: [...markups, record].slice(-40) } };
+    });
+    setStage('observe');
+    setView('study');
+    setReaderNotice('Visual markup saved to the Observation stage of ' + book + ' ' + chapter + '.');
+  };
+
+  const removeVisualMarkup = (markupId: string) => {
+    setDraftsByPassage(previous => {
+      const currentDraft = { ...emptyNotes, ...(previous[passageDraftKey] || {}) };
+      const withHistory = appendStudyNoteVersionSnapshot(currentDraft);
+      const metadata = currentDraft.cloudMetadata && typeof currentDraft.cloudMetadata === 'object' && !Array.isArray(currentDraft.cloudMetadata) ? { ...currentDraft.cloudMetadata } : {};
+      const markups = normalizeVisualMarkupRecords(metadata.visualMarkups).filter(item => item.id !== markupId);
+      if (markups.length) metadata.visualMarkups = markups;
+      else delete metadata.visualMarkups;
+      return { ...previous, [passageDraftKey]: { ...withHistory, cloudMetadata: metadata } };
+    });
+  };
+
+  const openVisualMarkupPassage = (record: VisualMarkupRecord) => {
+    setBook(record.book);
+    setChapter(record.chapter);
+    setTranslation(record.translation);
+    setView('reader');
+    setReaderNotice('Opened ' + record.book + ' ' + record.chapter + ' for review of its saved visual markup.');
+  };
+
   const addVerseAsObservation = () => {
     if (!selectedVerseRecords.length) return;
     const existing = notesByStage.observe || '';
@@ -2653,6 +2690,14 @@ function WorkspaceApp() {
               <button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible reader to mark the text</button>
             </div>}
           </section>}
+          {stage === 'observe' && <section className="observations-made-panel visual-markups-study-panel" aria-label="Saved visual passage markups">
+            <div className="observations-made-heading">
+              <div><span className="eyebrow">VISUAL SCRIPTURE MARKUP</span><h3>Passage diagrams and connections</h3><p>Drawn circles, underlines and arrows saved from Bible Reader. Each item remains attached to this study and is included in cloud sync and workspace backup.</p></div>
+              <span className="observations-made-count">{passageVisualMarkups.length} saved</span>
+            </div>
+            {passageVisualMarkups.length ? <div className="visual-markup-cards">{passageVisualMarkups.map(record => <VisualMarkupCard key={record.id} record={record} onOpen={() => openVisualMarkupPassage(record)} onDelete={() => removeVisualMarkup(record.id)} />)}</div>
+              : <div className="observations-made-empty"><p>No visual passage diagrams have been added to this study.</p><p>Use the drawing tools in Bible Reader to circle, underline or connect significant phrases, then save the result here.</p><button type="button" className="outline-button" onClick={() => setView('reader')}>Open Bible Reader</button></div>}
+          </section>}
           {earlierStageEvidence.length > 0 && <div className="evidence-strip"><div><i className="evidence-dot"/>Earlier-stage notes available</div><button className="text-button" type="button" onClick={() => setShowEvidence(v=>!v)}>{showEvidence ? 'Hide' : 'Review'}</button></div>}
           {showEvidence && <div className="guidance-content">{earlierStageEvidence.map(item => <p key={item.stage}><strong>{stages.find(stageItem => stageItem.id === item.stage)?.label || item.stage}:</strong> {item.text}</p>)}</div>}
           <details className="advanced-study-tools">
@@ -2962,6 +3007,7 @@ function WorkspaceApp() {
               </aside>}
               <div className="reader-content-main">
                 <p className="verse-selection-hint">Click verses to add or remove them. Hold Shift and click another verse to select the entire passage between them.</p>
+            <VisualMarkupEditor book={book} chapter={chapter} translation={translation} verses={bible?.verses || []} fontSize={fontSize} onSave={saveVisualMarkup}>
             <div className="verse-list" style={{fontSize, ...Object.fromEntries(SCRIPTURE_MARKUP_TYPES.map(type => ['--markup-'+type.id, markupColors[type.id]])) as React.CSSProperties}} aria-live="polite" aria-label="Bible verses. Click to select individual verses; Shift-click another verse to select a continuous passage.">
               {loadingBible && <div className="reader-message" role="status">Loading {book} {chapter}…</div>}
               {!loadingBible && bibleError && <div className="reader-error" role="alert"><strong>Scripture could not be loaded.</strong><p>{bibleError}</p><button className="outline-button" type="button" onClick={() => setReaderReload(value => value + 1)}>Try again</button></div>}
@@ -2982,6 +3028,7 @@ function WorkspaceApp() {
               })}
               {!loadingBible && !bibleError && !bible?.verses.length && <div className="reader-message">No verse text was returned for this passage.</div>}
             </div>
+            </VisualMarkupEditor>
             {selectedVerseNumbers.length > 0 && selectedVerseRecords.length > 0 && <div className="verse-action-dock" aria-label="Actions for selected verses">
               <div className="verse-action-context"><div className="verse-action-context-heading"><span className="eyebrow">{selectedVerseRecords.length === 1 ? 'SELECTED VERSE' : 'SELECTED VERSES · ' + selectedVerseRecords.length}</span><button type="button" className="text-button clear-verse-selection" onClick={() => {setSelectedVerseNumbers([]);verseSelectionAnchorRef.current=null;setShowAddToStudy(false);setReaderNotice('Verse selection cleared.');}} aria-label="Clear selected verses">Clear selection ×</button></div><strong>{selectedVerseCitation}</strong><span>{selectedVerseRecords.map(item => item.text).join(' ')}</span></div>
               <div className="verse-action-buttons">

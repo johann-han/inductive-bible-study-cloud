@@ -26,6 +26,46 @@ function makeId() {
     : 'stroke-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
 }
 
+function captureVerseLayouts(container: HTMLElement, expectedVerses: BibleVerse[]): Array<{
+  number: number;
+  numberX: number; numberY: number; numberWidth: number; numberHeight: number;
+  textX: number; textY: number; textWidth: number; textHeight: number;
+  textFontSize: number; textLineHeight: number;
+}> {
+  const stageRect = container.getBoundingClientRect();
+  const rows = Array.from(container.querySelectorAll<HTMLElement>('.verse[data-verse-number]'));
+  const layouts = rows.map(row => {
+    const numberElement = row.querySelector<HTMLElement>('.verse-number');
+    const textElement = row.querySelector<HTMLElement>('p');
+    if (!numberElement || !textElement) return null;
+    const numberRect = numberElement.getBoundingClientRect();
+    const textRect = textElement.getBoundingClientRect();
+    const textStyle = window.getComputedStyle(textElement);
+    const fontSize = Number.parseFloat(textStyle.fontSize);
+    const lineHeightValue = Number.parseFloat(textStyle.lineHeight);
+    const textLineHeight = Number.isFinite(lineHeightValue) ? lineHeightValue : fontSize * 1.85;
+    const round = (value: number) => Math.round(value * 100) / 100;
+    return {
+      number: Number(row.dataset.verseNumber),
+      numberX: round(numberRect.left - stageRect.left),
+      numberY: round(numberRect.top - stageRect.top),
+      numberWidth: round(numberRect.width),
+      numberHeight: round(numberRect.height),
+      textX: round(textRect.left - stageRect.left),
+      textY: round(textRect.top - stageRect.top),
+      textWidth: round(textRect.width),
+      textHeight: round(textRect.height),
+      textFontSize: round(fontSize),
+      textLineHeight: round(textLineHeight)
+    };
+  }).filter((layout): layout is NonNullable<typeof layout> => layout !== null);
+  if (layouts.length !== expectedVerses.length ||
+      layouts.some((layout, index) => layout.number !== expectedVerses[index]?.number)) {
+    throw new Error('The Bible Reader verse layout could not be captured completely. Reload the passage and try saving again.');
+  }
+  return layouts;
+}
+
 function strokePath(points: VisualMarkupPoint[]) {
   if (!points.length) return '';
   return points.map((point, index) => (index ? 'L' : 'M') + point.x + ' ' + point.y).join(' ');
@@ -64,9 +104,11 @@ export function VisualMarkupEditor({ book, chapter, translation, verses, fontSiz
     if (!container) return;
     const measure = () => {
       const rect = container.getBoundingClientRect();
+      // The SVG drawing layer is stretched to this exact rendered rectangle.
+      // Save the same dimensions used by pointer coordinates, not scrollHeight.
       setCanvasSize({
         width: Math.max(100, Math.round(rect.width)),
-        height: Math.max(100, Math.round(container.scrollHeight))
+        height: Math.max(100, Math.round(rect.height))
       });
     };
     measure();
@@ -156,11 +198,17 @@ export function VisualMarkupEditor({ book, chapter, translation, verses, fontSiz
 
   const save = () => {
     try {
+      const container = containerRef.current;
+      if (!container) throw new Error('The Bible Reader passage is not ready to be saved.');
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(100, Math.round(rect.width));
+      const height = Math.max(100, Math.round(rect.height));
+      const verseLayouts = captureVerseLayouts(container, verses);
       const record = createVisualMarkupRecord({
         title: title.trim() || book + ' ' + chapter + ' · Visual markup',
-        book, chapter, translation, width: canvasSize.width,
-        height: canvasSize.height, fontSize,
+        book, chapter, translation, width, height, fontSize,
         verses: verses.map(verse => ({ number: verse.number, text: verse.text })),
+        verseLayouts,
         strokes
       });
       onSave(record);
@@ -230,11 +278,22 @@ export function VisualMarkupCard({ record, onOpen, onDelete }: {
       <svg viewBox={'0 0 ' + record.width + ' ' + record.height} preserveAspectRatio="xMidYMin meet" role="img" aria-label={'Saved visual markup for ' + record.book + ' ' + record.chapter}>
         <defs><marker id={markerId} markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L6,3 z" fill="#1677d2" /></marker></defs>
         <foreignObject x="0" y="0" width={record.width} height={record.height}>
-          <div style={{ boxSizing: 'border-box', width: record.width + 'px', minHeight: record.height + 'px', padding: '8px 0', background: '#fff', color: '#28362e', fontFamily: 'Libre Baskerville, Georgia, serif', fontSize: record.fontSize + 'px' }}>
-            {record.verses.map(verse => <div key={verse.number} style={{ display: 'grid', gridTemplateColumns: '28px 1fr', gap: '12px', alignItems: 'start', padding: '10px 9px', lineHeight: 1.75 }}>
-              <span style={{ color: '#a17a40', font: '700 12px Georgia, serif', textAlign: 'right', paddingTop: '4px' }}>{verse.number}</span>
-              <p style={{ margin: 0, lineHeight: 1.85, fontFamily: 'Libre Baskerville, Georgia, serif' }}>{verse.text}</p>
-            </div>)}
+          <div style={{ position: 'relative', boxSizing: 'border-box', width: record.width + 'px', height: record.height + 'px', overflow: 'hidden', background: '#fff', color: '#28362e', fontFamily: 'Libre Baskerville, Georgia, serif', fontSize: record.fontSize + 'px' }}>
+            {record.verseLayouts
+              ? record.verses.map(verse => {
+                  const layout = record.verseLayouts?.find(item => item.number === verse.number);
+                  if (!layout) return null;
+                  return <div key={verse.number}>
+                    <span style={{ position: 'absolute', left: layout.numberX + 'px', top: layout.numberY + 'px', width: layout.numberWidth + 'px', height: layout.numberHeight + 'px', boxSizing: 'border-box', display: 'block', paddingTop: '4px', color: '#a17a40', fontFamily: 'DM Sans, Arial, sans-serif', fontSize: '12px', fontWeight: 700, lineHeight: 1.4, textAlign: 'right' }}>{verse.number}</span>
+                    <p style={{ position: 'absolute', left: layout.textX + 'px', top: layout.textY + 'px', width: layout.textWidth + 'px', height: layout.textHeight + 'px', boxSizing: 'border-box', margin: 0, color: '#28362e', fontFamily: 'Libre Baskerville, Georgia, serif', fontSize: layout.textFontSize + 'px', lineHeight: layout.textLineHeight + 'px', whiteSpace: 'normal', overflowWrap: 'normal', wordBreak: 'normal' }}>{verse.text}</p>
+                  </div>;
+                })
+              : <div className="verse-list visual-markup-legacy-layout" style={{ position: 'relative', width: record.width + 'px', height: record.height + 'px', fontSize: record.fontSize + 'px' }}>
+                  {record.verses.map(verse => <div key={verse.number} className="verse">
+                    <span className="verse-number">{verse.number}</span>
+                    <p>{verse.text}</p>
+                  </div>)}
+                </div>}
           </div>
         </foreignObject>
         {previewStrokes.map(stroke => renderStroke(stroke, stroke.id, markerId))}

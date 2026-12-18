@@ -47,6 +47,15 @@ test('Cloudflare Worker delegates API requests to the existing Node server and r
   assert.match(serverSource, /module\.exports = \{ server \}/);
 });
 
+test('Cloudflare Worker sets its runtime flag before importing the Node server', () => {
+  const runtimeFlag = workerSource.indexOf('process.env.IBS_CLOUDFLARE_WORKERS = "true"');
+  const serverImport = workerSource.indexOf('await import("../server.js")');
+  assert.ok(runtimeFlag >= 0, 'Worker runtime flag must be set');
+  assert.ok(serverImport > runtimeFlag, 'Node server must be dynamically imported after the runtime flag');
+  assert.doesNotMatch(workerSource, /import\s+ibsServerModule\s+from\s+["']\.\.\/server\.js["']/,
+    'Static server import would evaluate before the runtime flag is set');
+});
+
 test('Cloudflare Workers skip Node filesystem-only environment and static-file paths', () => {
   const loadEnvStart = serverSource.indexOf('function loadEnv() {');
   const loadEnvDirname = serverSource.indexOf("path.join(__dirname, '.env')", loadEnvStart);

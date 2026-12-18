@@ -1,5 +1,11 @@
 import { httpServerHandler } from "cloudflare:node";
-import ibsServerModule from "../server.js";
+
+// Cloudflare Workers provides bindings on each request, not during ESM module
+// initialization. Set the runtime flag before loading the CommonJS server so
+// its .env loader never evaluates the Node-only __dirname path.
+process.env.IBS_CLOUDFLARE_WORKERS = "true";
+
+const { default: ibsServerModule } = await import("../server.js");
 
 const server = ibsServerModule && ibsServerModule.server;
 if (!server) {

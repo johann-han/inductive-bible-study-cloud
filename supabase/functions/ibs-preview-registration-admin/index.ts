@@ -7,8 +7,30 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
-const inviteRedirectUrl =
-  "https://ibs-preview.onrender.com/next-preview?ibs_auth=invite";
+const DEFAULT_INVITE_REDIRECT_ORIGIN = "https://ibs-preview.onrender.com";
+
+function getInviteRedirectUrl(): string {
+  const configuredOrigin = String(Deno.env.get("IBS_PREVIEW_AUTH_REDIRECT_ORIGIN") || "").trim();
+  if (!configuredOrigin) {
+    return DEFAULT_INVITE_REDIRECT_ORIGIN + "/next-preview?ibs_auth=invite";
+  }
+
+  try {
+    const parsed = new URL(configuredOrigin);
+    const allowedHost = parsed.hostname === "ibs-preview.onrender.com" ||
+      parsed.hostname.endsWith(".workers.dev");
+    if (parsed.protocol !== "https:" || !allowedHost ||
+        parsed.username || parsed.password || parsed.search || parsed.hash ||
+        (parsed.pathname !== "/" && parsed.pathname !== "")) {
+      console.error("IBS preview invite redirect origin was rejected by the allowlist.");
+      return DEFAULT_INVITE_REDIRECT_ORIGIN + "/next-preview?ibs_auth=invite";
+    }
+    return parsed.origin + "/next-preview?ibs_auth=invite";
+  } catch {
+    console.error("IBS preview invite redirect origin was invalid.");
+    return DEFAULT_INVITE_REDIRECT_ORIGIN + "/next-preview?ibs_auth=invite";
+  }
+}
 
 function json(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
@@ -143,7 +165,7 @@ Deno.serve(async (request: Request) => {
       const { data: inviteResult, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(
         normalizedEmail,
         {
-          redirectTo: inviteRedirectUrl,
+          redirectTo: getInviteRedirectUrl(),
           data: { full_name: registration.full_name },
         },
       );

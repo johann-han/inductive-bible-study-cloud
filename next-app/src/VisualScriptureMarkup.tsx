@@ -103,11 +103,11 @@ export function VisualMarkupEditor({ book, chapter, translation, verses, fontSiz
     const rows = Array.from(container.querySelectorAll<HTMLElement>('.verse[data-verse-number]'));
     if (!rows.length) return [];
     let best: { number: number; distance: number } | null = null;
-    rows.forEach(row => {
+    for (const row of rows) {
       const rect = row.getBoundingClientRect();
       const distance = clientY < rect.top ? rect.top - clientY : clientY > rect.bottom ? clientY - rect.bottom : 0;
       if (!best || distance < best.distance) best = { number: Number(row.dataset.verseNumber), distance };
-    });
+    }
     return best && Number.isInteger(best.number) && best.number > 0 ? [best.number] : [];
   };
 

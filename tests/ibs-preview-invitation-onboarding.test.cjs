@@ -44,7 +44,8 @@ test('invited places count against capacity but do not count as active testers',
 });
 
 test('administrator status controls cannot manually activate an unaccepted invitation', () => {
-  assert.match(migration, /if p_status not in \('invited', 'suspended', 'revoked'\)/);
+  assert.match(migration, /if p_status not in \('suspended', 'revoked'\)/);
+  assert.match(account, /<option value="invited" disabled>Invited — awaiting password setup<\\/option>/);
   assert.match(migration, /Use the secure invitation workflow to approve a registration/);
 });
 

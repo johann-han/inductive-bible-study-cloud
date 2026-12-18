@@ -206,6 +206,16 @@ test('Cloudflare SQL connector retries a failed resolved address before giving u
   assert.equal(socket.connectOptions.host, '203.0.113.21');
 });
 
+test('preview SQL diagnostics select Workers DNS resolution without changing Render diagnostics', () => {
+  const source = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'server.js'),
+    'utf8'
+  );
+  assert.match(source, /process\.env\.IBS_CLOUDFLARE_WORKERS === 'true'/);
+  assert.match(source, /dns\.resolve4\(host\)/);
+  assert.match(source, /dns\.lookup\(host, \{ all: true, verbatim: true \}\)/);
+});
+
 test('study row validation retains all stage and extra JSON fields', () => {
   const normalized = normalizeStudyRow({
     user_id: OTHER_ID,

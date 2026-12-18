@@ -229,7 +229,7 @@ export function VisualMarkupCard({ record, onOpen, onDelete }: {
       <svg viewBox={'0 0 ' + record.width + ' ' + record.height} preserveAspectRatio="xMidYMin meet" role="img" aria-label={'Saved visual markup for ' + record.book + ' ' + record.chapter}>
         <defs><marker id={markerId} markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L6,3 z" fill="#1677d2" /></marker></defs>
         <foreignObject x="0" y="0" width={record.width} height={record.height}>
-          <div xmlns="http://www.w3.org/1999/xhtml" style={{ boxSizing: 'border-box', width: record.width + 'px', minHeight: record.height + 'px', padding: '8px 0', background: '#fff', color: '#28362e', fontFamily: 'Libre Baskerville, Georgia, serif', fontSize: record.fontSize + 'px' }}>
+          <div style={{ boxSizing: 'border-box', width: record.width + 'px', minHeight: record.height + 'px', padding: '8px 0', background: '#fff', color: '#28362e', fontFamily: 'Libre Baskerville, Georgia, serif', fontSize: record.fontSize + 'px' }}>
             {record.verses.map(verse => <div key={verse.number} style={{ display: 'grid', gridTemplateColumns: '28px 1fr', gap: '12px', alignItems: 'start', padding: '10px 9px', lineHeight: 1.75 }}>
               <span style={{ color: '#a17a40', font: '700 12px Georgia, serif', textAlign: 'right', paddingTop: '4px' }}>{verse.number}</span>
               <p style={{ margin: 0, lineHeight: 1.85, fontFamily: 'Libre Baskerville, Georgia, serif' }}>{verse.text}</p>

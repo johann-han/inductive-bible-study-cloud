@@ -168,7 +168,8 @@ test('server selects preview credentials for preview storage and does not use th
   assert.match(source, /verifySupabaseRequestUser\(req, IS_PULL_REQUEST_PREVIEW \? \{/);
   assert.match(source, /supabaseUrl: previewConfig\.supabaseUrl/);
   assert.match(source, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
-  assert.match(source, /getAzureSqlStore\(IS_PULL_REQUEST_PREVIEW \? previewConfig\.sqlEnv : process\.env\)/);
+  assert.match(source, /getAzureSqlStore\(IS_PULL_REQUEST_PREVIEW \? getPreviewAzureSqlStoreEnv\(previewConfig\) : process\.env\)/);
+  assert.match(source, /IBS_CLOUDFLARE_WORKERS: process\.env\.IBS_CLOUDFLARE_WORKERS/);
   assert.match(source, /const storageProvider = IS_PULL_REQUEST_PREVIEW\s*\?\s*'azure_sql'\s*:\s*IS_NEXT_APP_PRODUCTION/);
   assert.match(source, /process\.env\.IBS_AZURE_SQL_ENABLED === 'true' \? 'azure_sql' : 'disabled'/);
 });

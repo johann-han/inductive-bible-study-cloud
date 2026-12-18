@@ -48,11 +48,12 @@ test('Cloudflare Worker delegates API requests to the existing Node server and r
 test('Cloudflare staging includes the complete IBS preview and the protected Kerygma files', () => {
   assert.match(stagingScript, /next-preview/);
   assert.match(stagingScript, /sermon-preview/);
-  assert.match(stagingScript, /cloud-sync\\.js/);
+  assert.match(stagingScript, /cloud-sync\.js/);
 });
 
 test('preview invitation Edge Function allows only known HTTPS preview callback hosts', () => {
   assert.match(inviteFunction, /IBS_PREVIEW_AUTH_REDIRECT_ORIGIN/);
+  assert.match(inviteFunction, /startsWith\("ibs-preview-cloudflare\."\)/);
   assert.match(inviteFunction, /parsed\.hostname\.endsWith\("\.workers\.dev"\)/);
   assert.match(inviteFunction, /parsed\.protocol !== "https:"/);
   assert.match(inviteFunction, /DEFAULT_INVITE_REDIRECT_ORIGIN/);

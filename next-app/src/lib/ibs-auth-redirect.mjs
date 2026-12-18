@@ -11,7 +11,7 @@ export const IBS_PREVIEW_AUTH_REDIRECT_URL =
 function getPreviewRedirectBase(origin) {
   try {
     const current = new URL(String(origin || ''));
-    if (current.protocol === 'https:' && current.hostname.endsWith('.workers.dev')) {
+    if (current.protocol === 'https:' && current.hostname.startsWith('ibs-preview-cloudflare.') && current.hostname.endsWith('.workers.dev')) {
       return new URL('/next-preview', current.origin);
     }
   } catch (_) {

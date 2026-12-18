@@ -125,6 +125,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
   const [dashboard, setDashboard] = useState<TesterDashboard | null>(null);
   const [previewTesters, setPreviewTesters] = useState<PreviewTester[]>([]);
   const [requests, setRequests] = useState<RequestRecord[]>([]);
+  const [requestFeedback, setRequestFeedback] = useState<Record<string, { kind: 'error' | 'success'; message: string }>>({});
+  const [reviewingRequest, setReviewingRequest] = useState<{ id: string; action: 'invite' | 'decline' } | null>(null);
   const [feedback, setFeedback] = useState<FeedbackRecord[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
   const [maxTestersValue, setMaxTestersValue] = useState(10);
@@ -402,16 +404,34 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
 
   const reviewRequest = async (id: string, action: 'invite' | 'decline') => {
     if (!session) return;
-    setWorking(true); setError(''); setNotice('');
+    setWorking(true); setReviewingRequest({ id, action }); setError(''); setNotice('');
+    setRequestFeedback(current => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
     try {
+      let reviewMessage = '';
       if (config?.previewTesterProgramme && client) {
         const { data: reviewResult, error: reviewError } = await client.rpc('ibs_preview_admin_review_registration', {
           p_registration_id: id,
           p_action: action === 'invite' ? 'approve' : 'decline'
         } as never);
         if (reviewError) throw new Error(reviewError.message);
+        reviewMessage = (reviewResult as { message?: string } | null)?.message || 'Registration reviewed.';
+
+        // The approval RPC may already have committed. Treat a later dashboard
+        // refresh failure separately so the administrator is not told approval failed.
         const { data, error: dashboardError } = await client.rpc('ibs_preview_admin_dashboard');
-        if (dashboardError) throw new Error(dashboardError.message);
+        if (dashboardError) {
+          const message = reviewMessage + ' The action completed, but the registration list could not be refreshed. Reload this page to verify the updated status.';
+          setNotice(message);
+          setRequestFeedback(current => ({
+            ...current,
+            [id]: { kind: 'success', message: 'The action completed. The list could not be refreshed; reload this page to confirm the updated status.' }
+          }));
+          return;
+        }
         const preview = data as { maxTesters: number; seatsUsed: number; activeTesters: number; registrations: RequestRecord[]; testers: PreviewTester[] };
         setDashboard({
           maxTesters: preview.maxTesters, seatsUsed: preview.seatsUsed,
@@ -420,20 +440,41 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         });
         setRequests((preview.registrations || []).filter(item => item.status === 'pending'));
         setPreviewTesters(preview.testers || []);
-        setNotice((reviewResult as { message?: string } | null)?.message || 'Registration reviewed.');
+        setNotice(reviewMessage);
       } else {
         const result = await apiRequest<{ message: string }>('/api/admin/access-requests/' + id + '/' + action, session.access_token, { method: 'POST', body: '{}' });
-        setNotice(result.message);
-        const [overview, pending] = await Promise.all([
+        reviewMessage = result.message || 'The request has been reviewed.';
+
+        // Refresh the queue and dashboard independently. If only one read fails,
+        // keep the successful result from the other instead of leaving stale state.
+        const [overviewResult, pendingResult] = await Promise.allSettled([
           apiRequest<{ dashboard: TesterDashboard }>('/api/admin/tester-dashboard', session.access_token),
           apiRequest<{ requests: RequestRecord[] }>('/api/admin/access-requests', session.access_token)
         ]);
-        setDashboard(overview.dashboard);
-        setRequests(pending.requests);
+        if (overviewResult.status === 'fulfilled') setDashboard(overviewResult.value.dashboard);
+        if (pendingResult.status === 'fulfilled') setRequests(pendingResult.value.requests);
+
+        const refreshFailed = overviewResult.status === 'rejected' || pendingResult.status === 'rejected';
+        if (refreshFailed) {
+          const message = reviewMessage + ' The approval succeeded, but the administrator view could not fully refresh. Reload this page to confirm the latest status.';
+          setNotice(message);
+          if (pendingResult.status === 'rejected') {
+            setRequestFeedback(current => ({
+              ...current,
+              [id]: { kind: 'success', message: 'The action completed. The pending list could not be refreshed; reload this page to confirm the updated status.' }
+            }));
+          }
+        } else {
+          setNotice(reviewMessage);
+        }
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The request could not be reviewed.');
-    } finally { setWorking(false); }
+      const message = reason instanceof Error ? reason.message : 'The request could not be reviewed.';
+      setRequestFeedback(current => ({ ...current, [id]: { kind: 'error', message } }));
+    } finally {
+      setWorking(false);
+      setReviewingRequest(null);
+    }
   };
 
   const saveTesterSettings = async () => {
@@ -616,7 +657,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose }: Prop
         {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Approved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. Only email-confirmed accounts can be approved.</p>}
         {requests.length ? requests.map(item => <article className="admin-request-item" key={item.id}>
           <div><strong>{item.full_name}</strong><span>{item.email}</span><small>{item.church_or_ministry || 'No ministry supplied'} · {new Date(item.created_at).toLocaleDateString()}</small><p>{item.message || 'No message supplied.'}</p></div>
-          <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>{config?.previewTesterProgramme ? 'Approve account' : 'Approve account / send invitation'}</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>Decline</button></div>
+          <div className="admin-request-actions"><button type="button" className="primary-button" onClick={() => reviewRequest(item.id, 'invite')} disabled={working || !!dashboard && dashboard.seatsUsed >= dashboard.maxTesters}>{working && reviewingRequest?.id === item.id && reviewingRequest.action === 'invite' ? 'Approving…' : config?.previewTesterProgramme ? 'Approve account' : 'Approve account / send invitation'}</button><button type="button" className="outline-button" onClick={() => reviewRequest(item.id, 'decline')} disabled={working}>{working && reviewingRequest?.id === item.id && reviewingRequest.action === 'decline' ? 'Declining…' : 'Decline'}</button></div>
+          {requestFeedback[item.id] && <p className={`release-alert ${requestFeedback[item.id].kind === 'error' ? 'release-alert-error' : 'release-alert-success'}`} role={requestFeedback[item.id].kind === 'error' ? 'alert' : 'status'}>{requestFeedback[item.id].message}</p>}
         </article>) : <p className="release-empty">There are no pending access requests.</p>}
 
         {config?.previewTesterProgramme && previewTesters.length > 0 && <div className="admin-tester-list">

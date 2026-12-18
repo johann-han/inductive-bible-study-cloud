@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-'use strict';
+import path from 'node:path';
+import { cp, copyFile, mkdir, rm, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
-const path = require('node:path');
-const { cp, copyFile, mkdir, rm, stat } = require('node:fs/promises');
-
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT = path.join(ROOT, 'cloudflare', 'public');
 
 async function assertFile(filePath, label) {

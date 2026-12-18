@@ -8,6 +8,7 @@ const path = require('node:path');
 const account = fs.readFileSync(path.join(__dirname, '..', 'next-app/src/AccountPage.tsx'), 'utf8');
 const edgeFunction = fs.readFileSync(path.join(__dirname, '..', 'supabase/functions/ibs-preview-registration-admin/index.ts'), 'utf8');
 const migration = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261218180000_ibs_preview_invitation_first_onboarding.sql'), 'utf8');
+const grants = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261218170000_ibs_preview_registration_service_role_select.sql'), 'utf8');
 
 test('preview applicants request access without creating an authentication account', () => {
   assert.match(account, /config\?\.previewTesterProgramme && client/);
@@ -58,4 +59,10 @@ test('invitation password completion releases the outer IBS recovery gate for ac
   assert.match(appSource, /recoveryLinkSessionPendingRef\.current = false/);
   assert.match(appSource, /onInvitationActivated=\{\(accessToken, userId\) =>/);
   assert.match(appSource, /void verifyAccess\(accessToken, userId\)/);
+});
+
+
+test('preview invitation service can read registrations without exposing them to ordinary clients', () => {
+  assert.match(grants, /grant select on table public\.ibs_preview_tester_registrations to service_role/i);
+  assert.doesNotMatch(grants, /grant\s+select[\s\S]*\bto\s+(anon|authenticated)\b/i);
 });

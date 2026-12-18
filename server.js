@@ -2146,4 +2146,12 @@ server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 100;
 
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));
+// Cloudflare Workers uses httpServerHandler(server) to adapt this same
+// Node HTTP handler to the Workers request lifecycle. It must not bind a
+// process-level socket during module initialization. Render retains the
+// existing listen behaviour unchanged.
+if (process.env.IBS_CLOUDFLARE_WORKERS !== 'true') {
+  server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));
+}
+
+module.exports = { server };

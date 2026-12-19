@@ -1046,11 +1046,14 @@ const server = http.createServer(async (req, res) => {
           if (detail && !errorDetails.includes(detail)) errorDetails.push(detail);
           currentError = currentError.originalError || currentError.cause || null;
         }
+        const cloudflareSqlTrace = getLastCloudflareSqlTrace();
+        const displayedTrace = cloudflareSqlTrace.slice(-18);
         console.error('Azure SQL diagnostic query failed:', {
           code: errorCode,
           name: errorName,
           number: rawNumber,
-          details: errorDetails
+          details: errorDetails,
+          trace: displayedTrace
         });
         sql = {
           ok: false,
@@ -1058,8 +1061,10 @@ const server = http.createServer(async (req, res) => {
           errorName,
           errorDetails: [
             ...errorDetails,
-            ...getLastCloudflareSqlTrace().slice(0, 8).map(item => 'TDS: ' + item)
+            ...displayedTrace.map(item => 'TDS: ' + item)
           ],
+          traceEntriesAvailable: cloudflareSqlTrace.length,
+          traceEntriesDisplayed: displayedTrace.length,
           ...(rawNumber === null ? {} : { errorNumber: rawNumber })
         };
       }

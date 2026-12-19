@@ -1,9 +1,16 @@
 import { httpServerHandler } from "cloudflare:node";
+import { connect as connectCloudflareSocket } from "cloudflare:sockets";
 
 // Cloudflare Workers provides bindings on each request, not during ESM module
 // initialization. Set the runtime flag before loading the CommonJS server so
 // its .env loader never evaluates the Node-only __dirname path.
 process.env.IBS_CLOUDFLARE_WORKERS = "true";
+
+// Tedious receives this connector through the Azure SQL adapter. It returns
+// a native Cloudflare socket with TLS enabled from the beginning, avoiding
+// the Node TLS upgrade path that cannot release a pending net.Socket reader.
+globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT = (address, options) =>
+  connectCloudflareSocket(address, options);
 
 const { default: ibsServerModule } = await import("../server.js");
 

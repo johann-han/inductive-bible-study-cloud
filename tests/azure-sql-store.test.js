@@ -262,7 +262,8 @@ test('Cloudflare SQL connector establishes native TLS by hostname and adapts str
     socket.write(Buffer.from([0x09, 0x08]), error => error ? reject(error) : resolve());
   });
   assert.deepEqual(nativeSocket.writes, [Buffer.from([0x09, 0x08])]);
-  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream write #1: 2 bytes accepted (total=2)'));
+  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream write #1 queued: 2 bytes (writerDesiredSize=1)'));
+  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream write #1 accepted: 2 bytes (total=2)'));
 
   const closed = new Promise(resolve => socket.once('close', resolve));
   socket.destroy();

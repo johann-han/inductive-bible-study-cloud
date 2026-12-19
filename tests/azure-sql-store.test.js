@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { patchTediousSource } = require('../scripts/patch-cloudflare-tedious');
+const { createCloudflareSqlDuplex } = require('../lib/cloudflare-sql-duplex.cjs');
 const {
   createAzureSqlStore,
   createCloudflareSqlConnector,
@@ -122,7 +123,7 @@ test('Azure SQL config enforces TLS and validates host and port', () => {
   );
 });
 
-test('Cloudflare Workers Azure SQL config uses its DNS-over-HTTPS socket connector only in Workers', () => {
+test('Cloudflare Workers Azure SQL config uses native TDS 8.0 TLS only in Workers', () => {
   const workerConfig = getAzureSqlConfig({
     ...VALID_ENV,
     IBS_CLOUDFLARE_WORKERS: 'true'
@@ -145,17 +146,17 @@ test('Cloudflare Workers Azure SQL config uses its DNS-over-HTTPS socket connect
   assert.equal(Object.hasOwn(nodeConfig.options, 'debug'), false);
 });
 
-test('Tedious ALPN patch omits ALPN only for Cloudflare Workers and is idempotent', () => {
-  const source = "const options = { ALPNProtocols: ['tds/8.0'], servername: host };";
+test('Tedious patch bypasses Node TLS wrapping only in Cloudflare Workers and is idempotent', () => {
+  const source = "if (this.config.options.encrypt === 'strict') { this.wrapWithTls(); }";
   const patched = patchTediousSource(source);
   assert.match(
     patched,
-    /ALPNProtocols: process\.env\.IBS_CLOUDFLARE_WORKERS === 'true' \? undefined : \['tds\/8\.0'\]/
+    /encrypt === 'strict' && process\\.env\\.IBS_CLOUDFLARE_WORKERS !== 'true'/
   );
   assert.equal(patchTediousSource(patched), patched);
   assert.throws(
-    () => patchTediousSource('const options = { servername: host };'),
-    /Expected exactly one Tedious TDS 8\.0 ALPN option/
+    () => patchTediousSource('if (this.config.options.encrypt === false) { return socket; }'),
+    /Expected exactly one Tedious strict TLS wrapping condition/
   );
 });
 
@@ -203,29 +204,39 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
   assert.equal(Object.hasOwn(getAzureSqlConfig(VALID_ENV), 'beforeConnect'), false);
 });
 
-test('Cloudflare SQL connector resolves the server and connects by IP without dns.lookup', async () => {
-  const { EventEmitter } = require('node:events');
-  const calls = [];
-  class FakeSocket extends EventEmitter {
-    connect(options) {
-      this.connectOptions = options;
-      calls.push(options);
-      queueMicrotask(() => this.emit('connect'));
-      return this;
+function createFakeCloudflareSocket() {
+  const writes = [];
+  let closeSocket;
+  const closed = new Promise(resolve => { closeSocket = resolve; });
+  const readable = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([0x01, 0x02, 0x03]));
+      controller.close();
     }
-    destroy() {
-      this.destroyed = true;
-      return this;
+  });
+  const writable = new WritableStream({
+    write(chunk) {
+      writes.push(Buffer.from(chunk));
     }
-  }
+  });
+  return {
+    readable,
+    writable,
+    opened: Promise.resolve({ remoteAddress: '203.0.113.20', remotePort: 1433 }),
+    closed,
+    writes,
+    close: async () => { closeSocket(); }
+  };
+}
 
+test('Cloudflare SQL connector establishes native TLS by hostname and adapts streams for Tedious', async () => {
+  const nativeSocket = createFakeCloudflareSocket();
+  let connectArgs;
   const connector = createCloudflareSqlConnector({
-    resolve4: async host => {
-      assert.equal(host, VALID_ENV.AZURE_SQL_SERVER);
-      return ['203.0.113.20', '203.0.113.21'];
-    },
-    createSocket: () => new FakeSocket(),
-    isIP: () => 0
+    connectSocket: (address, socketOptions) => {
+      connectArgs = { address, socketOptions };
+      return nativeSocket;
+    }
   });
 
   const socket = await connector(
@@ -234,76 +245,43 @@ test('Cloudflare SQL connector resolves the server and connects by IP without dn
     new AbortController().signal
   );
 
-  assert.deepEqual(socket.connectOptions, { host: '203.0.113.20', port: 1433 });
-  assert.equal(calls.length, 1);
-  assert.equal(socket.destroyed, undefined);
+  assert.deepEqual(connectArgs, {
+    address: { hostname: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
+    socketOptions: { secureTransport: 'on', allowHalfOpen: true }
+  });
+  assert.equal(typeof socket.pipe, 'function');
+  assert.equal(typeof socket.setNoDelay, 'function');
+  assert.equal(typeof socket.setKeepAlive, 'function');
+  assert.equal(socket.setNoDelay(true), socket);
+  assert.equal(socket.setKeepAlive(true, 1000), socket);
+
+  const received = [];
+  socket.on('data', chunk => received.push(Buffer.from(chunk)));
+  await new Promise((resolve, reject) => socket.once('end', resolve).once('error', reject));
+  assert.deepEqual(Buffer.concat(received), Buffer.from([0x01, 0x02, 0x03]));
+
+  await new Promise((resolve, reject) => {
+    socket.write(Buffer.from([0x09, 0x08]), error => error ? reject(error) : resolve());
+  });
+  assert.deepEqual(nativeSocket.writes, [Buffer.from([0x09, 0x08])]);
+
+  const closed = new Promise(resolve => socket.once('close', resolve));
+  socket.destroy();
+  await closed;
 });
 
-test('Cloudflare SQL connector records TCP EOF, reset and close metadata without reading payloads', async () => {
-  const { EventEmitter } = require('node:events');
-  class FakeSocket extends EventEmitter {
-    bytesRead = 512;
-    bytesWritten = 2048;
-    connect() { queueMicrotask(() => this.emit('connect')); return this; }
-    destroy() { this.destroyed = true; return this; }
+test('Cloudflare SQL connector fails closed when the native socket factory is unavailable', async () => {
+  const connector = createCloudflareSqlConnector({ connectSocket: null });
+  const prior = globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT;
+  try {
+    delete globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT;
+    await assert.rejects(
+      connector({ host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 }, null, new AbortController().signal),
+      /native SQL socket connector was not installed/
+    );
+  } finally {
+    if (prior) globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT = prior;
   }
-  const socket = new FakeSocket();
-  const connector = createCloudflareSqlConnector({
-    resolve4: async () => ['203.0.113.20'],
-    createSocket: () => socket,
-    isIP: () => 0
-  });
-  await connector(
-    { host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
-    null,
-    new AbortController().signal
-  );
-  socket.emit('error', Object.assign(new Error('private detail omitted'), { code: 'ECONNRESET' }));
-  socket.emit('end');
-  socket.emit('close', true);
-
-  const trace = getLastCloudflareSqlTrace();
-  assert.ok(trace.includes('TCP socket error: Error (ECONNRESET)'));
-  assert.ok(trace.includes('TCP peer sent EOF (bytesRead=512, bytesWritten=2048)'));
-  assert.ok(trace.includes('TCP socket closed (hadError=true)'));
-  assert.equal(trace.some(item => item.includes('private detail')), false);
-});
-
-test('Cloudflare SQL connector retries a failed resolved address before giving up', async () => {
-  const { EventEmitter } = require('node:events');
-  const addresses = [];
-  let created = 0;
-  class FakeSocket extends EventEmitter {
-    constructor() {
-      super();
-      created += 1;
-    }
-    connect(options) {
-      this.connectOptions = options;
-      addresses.push(options.host);
-      queueMicrotask(() => {
-        if (options.host === '203.0.113.20') this.emit('error', new Error('first address unavailable'));
-        else this.emit('connect');
-      });
-      return this;
-    }
-    destroy() { this.destroyed = true; return this; }
-  }
-
-  const connector = createCloudflareSqlConnector({
-    resolve4: async () => ['203.0.113.20', '203.0.113.21'],
-    createSocket: () => new FakeSocket(),
-    isIP: () => 0
-  });
-  const socket = await connector(
-    { host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
-    null,
-    new AbortController().signal
-  );
-
-  assert.deepEqual(addresses, ['203.0.113.20', '203.0.113.21']);
-  assert.equal(created, 2);
-  assert.equal(socket.connectOptions.host, '203.0.113.21');
 });
 
 test('preview SQL diagnostics select Workers DNS resolution without changing Render diagnostics', () => {

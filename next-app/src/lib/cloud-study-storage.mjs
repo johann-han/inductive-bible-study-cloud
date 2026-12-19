@@ -400,9 +400,11 @@ export function buildStudySyncPlan(options = {}) {
     } else if (sameContent(local.record, remote.record)) {
       decision = {
         ...baseDecision,
-        source: 'identical',
-        label: 'Copies match',
-        reason: 'The study content and metadata match. The existing cloud record will be retained.'
+        source: winner === local ? 'browser' : 'cloud',
+        label: 'Study copies match',
+        reason: winner === local
+          ? 'The study content and metadata match. The browser copy has the later deletion timestamp and will be retained.'
+          : 'The study content and metadata match. The cloud copy will be retained.'
       };
     } else if (sameContentExceptVersionHistory(local.record, remote.record) && winner !== local && winner !== remote) {
       decision = {

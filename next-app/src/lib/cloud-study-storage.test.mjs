@@ -139,6 +139,8 @@ test('merges distinct local and cloud version-history snapshots when the four st
     ['history-local-2', 'history-cloud-1']
   );
   assert.equal(plan.decisions[0].source, 'combined');
+  assert.equal(plan.decisions[0].label, 'Compatible study metadata combined');
+  assert.equal(plan.decisions[0].source, 'combined');
   assert.equal(plan.decisions[0].label, 'Version histories combined');
 });
 
@@ -175,19 +177,29 @@ test('blocks duplicate version-history IDs when the snapshots have different con
   assert.equal(plan.rows.length, 0);
 });
 
-test('selects the newer local revision when both copies have explicit timestamps', () => {
+test('requires an explicit choice when study notes differ even if one revision is newer', () => {
   const local = localDraft({
     observe: 'The latest local observation.',
     updatedAt: '2026-12-04T12:00:00.000Z'
   });
-  const plan = buildStudySyncPlan({
+  const options = {
     userId: owner,
     localDrafts: { 'Obadiah|1': local },
     cloudRows: [cloudRow()]
+  };
+  const preview = buildStudySyncPlan(options);
+  assert.equal(preview.conflicts.length, 1);
+  assert.deepEqual(preview.conflicts[0].differences.stageDifferences, ['observe']);
+  assert.equal(preview.rows.length, 0);
+
+  const resolved = buildStudySyncPlan({
+    ...options,
+    conflictResolutions: { 'Obadiah|1': 'local' },
+    now: '2026-12-04T12:01:00.000Z'
   });
-  assert.equal(plan.conflicts.length, 0);
-  assert.equal(plan.rows[0].sections.observe, 'The latest local observation.');
-  assert.equal(plan.rows[0].updated_at, '2026-12-04T12:00:00.000Z');
+  assert.equal(resolved.conflicts.length, 0);
+  assert.equal(resolved.rows[0].sections.observe, 'The latest local observation.');
+  assert.equal(resolved.rows[0].updated_at, '2026-12-04T12:01:00.000Z');
 });
 
 test('describes the exact source selected for each planned study row', () => {
@@ -195,7 +207,7 @@ test('describes the exact source selected for each planned study row', () => {
     observe: 'The latest local observation.',
     updatedAt: '2026-12-04T12:00:00.000Z'
   });
-  const cloudOnly = cloudRow({ book: 'Micah', chapter: 6 });
+  const cloudOnly = cloudRow();
   cloudOnly.book = 'Micah';
   cloudOnly.chapter = 6;
   const plan = buildStudySyncPlan({
@@ -204,16 +216,130 @@ test('describes the exact source selected for each planned study row', () => {
       'Obadiah|1': local,
       'Genesis|1': localDraft({ updatedAt: '2026-12-04T09:00:00.000Z' })
     },
-    cloudRows: [cloudRow(), cloudOnly]
+    cloudRows: [cloudRow(), cloudOnly],
+    conflictResolutions: { 'Obadiah|1': 'local' }
   });
   assert.equal(plan.decisions.length, 3);
   const byKey = Object.fromEntries(plan.decisions.map(item => [item.key, item]));
   assert.equal(byKey['Genesis|1'].source, 'browser');
   assert.equal(byKey['Micah|6'].source, 'cloud');
   assert.equal(byKey['Obadiah|1'].source, 'browser');
-  assert.equal(byKey['Obadiah|1'].label, 'Newer browser copy selected');
+  assert.match(byKey['Obadiah|1'].label, /Browser notes selected/);
   assert.deepEqual(byKey['Obadiah|1'].differences.stageDifferences, ['observe']);
   assert.equal(plan.rows.length, 3);
+});
+
+
+test('keeps differing Observation notes for review while combining unique history, focus verses and visual markups', () => {
+  const cloudHistory = {
+    id: 'history-cloud',
+    savedAt: '2026-12-04T09:00:00.000Z',
+    activeStage: 'observe',
+    sections: { observe: 'Cloud snapshot.', interpret: '', doctrine: '', apply: '' }
+  };
+  const localHistory = {
+    id: 'history-browser',
+    savedAt: '2026-12-04T11:00:00.000Z',
+    activeStage: 'observe',
+    sections: { observe: 'Browser snapshot.', interpret: '', doctrine: '', apply: '' }
+  };
+  const cloudMarkup = { id: 'visual-cloud', title: 'Cloud drawing', savedAt: '2026-12-04T09:00:00.000Z' };
+  const localMarkup = { id: 'visual-browser', title: 'Browser drawing', savedAt: '2026-12-04T11:00:00.000Z' };
+  const remote = cloudRow();
+  remote.updated_at = '2026-12-04T10:00:00.000Z';
+  remote.sections._versionHistory = [cloudHistory];
+  remote.sections._studyVerseNumbers = [21, 22];
+  remote.sections._visualMarkups = [cloudMarkup];
+  remote.sections._scriptureMarkups = { '1 Corinthians|9': { '21': ['key-word'] } };
+  const local = localDraft({
+    observe: 'The browser Observation notes.',
+    updatedAt: '2026-12-04T12:00:00.000Z',
+    studyVerseNumbers: [20, 21],
+    cloudMetadata: {
+      versionHistory: [localHistory],
+      visualMarkups: [localMarkup],
+      scriptureMarkups: { '1 Corinthians|9': { '20': ['promise'] } }
+    }
+  });
+  const options = {
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote]
+  };
+
+  const preview = buildStudySyncPlan(options);
+  assert.equal(preview.conflicts.length, 1);
+  assert.equal(preview.rows.length, 0);
+  assert.deepEqual(preview.conflicts[0].differences.stageDifferences, ['observe']);
+  assert.equal(preview.conflicts[0].differences.stageContentDifferences[0].local, 'The browser Observation notes.');
+  assert.equal(preview.conflicts[0].differences.stageContentDifferences[0].cloud, notes.observe);
+  assert.deepEqual(preview.conflicts[0].differences.versionHistory.localOnlyCount, 1);
+  assert.deepEqual(preview.conflicts[0].differences.versionHistory.cloudOnlyCount, 1);
+
+  const resolved = buildStudySyncPlan({
+    ...options,
+    conflictResolutions: { 'Obadiah|1': 'local' },
+    now: '2026-12-04T12:05:00.000Z'
+  });
+  assert.equal(resolved.conflicts.length, 0);
+  assert.equal(resolved.rows[0].sections.observe, 'The browser Observation notes.');
+  assert.deepEqual(resolved.rows[0].sections._versionHistory.map(item => item.id).sort(), ['history-browser', 'history-cloud']);
+  assert.deepEqual(resolved.rows[0].sections._studyVerseNumbers, [20, 21, 22]);
+  assert.deepEqual(resolved.rows[0].sections._visualMarkups.map(item => item.id).sort(), ['visual-browser', 'visual-cloud']);
+  assert.deepEqual(resolved.rows[0].sections._scriptureMarkups['1 Corinthians|9']['20'], ['promise']);
+  assert.deepEqual(resolved.rows[0].sections._scriptureMarkups['1 Corinthians|9']['21'], ['key-word']);
+});
+
+test('combines compatible metadata automatically when study-note text matches', () => {
+  const remote = cloudRow();
+  remote.sections._studyVerseNumbers = [22, 23];
+  remote.sections._visualMarkups = [{ id: 'visual-cloud', title: 'Cloud drawing', savedAt: '2026-12-04T09:00:00.000Z' }];
+  const local = localDraft({
+    studyVerseNumbers: [20, 22],
+    cloudMetadata: {
+      visualMarkups: [{ id: 'visual-browser', title: 'Browser drawing', savedAt: '2026-12-04T11:00:00.000Z' }]
+    }
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote]
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.deepEqual(plan.rows[0].sections._studyVerseNumbers, [20, 22, 23]);
+  assert.deepEqual(plan.rows[0].sections._visualMarkups.map(item => item.id).sort(), ['visual-browser', 'visual-cloud']);
+  assert.equal(plan.decisions[0].source, 'combined');
+});
+
+test('requires a choice for duplicate visual markup IDs and keeps unique drawings from both copies', () => {
+  const remote = cloudRow();
+  remote.sections._visualMarkups = [
+    { id: 'same-drawing', title: 'Cloud version', savedAt: '2026-12-04T09:00:00.000Z' },
+    { id: 'cloud-only', title: 'Cloud-only drawing', savedAt: '2026-12-04T09:00:00.000Z' }
+  ];
+  const local = localDraft({
+    updatedAt: '2026-12-04T12:00:00.000Z',
+    cloudMetadata: {
+      visualMarkups: [
+        { id: 'same-drawing', title: 'Browser version', savedAt: '2026-12-04T11:00:00.000Z' },
+        { id: 'browser-only', title: 'Browser-only drawing', savedAt: '2026-12-04T11:00:00.000Z' }
+      ]
+    }
+  });
+  const options = { userId: owner, localDrafts: { 'Obadiah|1': local }, cloudRows: [remote] };
+  const preview = buildStudySyncPlan(options);
+  assert.equal(preview.conflicts.length, 1);
+  assert.deepEqual(preview.conflicts[0].differences.conflictingVisualMarkupIds, ['same-drawing']);
+  const resolved = buildStudySyncPlan({ ...options, conflictResolutions: { 'Obadiah|1': 'local' } });
+  assert.equal(resolved.conflicts.length, 0);
+  assert.deepEqual(
+    Object.fromEntries(resolved.rows[0].sections._visualMarkups.map(item => [item.id, item.title])),
+    {
+      'same-drawing': 'Browser version',
+      'cloud-only': 'Cloud-only drawing',
+      'browser-only': 'Browser-only drawing'
+    }
+  );
 });
 
 test('imports cloud soft deletions into the local Recently Deleted store without losing stage content', () => {

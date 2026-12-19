@@ -3,7 +3,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { patchTediousSource } = require('../scripts/patch-cloudflare-tedious');
-const { createCloudflareSqlDuplex } = require('../lib/cloudflare-sql-duplex.cjs');
 const {
   createAzureSqlStore,
   createCloudflareSqlConnector,

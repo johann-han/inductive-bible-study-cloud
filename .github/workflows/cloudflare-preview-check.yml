@@ -10,6 +10,7 @@ on:
       - "server.js"
       - "supabase/functions/ibs-preview-registration-admin/**"
       - "lib/azure-sql-store.js"
+      - "lib/cloudflare-storage-proxy.mjs"
       - "lib/cloudflare-sql-duplex.cjs"
       - "next-app/**"
       - "scripts/build-strongs-occurrences-index.mjs"

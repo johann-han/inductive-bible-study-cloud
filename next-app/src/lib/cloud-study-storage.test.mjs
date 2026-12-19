@@ -138,6 +138,8 @@ test('merges distinct local and cloud version-history snapshots when the four st
     plan.drafts['Obadiah|1'].versionHistory.map(item => item.id),
     ['history-local-2', 'history-cloud-1']
   );
+  assert.equal(plan.decisions[0].source, 'combined');
+  assert.equal(plan.decisions[0].label, 'Version histories combined');
 });
 
 test('blocks duplicate version-history IDs when the snapshots have different content', () => {

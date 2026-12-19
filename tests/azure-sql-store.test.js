@@ -345,6 +345,7 @@ test('preview SQL diagnostics select Workers DNS resolution without changing Ren
   assert.match(source, /process\.env\.IBS_CLOUDFLARE_WORKERS === 'true'/);
   assert.match(source, /dns\.resolve4\(host\)/);
   assert.match(source, /dns\.lookup\(host, \{ all: true, verbatim: true \}\)/);
+  assert.match(source, /\.\.\.previewConfig\.sqlEnv,[\s\S]*?IS_PULL_REQUEST: 'true'/);
 });
 
 test('study row validation retains all stage and extra JSON fields', () => {

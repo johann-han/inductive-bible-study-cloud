@@ -108,6 +108,9 @@ test('Azure SQL config enforces TLS and validates host and port', () => {
   assert.equal(config.database, VALID_ENV.AZURE_SQL_DATABASE);
   assert.equal(config.user, VALID_ENV.AZURE_SQL_USER);
   assert.equal(config.port, 1433);
+  assert.equal(config.connectionTimeout, 15000);
+  const previewConfig = getAzureSqlConfig({ ...VALID_ENV, IS_PULL_REQUEST: 'true' });
+  assert.equal(previewConfig.connectionTimeout, 60000);
   assert.equal(config.options.encrypt, true);
   assert.equal(config.options.trustServerCertificate, false);
   assert.equal(config.pool.max, 5);
@@ -130,6 +133,7 @@ test('Cloudflare Workers Azure SQL config uses native TDS 8.0 TLS only in Worker
   const nodeConfig = getAzureSqlConfig(VALID_ENV);
 
   assert.equal(typeof workerConfig.options.connector, 'function');
+  assert.equal(workerConfig.connectionTimeout, 60000);
   assert.equal(Object.hasOwn(nodeConfig.options, 'connector'), false);
   assert.equal(workerConfig.options.encrypt, 'strict');
   assert.equal(Object.hasOwn(workerConfig.options, 'tdsVersion'), false);

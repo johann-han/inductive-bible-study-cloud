@@ -586,7 +586,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
             </div>}
           </li>)}</ul>
           {preview?.preserveDistinctMetadata
-            ? <p className="cloud-sync-decisions-note">First-sync review: different study-note text is never selected automatically. After you choose the browser or cloud note copy, compatible selected verses, unique visual markups, unique version-history entries and Scripture markups from both copies are preserved.</p>
+            ? <p className="cloud-sync-decisions-note">Protected merge review: different study-note text is never selected automatically. After you choose the browser or cloud note copy, compatible selected verses, unique visual markups, unique version-history entries and Scripture markups from both copies are preserved.</p>
             : <p className="cloud-sync-decisions-note">This workspace is already linked to the account. Existing timestamp-based reconciliation applies to subsequent changes.</p>}
         </div>}
         {plan.summary.localDeleted > 0 && <p>{plan.summary.localDeleted} local deletion(s) will be retained as recoverable cloud tombstones.</p>}
@@ -672,7 +672,11 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           {working ? 'Saving…' : 'Confirm merge and sync'}
         </button>
       </div>}
-      <p className="cloud-sync-footnote">{cloudConnected ? 'This browser workspace is already linked to this account. New study changes synchronise automatically; use Review cloud studies to inspect the current merge.' : 'The first cloud write requires this separate confirmation. Sign-in and the merge preview are read-only.'}</p>
+      <p className="cloud-sync-footnote">{cloudConnected
+        ? 'This browser workspace is already linked to this account. New study changes synchronise automatically; use Review cloud studies to inspect the current merge.'
+        : preview
+          ? 'Automatic sync is paused for review. The preview is read-only; confirm only after reviewing the planned handling for each study.'
+          : 'The first cloud write requires this separate confirmation. Sign-in and the merge preview are read-only.'}</p>
     </section>}
   </div>;
 }

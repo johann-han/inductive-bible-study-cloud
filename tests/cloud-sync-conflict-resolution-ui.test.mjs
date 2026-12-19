@@ -86,7 +86,7 @@ test('duplicate visual-markup IDs are visible and resolved without discarding un
 
 test('first-sync merge mode displays complete note comparisons and metadata-preservation warnings', () => {
   assert.match(panel, /preserveDistinctMetadata/);
-  assert.match(panel, /First-sync review/);
+  assert.match(panel, /Protected merge review/);
   assert.match(panel, /unique version-history entries, selected verses, visual markups/i);
   assert.match(css, /\.cloud-sync-stage-diff/);
 });
@@ -112,4 +112,10 @@ test('live refresh applies changed remote records locally without writing them b
   assert.match(panel, /currentWorkspace\.onApply\(plan\.drafts/);
   assert.match(panel, /lastCloudRowsRef\.current = result\.rows/);
   assert.match(panel, /Updated from another session/);
+});
+
+
+test('concurrent-change previews explain that automatic sync is paused for review', () => {
+  assert.match(panel, /Automatic sync is paused for review/);
+  assert.match(panel, /Protected merge review/);
 });

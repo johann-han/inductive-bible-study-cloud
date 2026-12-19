@@ -1,5 +1,6 @@
 import { httpServerHandler } from "cloudflare:node";
 import { connect as connectCloudflareSocket } from "cloudflare:sockets";
+import { isPreviewStorageApiPath, proxyPreviewStorageRequest } from "../lib/cloudflare-storage-proxy.mjs";
 
 // Cloudflare Workers provides bindings on each request, not during ESM module
 // initialization. Set the runtime flag before loading the CommonJS server so
@@ -67,6 +68,14 @@ export default {
 
     if (url.pathname === "/sermon-preview" || url.pathname.startsWith("/sermon-preview/")) {
       return handleKerygmaAsset(request, env, ctx);
+    }
+
+    // Keep the browser UI and non-storage APIs on Cloudflare. Forward only
+    // Azure SQL-backed preview storage endpoints to Render, whose stable
+    // outbound networking is already allowlisted by the evaluation database.
+    // Render revalidates the Supabase bearer token and tester/admin status.
+    if (isPreviewStorageApiPath(url.pathname)) {
+      return proxyPreviewStorageRequest(request, env);
     }
 
     return nodeServerHandler.fetch(request, env, ctx);

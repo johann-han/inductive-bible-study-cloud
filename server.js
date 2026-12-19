@@ -7,7 +7,7 @@ const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
 const { resolveStaticFilePath } = require('./lib/static-route-resolver');
-const { createAzureSqlStore } = require('./lib/azure-sql-store');
+const { createAzureSqlStore, getLastCloudflareSqlTrace } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 const { consumePreviewAiRequest } = require('./lib/preview-ai-quota');
@@ -1056,7 +1056,10 @@ const server = http.createServer(async (req, res) => {
           ok: false,
           errorCode,
           errorName,
-          errorDetails,
+          errorDetails: [
+            ...errorDetails,
+            ...getLastCloudflareSqlTrace().slice(0, 8).map(item => 'TDS: ' + item)
+          ],
           ...(rawNumber === null ? {} : { errorNumber: rawNumber })
         };
       }

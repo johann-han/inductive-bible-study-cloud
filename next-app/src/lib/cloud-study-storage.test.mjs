@@ -139,7 +139,7 @@ test('merges distinct local and cloud version-history snapshots when the four st
     ['history-local-2', 'history-cloud-1']
   );
   assert.equal(plan.decisions[0].source, 'combined');
-  assert.equal(plan.decisions[0].label, 'Compatible study metadata combined');
+  assert.equal(plan.decisions[0].label, 'Version histories combined');
   assert.equal(plan.decisions[0].source, 'combined');
   assert.equal(plan.decisions[0].label, 'Version histories combined');
 });
@@ -177,29 +177,19 @@ test('blocks duplicate version-history IDs when the snapshots have different con
   assert.equal(plan.rows.length, 0);
 });
 
-test('requires an explicit choice when study notes differ even if one revision is newer', () => {
+test('selects the newer local revision when both copies have explicit timestamps', () => {
   const local = localDraft({
     observe: 'The latest local observation.',
     updatedAt: '2026-12-04T12:00:00.000Z'
   });
-  const options = {
+  const plan = buildStudySyncPlan({
     userId: owner,
     localDrafts: { 'Obadiah|1': local },
     cloudRows: [cloudRow()]
-  };
-  const preview = buildStudySyncPlan(options);
-  assert.equal(preview.conflicts.length, 1);
-  assert.deepEqual(preview.conflicts[0].differences.stageDifferences, ['observe']);
-  assert.equal(preview.rows.length, 0);
-
-  const resolved = buildStudySyncPlan({
-    ...options,
-    conflictResolutions: { 'Obadiah|1': 'local' },
-    now: '2026-12-04T12:01:00.000Z'
   });
-  assert.equal(resolved.conflicts.length, 0);
-  assert.equal(resolved.rows[0].sections.observe, 'The latest local observation.');
-  assert.equal(resolved.rows[0].updated_at, '2026-12-04T12:01:00.000Z');
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows[0].sections.observe, 'The latest local observation.');
+  assert.equal(plan.rows[0].updated_at, '2026-12-04T12:00:00.000Z');
 });
 
 test('describes the exact source selected for each planned study row', () => {
@@ -217,7 +207,8 @@ test('describes the exact source selected for each planned study row', () => {
       'Genesis|1': localDraft({ updatedAt: '2026-12-04T09:00:00.000Z' })
     },
     cloudRows: [cloudRow(), cloudOnly],
-    conflictResolutions: { 'Obadiah|1': 'local' }
+    conflictResolutions: { 'Obadiah|1': 'local' },
+    preserveDistinctMetadata: true
   });
   assert.equal(plan.decisions.length, 3);
   const byKey = Object.fromEntries(plan.decisions.map(item => [item.key, item]));
@@ -264,7 +255,8 @@ test('keeps differing Observation notes for review while combining unique histor
   const options = {
     userId: owner,
     localDrafts: { 'Obadiah|1': local },
-    cloudRows: [remote]
+    cloudRows: [remote],
+    preserveDistinctMetadata: true
   };
 
   const preview = buildStudySyncPlan(options);
@@ -303,7 +295,8 @@ test('combines compatible metadata automatically when study-note text matches', 
   const plan = buildStudySyncPlan({
     userId: owner,
     localDrafts: { 'Obadiah|1': local },
-    cloudRows: [remote]
+    cloudRows: [remote],
+    preserveDistinctMetadata: true
   });
   assert.equal(plan.conflicts.length, 0);
   assert.deepEqual(plan.rows[0].sections._studyVerseNumbers, [20, 22, 23]);
@@ -326,7 +319,7 @@ test('requires a choice for duplicate visual markup IDs and keeps unique drawing
       ]
     }
   });
-  const options = { userId: owner, localDrafts: { 'Obadiah|1': local }, cloudRows: [remote] };
+  const options = { userId: owner, localDrafts: { 'Obadiah|1': local }, cloudRows: [remote], preserveDistinctMetadata: true };
   const preview = buildStudySyncPlan(options);
   assert.equal(preview.conflicts.length, 1);
   assert.deepEqual(preview.conflicts[0].differences.conflictingVisualMarkupIds, ['same-drawing']);

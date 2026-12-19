@@ -37,6 +37,9 @@ function getAzureSqlStore(env = process.env) {
 function getPreviewAzureSqlStoreEnv(previewConfig) {
   return {
     ...previewConfig.sqlEnv,
+    // This narrowed SQL config is built only for the isolated preview, so
+    // preserve the preview marker needed to enable safe SQL-stage diagnostics.
+    IS_PULL_REQUEST: 'true',
     // Preserve the isolated database credentials while selecting the
     // Workers-specific Tedious connector for Cloudflare-hosted preview.
     IBS_CLOUDFLARE_WORKERS: process.env.IBS_CLOUDFLARE_WORKERS === 'true' ? 'true' : 'false'

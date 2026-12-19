@@ -288,6 +288,7 @@ export function buildStudySyncPlan(options = {}) {
   const mergedDeleted = [];
   const outputRows = [];
   const allKeys = new Set([...localByKey.keys(), ...cloudByKey.keys()]);
+  const decisions = [];
 
   allKeys.forEach(key => {
     const local = localByKey.get(key);
@@ -359,7 +360,88 @@ export function buildStudySyncPlan(options = {}) {
         : null);
     }
 
-    if (!winner) return;
+    const selectedResolution = conflictResolutionFor(options.conflictResolutions, key);
+    const baseDecision = {
+      key,
+      book: local?.book || remote?.book || 'Unknown',
+      chapter: local?.chapter || remote?.chapter || 0,
+      localKind: local?.kind || null,
+      cloudKind: remote?.kind || null,
+      localUpdatedAt: local?.record.updatedAt || null,
+      cloudUpdatedAt: remote?.record.updatedAt || null,
+      differences: local && remote ? describeRecordDifferences(local.record, remote.record) : null
+    };
+
+    if (!winner) {
+      decisions.push({
+        ...baseDecision,
+        source: 'conflict',
+        label: 'Requires review',
+        reason: 'The local and cloud copies cannot be selected safely without resolving this conflict.'
+      });
+      return;
+    }
+
+    let decision;
+    if (!local) {
+      decision = {
+        ...baseDecision,
+        source: 'cloud',
+        label: 'Cloud-only study',
+        reason: 'No browser copy exists. The existing cloud record will be retained and brought into this workspace.'
+      };
+    } else if (!remote) {
+      decision = {
+        ...baseDecision,
+        source: 'browser',
+        label: 'Browser-only study',
+        reason: 'No cloud copy exists. The browser study will be uploaded as a new cloud record.'
+      };
+    } else if (sameContent(local.record, remote.record)) {
+      decision = {
+        ...baseDecision,
+        source: 'identical',
+        label: 'Copies match',
+        reason: 'The study content and metadata match. The existing cloud record will be retained.'
+      };
+    } else if (sameContentExceptVersionHistory(local.record, remote.record) && winner !== local && winner !== remote) {
+      decision = {
+        ...baseDecision,
+        source: 'combined',
+        label: 'Version histories combined',
+        reason: 'The four study stages and other metadata match. Distinct local and cloud version-history entries will be combined.'
+      };
+    } else if (selectedResolution === 'local') {
+      decision = {
+        ...baseDecision,
+        source: 'browser',
+        label: 'Browser copy selected',
+        reason: 'The browser copy will be authoritative for this passage. The cloud copy’s different fields will be replaced.'
+      };
+    } else if (selectedResolution === 'cloud') {
+      decision = {
+        ...baseDecision,
+        source: 'cloud',
+        label: 'Cloud copy selected',
+        reason: 'The cloud copy will be authoritative for this passage. The browser copy’s different fields will be replaced.'
+      };
+    } else if (winner === local) {
+      decision = {
+        ...baseDecision,
+        source: 'browser',
+        label: 'Newer browser copy selected',
+        reason: 'The browser copy has the newer timestamp. Its complete study record will be saved; differing fields from the cloud copy are not merged individually.'
+      };
+    } else {
+      decision = {
+        ...baseDecision,
+        source: 'cloud',
+        label: 'Newer cloud copy selected',
+        reason: 'The cloud copy has the newer timestamp. Its complete study record will be retained; differing fields from the browser copy are not merged individually.'
+      };
+    }
+    decisions.push(decision);
+
     if (winner.kind === 'active') {
       const draft = draftFromRecord(winner.record);
       if (!draft.updatedAt) draft.updatedAt = now;
@@ -375,11 +457,13 @@ export function buildStudySyncPlan(options = {}) {
 
   mergedDeleted.sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt));
   outputRows.sort((a, b) => a.book.localeCompare(b.book) || a.chapter - b.chapter);
+  decisions.sort((a, b) => a.book.localeCompare(b.book) || a.chapter - b.chapter);
 
   return {
     drafts: mergedDrafts,
     deletedStudies: mergedDeleted,
     rows: outputRows,
+    decisions,
     conflicts,
     summary: {
       localActive: Object.keys(localDrafts).length,

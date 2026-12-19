@@ -6,6 +6,7 @@ const {
   createAzureSqlStore,
   createCloudflareSqlConnector,
   getAzureSqlConfig,
+  getLastCloudflareSqlTrace,
   normalizeSermonRow,
   normalizeStudyRow
 } = require('../lib/azure-sql-store');
@@ -131,6 +132,35 @@ test('Cloudflare Workers Azure SQL config uses its DNS-over-HTTPS socket connect
   assert.equal(Object.hasOwn(nodeConfig.options, 'connector'), false);
   assert.equal(workerConfig.options.encrypt, true);
   assert.equal(workerConfig.options.trustServerCertificate, false);
+});
+
+test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payloads', () => {
+  const { EventEmitter } = require('node:events');
+  const config = getAzureSqlConfig({
+    ...VALID_ENV,
+    IBS_CLOUDFLARE_WORKERS: 'true'
+  });
+  assert.equal(typeof config.beforeConnect, 'function');
+
+  const connection = new EventEmitter();
+  config.beforeConnect(connection);
+  connection.emit('debug', 'State change: Initialized -> Connecting');
+  connection.emit('debug', 'State change: Connecting -> SentPrelogin');
+  connection.emit('debug', 'State change: SentPrelogin -> SentTLSSSLNegotiation');
+  connection.emit('debug', 'Login7 - Username: sensitive-user; Password: sensitive-password');
+  connection.emit('secure', { getProtocol: () => 'TLSv1.2' });
+  connection.emit('end');
+
+  const trace = getLastCloudflareSqlTrace();
+  assert.deepEqual(trace, [
+    'State change: Initialized -> Connecting',
+    'State change: Connecting -> SentPrelogin',
+    'State change: SentPrelogin -> SentTLSSSLNegotiation',
+    'TLS secure event (TLSv1.2)',
+    'Tedious connection ended'
+  ]);
+  assert.equal(trace.some(item => item.includes('sensitive')), false);
+  assert.equal(Object.hasOwn(getAzureSqlConfig(VALID_ENV), 'beforeConnect'), false);
 });
 
 test('Cloudflare SQL connector resolves the server and connects by IP without dns.lookup', async () => {

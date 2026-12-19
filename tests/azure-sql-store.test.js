@@ -149,6 +149,13 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
   connection.emit('debug', 'State change: SentPrelogin -> SentTLSSSLNegotiation');
   connection.emit('debug', 'Login7 - Username: sensitive-user; Password: sensitive-password');
   connection.emit('secure', { getProtocol: () => 'TLSv1.2' });
+  connection.emit('errorMessage', {
+    number: 18456,
+    state: 8,
+    class: 14,
+    message: 'Login failed for user with sensitive details'
+  });
+  connection.emit('infoMessage', { number: 5701, state: 2, class: 0 });
   connection.emit('end');
 
   const trace = getLastCloudflareSqlTrace();
@@ -157,6 +164,8 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
     'State change: Connecting -> SentPrelogin',
     'State change: SentPrelogin -> SentTLSSSLNegotiation',
     'TLS secure event (TLSv1.2)',
+    'SQL Server error token: number=18456, state=8, severity=14',
+    'SQL Server info token: number=5701, state=2, severity=0',
     'Tedious connection ended'
   ]);
   assert.equal(trace.some(item => item.includes('sensitive')), false);

@@ -1039,9 +1039,9 @@ const server = http.createServer(async (req, res) => {
         while (currentError && errorDetails.length < 4 && !seenErrors.has(currentError)) {
           seenErrors.add(currentError);
           const detail = String(currentError.message || currentError.code || currentError.name || 'Unknown error')
-            .replace(/(?:password|pwd)\s*=\s*[^;\s]+/ig, '$1=[redacted]')
-            .replace(/(?:user id|uid)\s*=\s*[^;\s]+/ig, '$1=[redacted]')
-            .replace(/(?:access[_ -]?token|authorization)\s*[:=]\s*[^,;\s]+/ig, '$1=[redacted]')
+            .replace(/(password|pwd)\s*=\s*[^;\s]+/ig, '$1=[redacted]')
+            .replace(/(user id|uid)\s*=\s*[^;\s]+/ig, '$1=[redacted]')
+            .replace(/(access[_ -]?token|authorization)\s*[:=]\s*[^,;\s]+/ig, '$1=[redacted]')
             .slice(0, 180);
           if (detail && !errorDetails.includes(detail)) errorDetails.push(detail);
           currentError = currentError.originalError || currentError.cause || null;

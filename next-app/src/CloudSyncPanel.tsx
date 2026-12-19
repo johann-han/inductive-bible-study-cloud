@@ -526,7 +526,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         <button className="primary-button" type="button" onClick={onOpenAccount}>Open Account &amp; registration</button>
       </div> : <div className="cloud-sync-account">
         <p>Signed in as <strong>{session.user.email || 'IBS user'}</strong></p>
-        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Study changes are saved automatically. Other open IBS sessions are checked every 10 seconds while this tab is active. If local edits overlap with a remote change, automatic refresh pauses for review. Account access and sign-out are managed from Account &amp; registration.</p>
+        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Automatic sync runs when IBS opens and whenever study notes or study records change. New study changes synchronise automatically, and other open IBS sessions are checked every 10 seconds while this tab is active. If local edits overlap with a remote change, automatic refresh pauses for review. Account access and sign-out are managed from Account &amp; registration.</p>
         <div className="cloud-sync-actions">
           {config?.storageProvider === 'azure_sql' && <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>}
           <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Manual sync · review cloud studies'}</button>
@@ -672,11 +672,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           {working ? 'Saving…' : 'Confirm merge and sync'}
         </button>
       </div>}
-      <p className="cloud-sync-footnote">{cloudConnected
-        ? 'This browser workspace is already linked to this account. New study changes synchronise automatically; use Review cloud studies to inspect the current merge.'
-        : preview
-          ? 'Automatic sync is paused for review. The preview is read-only; confirm only after reviewing the planned handling for each study.'
-          : 'The first cloud write requires this separate confirmation. Sign-in and the merge preview are read-only.'}</p>
+      <p className="cloud-sync-footnote">{cloudConnected ? 'This browser workspace is already linked to this account. New study changes synchronise automatically; other open IBS sessions are checked every 10 seconds while this tab is active. If local edits overlap with a remote change, automatic refresh pauses for review; use Review cloud studies to inspect the current merge.' : preview ? 'Automatic sync is paused for review. The preview is read-only; confirm only after reviewing the planned handling for each study.' : 'The first cloud write requires this separate confirmation. Sign-in and the merge preview are read-only.'}</p>
     </section>}
   </div>;
 }

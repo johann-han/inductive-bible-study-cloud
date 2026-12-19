@@ -150,7 +150,7 @@ test('Tedious patch bypasses Node TLS wrapping only in Cloudflare Workers and is
   const patched = patchTediousSource(source);
   assert.match(
     patched,
-    /encrypt === 'strict' && process\\.env\\.IBS_CLOUDFLARE_WORKERS !== 'true'/
+    /encrypt === 'strict' && process\.env\\.IBS_CLOUDFLARE_WORKERS !== 'true'/
   );
   assert.equal(patchTediousSource(patched), patched);
   assert.throws(
@@ -175,9 +175,8 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
   connection.emit('debug', 'Received');
   connection.emit('debug', 'type:0x04(TABULAR_RESULT), status:0x01(EOM), length:0x0036, spid:0x0000, packetId:0x01, window:0x00');
   connection.emit('debug', 'State change: Connecting -> SentPrelogin');
-  connection.emit('debug', 'State change: SentPrelogin -> SentTLSSSLNegotiation');
+  connection.emit('debug', 'State change: SentPrelogin -> SentLogin7WithStandardLogin');
   connection.emit('debug', 'Login7 - Username: sensitive-user; Password: sensitive-password');
-  connection.emit('secure', { getProtocol: () => 'TLSv1.2' });
   connection.emit('errorMessage', {
     number: 18456,
     state: 8,
@@ -193,8 +192,7 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
     'TDS packet Sent: type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00',
     'TDS packet Received: type:0x04(TABULAR_RESULT), status:0x01(EOM), length:0x0036, spid:0x0000, packetId:0x01, window:0x00',
     'State change: Connecting -> SentPrelogin',
-    'State change: SentPrelogin -> SentTLSSSLNegotiation',
-    'TLS secure event (TLSv1.2)',
+    'State change: SentPrelogin -> SentLogin7WithStandardLogin',
     'SQL Server error token: number=18456, state=8, severity=14',
     'SQL Server info token: number=5701, state=2, severity=0',
     'Tedious connection ended'

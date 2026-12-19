@@ -35,7 +35,7 @@ export interface StudySyncDecision {
   key: string;
   book: string;
   chapter: number;
-  source: 'browser' | 'cloud' | 'identical' | 'combined' | 'conflict';
+  source: 'browser' | 'cloud' | 'combined' | 'conflict';
   label: string;
   reason: string;
   localKind: 'active' | 'deleted' | null;

@@ -52,3 +52,13 @@ test('cloud conflict review uses one outer scroll area and provides a wider desk
   assert.match(css, /\.cloud-sync-conflicts ul\{padding-left:22px;max-height:none;overflow:visible/);
   assert.doesNotMatch(css, /\.cloud-sync-conflicts ul\{[^}]*max-height:150px/);
 });
+
+
+test('read-only merge preview lists the source and reason for every planned study row', () => {
+  assert.match(panel, /Planned handling for each study/);
+  assert.match(panel, /plan\.decisions\.map\(item/);
+  assert.match(panel, /item\.label/);
+  assert.match(panel, /item\.reason/);
+  assert.match(panel, /Different stage notes/);
+  assert.match(panel, /complete newer record is kept/);
+});

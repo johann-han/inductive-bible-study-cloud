@@ -30,7 +30,7 @@ type ConnectivityDiagnostic = {
   port: number;
   dns: { ok: boolean; errorCode?: string; addresses?: Array<{ address: string; family: number }> };
   tcp: { ok: boolean; skipped?: boolean; results?: Array<{ address: string; family: number; ok: boolean; errorCode?: string }> };
-  sql: { ok: boolean; skipped?: boolean; query?: string; returnedRows?: number; studies?: Array<{ book: string; chapter: number; updatedAt: string | null; deleted: boolean }>; errorCode?: string; errorName?: string; errorNumber?: number };
+  sql: { ok: boolean; skipped?: boolean; query?: string; returnedRows?: number; studies?: Array<{ book: string; chapter: number; updatedAt: string | null; deleted: boolean }>; errorCode?: string; errorName?: string; errorNumber?: number; errorDetails?: string[] };
   elapsedMs: number;
   recordsChanged: false;
 };
@@ -386,6 +386,10 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           <p>Only passage references and deletion status are shown. Study notes are not included.</p>
         </div>}
         {!diagnostic.sql.ok && !diagnostic.sql.skipped && <p><strong>SQL error:</strong> {diagnostic.sql.errorCode || 'Unknown'}{diagnostic.sql.errorNumber ? ' · ' + diagnostic.sql.errorNumber : ''} ({diagnostic.sql.errorName || 'Error'})</p>}
+        {!diagnostic.sql.ok && diagnostic.sql.errorDetails && diagnostic.sql.errorDetails.length > 0 && <div className="cloud-sync-diagnostic-details">
+          <strong>Connection error details</strong>
+          <ul>{diagnostic.sql.errorDetails.map((detail, index) => <li key={index}>{detail}</li>)}</ul>
+        </div>}
         <p className="cloud-sync-diagnostic-note">Completed in {diagnostic.elapsedMs} ms. This performed a read-only study query; no database records were changed.</p>
       </div>}
       {plan && <div className="cloud-sync-preview">

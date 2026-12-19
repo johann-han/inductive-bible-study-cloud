@@ -3,7 +3,7 @@ import type { PreviewDrafts } from './lib/bible.mjs';
 import type { DeletedStudyEntry } from './lib/study-recovery.mjs';
 import type { CloudStudyRow } from './lib/study-records.mjs';
 import { DELETED_STUDIES_STORAGE_KEY } from './lib/study-recovery.mjs';
-import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
+import { buildStudySyncPlan, changedCloudStudyKeys, requestStudyRows, saveStudyRowsInBatches } from './lib/cloud-study-storage.mjs';
 import { getIbsSupabaseClient, type SupabaseBrowserClient, type SupabaseSession } from './lib/ibs-auth';
 import { assertWorkspaceOwner, bindWorkspaceOwner } from './lib/workspace-owner.mjs';
 import { getWorkspaceStorage, getActiveWorkspaceUserId } from './lib/workspace-storage.mjs';
@@ -59,6 +59,9 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
   useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
   const syncedSignatureRef = useRef('');
   const syncInFlightRef = useRef(false);
+  const lastCloudRowsRef = useRef<CloudStudyRow[] | null>(null);
+  const latestWorkspaceRef = useRef({ drafts, deletedStudies, onApply });
+  latestWorkspaceRef.current = { drafts, deletedStudies, onApply };
 
   useEffect(() => {
     let cancelled = false;
@@ -104,12 +107,14 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
             setCloudConnected(false);
             setStatus('Account changed · waiting for IBS to verify the separate browser workspace…');
             syncedSignatureRef.current = '';
+            lastCloudRowsRef.current = null;
             return;
           }
           if (!nextSession) {
             setCloudConnected(false);
             setStatus('Signed out · sign in from Account to use cloud storage');
             syncedSignatureRef.current = '';
+            lastCloudRowsRef.current = null;
             return;
           }
           try {
@@ -220,7 +225,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     try {
       const activeSession = await currentSession();
       const ownership = assertWorkspaceOwner(getWorkspaceStorage(), activeSession.user.id);
-      const preserveDistinctMetadata = !ownership.ownerId;
+      const preserveDistinctMetadata = preview.preserveDistinctMetadata || !ownership.ownerId;
       // Re-read immediately before the first write so the merge uses the latest cloud rows.
       const result = await requestStudyRows({ accessToken: activeSession.access_token });
       // Never apply an earlier conflict choice to a changed local or cloud revision.
@@ -260,6 +265,13 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       bindWorkspaceOwner(getWorkspaceStorage(), activeSession.user.id);
       onWorkspaceBound?.();
       const saved = await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
+      try {
+        const refreshedCloud = await requestStudyRows({ accessToken: activeSession.access_token });
+        lastCloudRowsRef.current = refreshedCloud.rows;
+      } catch {
+        // The write succeeded. A later poll will establish a fresh cloud baseline.
+        lastCloudRowsRef.current = null;
+      }
       try {
         getWorkspaceStorage().setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
       } catch {
@@ -309,6 +321,28 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       try {
         const activeSession = await currentSession();
         const result = await requestStudyRows({ accessToken: activeSession.access_token });
+        const previousCloudRows = lastCloudRowsRef.current;
+        if (previousCloudRows && signature(previousCloudRows) !== signature(result.rows)) {
+          const reviewPlan = buildStudySyncPlan({
+            userId: activeSession.user.id,
+            localDrafts: drafts,
+            localDeletedStudies: deletedStudies,
+            cloudRows: result.rows,
+            preserveDistinctMetadata: true
+          });
+          setResolutions({});
+          setPreview({
+            plan: reviewPlan,
+            cloudRows: result.rows,
+            localSignature: signature([drafts, deletedStudies]),
+            cloudSignature: signature(result.rows),
+            preserveDistinctMetadata: true
+          });
+          setCloudConnected(false);
+          setStatus('Automatic sync paused · another browser changed cloud data while this browser had unsaved edits. Compare the copies before confirming.');
+          return;
+        }
+        if (!previousCloudRows) lastCloudRowsRef.current = result.rows;
         const plan = buildStudySyncPlan({
           userId: activeSession.user.id,
           localDrafts: drafts,
@@ -329,6 +363,13 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           return;
         }
         await saveStudyRowsInBatches({ accessToken: activeSession.access_token, rows: plan.rows });
+        try {
+          const refreshedCloud = await requestStudyRows({ accessToken: activeSession.access_token });
+          lastCloudRowsRef.current = refreshedCloud.rows;
+        } catch {
+          // Do not fail a completed save because the follow-up baseline read was unavailable.
+          lastCloudRowsRef.current = null;
+        }
         const mergedSignature = signature([plan.drafts, plan.deletedStudies]);
         try {
           getWorkspaceStorage().setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
@@ -351,6 +392,123 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     return () => window.clearTimeout(timer);
   }, [drafts, deletedStudies, cloudConnected, client, session, working, onApply]);
 
+  useEffect(() => {
+    if (!cloudConnected || !client || !session || working || preview) return;
+    let cancelled = false;
+
+    const refreshFromCloud = async () => {
+      if (cancelled || document.visibilityState !== 'visible' || syncInFlightRef.current) return;
+      const startingWorkspace = latestWorkspaceRef.current;
+      const startingLocalSignature = signature([startingWorkspace.drafts, startingWorkspace.deletedStudies]);
+      // Never pull over a local edit that has not finished its own debounced cloud save.
+      if (!syncedSignatureRef.current || startingLocalSignature !== syncedSignatureRef.current) return;
+
+      syncInFlightRef.current = true;
+      try {
+        const authResult = await client.auth.getSession();
+        const activeSession = authResult.data.session;
+        if (authResult.error || !activeSession?.access_token) {
+          throw new Error(authResult.error?.message || 'The signed-in session is unavailable for cloud update checks.');
+        }
+        if (activeSession.user.id !== session.user.id ||
+            getActiveWorkspaceUserId() !== activeSession.user.id) {
+          setCloudConnected(false);
+          setStatus('Cloud update paused · account verification is required before refreshing this workspace.');
+          return;
+        }
+        assertWorkspaceOwner(getWorkspaceStorage(), activeSession.user.id);
+        const result = await requestStudyRows({ accessToken: activeSession.access_token });
+        const previousCloudRows = lastCloudRowsRef.current;
+        if (!previousCloudRows) {
+          lastCloudRowsRef.current = result.rows;
+          return;
+        }
+        const changedKeys = changedCloudStudyKeys(previousCloudRows, result.rows);
+        if (changedKeys.length === 0) {
+          lastCloudRowsRef.current = result.rows;
+          return;
+        }
+
+        const currentWorkspace = latestWorkspaceRef.current;
+        const currentLocalSignature = signature([currentWorkspace.drafts, currentWorkspace.deletedStudies]);
+        if (currentLocalSignature !== startingLocalSignature ||
+            currentLocalSignature !== syncedSignatureRef.current) {
+          const reviewPlan = buildStudySyncPlan({
+            userId: activeSession.user.id,
+            localDrafts: currentWorkspace.drafts,
+            localDeletedStudies: currentWorkspace.deletedStudies,
+            cloudRows: result.rows,
+            preserveDistinctMetadata: true
+          });
+          setResolutions({});
+          setPreview({
+            plan: reviewPlan,
+            cloudRows: result.rows,
+            localSignature: currentLocalSignature,
+            cloudSignature: signature(result.rows),
+            preserveDistinctMetadata: true
+          });
+          setCloudConnected(false);
+          setStatus('Cloud update paused · local edits were made while another browser changed cloud data. Compare the copies before confirming.');
+          return;
+        }
+
+        const conflictResolutions: Record<string, 'local' | 'cloud'> = {};
+        changedKeys.forEach(key => { conflictResolutions[key] = 'cloud'; });
+        const plan = buildStudySyncPlan({
+          userId: activeSession.user.id,
+          localDrafts: currentWorkspace.drafts,
+          localDeletedStudies: currentWorkspace.deletedStudies,
+          cloudRows: result.rows,
+          conflictResolutions
+        });
+        if (plan.conflicts.length) {
+          setResolutions({});
+          setPreview({
+            plan,
+            cloudRows: result.rows,
+            localSignature: currentLocalSignature,
+            cloudSignature: signature(result.rows),
+            preserveDistinctMetadata: false
+          });
+          setCloudConnected(false);
+          setStatus('Cloud update paused · a remote study change needs review before it can be applied.');
+          return;
+        }
+
+        try {
+          getWorkspaceStorage().setItem(DELETED_STUDIES_STORAGE_KEY, JSON.stringify(plan.deletedStudies));
+        } catch {
+          throw new Error('The cloud update was received, but the local Recently Deleted list could not be saved. No study notes were replaced.');
+        }
+        currentWorkspace.onApply(plan.drafts as PreviewDrafts, plan.deletedStudies as DeletedStudyEntry[]);
+        syncedSignatureRef.current = signature([plan.drafts, plan.deletedStudies]);
+        lastCloudRowsRef.current = result.rows;
+        setStatus('Updated from another session · ' + changedKeys.length + ' study record(s) refreshed');
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'The cloud update check failed.');
+        setStatus('Cloud update check failed · local study data remains available');
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const checkWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshFromCloud();
+    };
+    const timer = window.setInterval(refreshFromCloud, 10000);
+    window.addEventListener('focus', checkWhenVisible);
+    document.addEventListener('visibilitychange', checkWhenVisible);
+    void refreshFromCloud();
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkWhenVisible);
+      document.removeEventListener('visibilitychange', checkWhenVisible);
+    };
+  }, [cloudConnected, client, session, working, preview]);
+
   const plan = preview?.plan;
   return <div className="cloud-sync-control">
     <button className="soft-button" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="ibs-cloud-sync-panel">
@@ -368,7 +526,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         <button className="primary-button" type="button" onClick={onOpenAccount}>Open Account &amp; registration</button>
       </div> : <div className="cloud-sync-account">
         <p>Signed in as <strong>{session.user.email || 'IBS user'}</strong></p>
-        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Automatic sync runs when IBS opens and whenever study notes or study records change. Account access and sign-out are managed from Account &amp; registration.</p>
+        <p className="cloud-sync-boundary">Cloud sync is connected to the signed-in account. Study changes are saved automatically. Other open IBS sessions are checked every 10 seconds while this tab is active. If local edits overlap with a remote change, automatic refresh pauses for review. Account access and sign-out are managed from Account &amp; registration.</p>
         <div className="cloud-sync-actions">
           {config?.storageProvider === 'azure_sql' && <button className="outline-button" type="button" onClick={runConnectivityDiagnostic} disabled={working}>{working ? 'Testing…' : 'Test SQL connection'}</button>}
           <button className="outline-button" type="button" onClick={readOnlyPreview} disabled={working}>{working ? 'Checking…' : 'Manual sync · review cloud studies'}</button>

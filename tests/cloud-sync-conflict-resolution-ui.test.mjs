@@ -90,3 +90,26 @@ test('first-sync merge mode displays complete note comparisons and metadata-pres
   assert.match(panel, /unique version-history entries, selected verses, visual markups/i);
   assert.match(css, /\.cloud-sync-stage-diff/);
 });
+
+
+test('open workspaces poll cloud changes and refresh when the tab becomes active', () => {
+  assert.match(panel, /window\.setInterval\(refreshFromCloud, 10000\)/);
+  assert.match(panel, /window\.addEventListener\('focus', checkWhenVisible\)/);
+  assert.match(panel, /document\.addEventListener\('visibilitychange', checkWhenVisible\)/);
+  assert.match(panel, /Updated from another session/);
+});
+
+test('live refresh skips pending local edits and pauses for a review if edits race with a remote update', () => {
+  assert.match(panel, /startingLocalSignature !== syncedSignatureRef\.current/);
+  assert.match(panel, /currentLocalSignature !== startingLocalSignature/);
+  assert.match(panel, /Cloud update paused/);
+  assert.match(panel, /Automatic sync paused · another browser changed cloud data while this browser had unsaved edits/);
+  assert.match(panel, /preserveDistinctMetadata: true/);
+});
+
+test('live refresh applies changed remote records locally without writing them back to cloud', () => {
+  assert.match(panel, /changedCloudStudyKeys\(previousCloudRows, result\.rows\)/);
+  assert.match(panel, /currentWorkspace\.onApply\(plan\.drafts/);
+  assert.match(panel, /lastCloudRowsRef\.current = result\.rows/);
+  assert.match(panel, /Updated from another session/);
+});

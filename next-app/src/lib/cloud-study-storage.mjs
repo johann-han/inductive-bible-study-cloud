@@ -503,9 +503,44 @@ export function buildStudySyncPlan(options = {}) {
     } else if (!remote) {
       winner = local;
     } else if (local.kind === 'active' && remote.kind === 'active') {
-      const activeMerge = mergeActiveStudyCopies(local, remote, key, options, conflicts, now);
-      winner = activeMerge.winner;
-      mergeDetails = activeMerge;
+      if (options.preserveDistinctMetadata === true) {
+        const activeMerge = mergeActiveStudyCopies(local, remote, key, options, conflicts, now);
+        winner = activeMerge.winner;
+        mergeDetails = activeMerge;
+      } else if (sameContent(local.record, remote.record)) {
+        winner = remote;
+      } else if (sameContentExceptVersionHistory(local.record, remote.record)) {
+        const mergedHistory = mergeVersionHistory(local.record.versionHistory, remote.record.versionHistory);
+        if (mergedHistory.conflictingIds.length) {
+          winner = resolveOrQueueConflict(conflicts, {
+            passage: local.book + ' ' + local.chapter,
+            reason: 'The local and cloud note histories reuse an ID for different snapshots. Choose which complete study copy to keep.',
+          }, local, remote, key, options.conflictResolutions, {
+            conflictingVersionHistoryIds: mergedHistory.conflictingIds,
+            versionHistoryConflicts: mergedHistory.conflictingEntries
+          });
+        } else {
+          const localTime = time(local.record.updatedAt);
+          const remoteTime = time(remote.record.updatedAt);
+          const latestUpdatedAt = localTime !== null && (remoteTime === null || localTime > remoteTime)
+            ? local.record.updatedAt
+            : remote.record.updatedAt;
+          winner = {
+            ...remote,
+            record: {
+              ...remote.record,
+              versionHistory: mergedHistory.history,
+              updatedAt: latestUpdatedAt
+            }
+          };
+        }
+      } else {
+        const result = chooseByTimestamp(local, remote, local.record.updatedAt, remote.record.updatedAt,
+          local.book + ' ' + local.chapter, 'Local and cloud copies');
+        winner = result.winner || (result.conflict
+          ? resolveOrQueueConflict(conflicts, result.conflict, local, remote, key, options.conflictResolutions)
+          : null);
+      }
     } else if (local.kind === 'deleted' && remote.kind === 'deleted') {
       if (sameContent(local.record, remote.record)) {
         winner = time(local.deletedAt) > time(remote.deletedAt) ? local : remote;
@@ -570,18 +605,28 @@ export function buildStudySyncPlan(options = {}) {
         reason: 'No cloud copy exists. The browser study will be uploaded as a new cloud record.'
       };
     } else if (selectedResolution === 'local' && local.kind === 'active' && remote.kind === 'active') {
-      decision = {
+      decision = options.preserveDistinctMetadata === true ? {
         ...baseDecision,
         source: 'browser',
         label: 'Browser notes selected · compatible metadata combined',
         reason: 'The browser copy supplies the differing study notes and active stage. Unique version-history entries, selected verses, visual markups and compatible Scripture markups from both copies are preserved. For duplicate metadata IDs, the browser copy takes precedence.'
+      } : {
+        ...baseDecision,
+        source: 'browser',
+        label: 'Browser copy selected',
+        reason: 'The complete browser study record will be retained.'
       };
     } else if (selectedResolution === 'cloud' && local.kind === 'active' && remote.kind === 'active') {
-      decision = {
+      decision = options.preserveDistinctMetadata === true ? {
         ...baseDecision,
         source: 'cloud',
         label: 'Cloud notes selected · compatible metadata combined',
         reason: 'The cloud copy supplies the differing study notes and active stage. Unique version-history entries, selected verses, visual markups and compatible Scripture markups from both copies are preserved. For duplicate metadata IDs, the cloud copy takes precedence.'
+      } : {
+        ...baseDecision,
+        source: 'cloud',
+        label: 'Cloud copy selected',
+        reason: 'The complete cloud study record will be retained.'
       };
     } else if (mergeDetails?.mergedFields?.length) {
       decision = {
@@ -589,6 +634,13 @@ export function buildStudySyncPlan(options = {}) {
         source: 'combined',
         label: 'Compatible study metadata combined',
         reason: 'The study notes match. Distinct version-history entries, selected verses, visual markups and compatible Scripture markups from both copies are combined.'
+      };
+    } else if (sameContentExceptVersionHistory(local.record, remote.record) && winner !== local && winner !== remote) {
+      decision = {
+        ...baseDecision,
+        source: 'combined',
+        label: 'Version histories combined',
+        reason: 'The study notes and other metadata match. Distinct local and cloud version-history entries are combined.'
       };
     } else if (sameContent(local.record, remote.record)) {
       decision = {

@@ -208,6 +208,36 @@ test('Cloudflare SQL connector resolves the server and connects by IP without dn
   assert.equal(socket.destroyed, undefined);
 });
 
+test('Cloudflare SQL connector records TCP EOF, reset and close metadata without reading payloads', async () => {
+  const { EventEmitter } = require('node:events');
+  class FakeSocket extends EventEmitter {
+    bytesRead = 512;
+    bytesWritten = 2048;
+    connect() { queueMicrotask(() => this.emit('connect')); return this; }
+    destroy() { this.destroyed = true; return this; }
+  }
+  const socket = new FakeSocket();
+  const connector = createCloudflareSqlConnector({
+    resolve4: async () => ['203.0.113.20'],
+    createSocket: () => socket,
+    isIP: () => 0
+  });
+  await connector(
+    { host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
+    null,
+    new AbortController().signal
+  );
+  socket.emit('error', Object.assign(new Error('private detail omitted'), { code: 'ECONNRESET' }));
+  socket.emit('end');
+  socket.emit('close', true);
+
+  const trace = getLastCloudflareSqlTrace();
+  assert.ok(trace.includes('TCP socket error: Error (ECONNRESET)'));
+  assert.ok(trace.includes('TCP peer sent EOF (bytesRead=512, bytesWritten=2048)'));
+  assert.ok(trace.includes('TCP socket closed (hadError=true)'));
+  assert.equal(trace.some(item => item.includes('private detail')), false);
+});
+
 test('Cloudflare SQL connector retries a failed resolved address before giving up', async () => {
   const { EventEmitter } = require('node:events');
   const addresses = [];

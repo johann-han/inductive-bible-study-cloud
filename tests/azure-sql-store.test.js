@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { patchTediousSource } = require('../scripts/patch-cloudflare-tedious');
 const {
   createAzureSqlStore,
   createCloudflareSqlConnector,
@@ -130,8 +131,11 @@ test('Cloudflare Workers Azure SQL config uses its DNS-over-HTTPS socket connect
 
   assert.equal(typeof workerConfig.options.connector, 'function');
   assert.equal(Object.hasOwn(nodeConfig.options, 'connector'), false);
-  assert.equal(workerConfig.options.encrypt, true);
+  assert.equal(workerConfig.options.encrypt, 'strict');
+  assert.equal(workerConfig.options.tdsVersion, '8_0');
   assert.equal(workerConfig.options.trustServerCertificate, false);
+  assert.equal(nodeConfig.options.encrypt, true);
+  assert.equal(Object.hasOwn(nodeConfig.options, 'tdsVersion'), false);
   assert.deepEqual(workerConfig.options.debug, {
     packet: true,
     data: false,
@@ -139,6 +143,20 @@ test('Cloudflare Workers Azure SQL config uses its DNS-over-HTTPS socket connect
     token: false
   });
   assert.equal(Object.hasOwn(nodeConfig.options, 'debug'), false);
+});
+
+test('Tedious ALPN patch omits ALPN only for Cloudflare Workers and is idempotent', () => {
+  const source = "const options = { ALPNProtocols: ['tds/8.0'], servername: host };";
+  const patched = patchTediousSource(source);
+  assert.match(
+    patched,
+    /ALPNProtocols: process\.env\.IBS_CLOUDFLARE_WORKERS === 'true' \? undefined : \['tds\/8\.0'\]/
+  );
+  assert.equal(patchTediousSource(patched), patched);
+  assert.throws(
+    () => patchTediousSource('const options = { servername: host };'),
+    /Expected exactly one Tedious TDS 8\.0 ALPN option/
+  );
 });
 
 test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payloads', () => {

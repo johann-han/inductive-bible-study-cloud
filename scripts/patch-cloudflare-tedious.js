@@ -3,26 +3,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Workers' native TLS socket does not expose ALPNProtocols.
-// MS-TDS 8.0 requires the server to assume TDS 8.0 when ALPN is absent.
 const EXPECTED_TEDIOUS_VERSION = '20.6.0';
-const ALPN_PATTERN = /ALPNProtocols:\s*\[\s*(['"])tds\/8\.0\1\s*\],/g;
-const PATCHED_ALPN = "ALPNProtocols: process.env.IBS_CLOUDFLARE_WORKERS === 'true' ? undefined : ['tds/8.0'],";
+const STRICT_TLS_PATTERN = /if \(this\.config\.options\.encrypt === 'strict'\) \{/g;
+const PATCHED_STRICT_TLS = "if (this.config.options.encrypt === 'strict' && process.env.IBS_CLOUDFLARE_WORKERS !== 'true') {";
 
 function patchTediousSource(source) {
   if (typeof source !== 'string') {
     throw new TypeError('Tedious connection source must be a string.');
   }
-  if (source.includes(PATCHED_ALPN)) return source;
+  if (source.includes(PATCHED_STRICT_TLS)) return source;
 
-  const matches = source.match(ALPN_PATTERN) || [];
+  const matches = source.match(STRICT_TLS_PATTERN) || [];
   if (matches.length !== 1) {
     throw new Error(
-      'Expected exactly one Tedious TDS 8.0 ALPN option; found ' + matches.length +
+      'Expected exactly one Tedious strict TLS wrapping condition; found ' + matches.length +
       '. Refusing to alter an unexpected Tedious version.'
     );
   }
-  return source.replace(ALPN_PATTERN, PATCHED_ALPN);
+  return source.replace(STRICT_TLS_PATTERN, PATCHED_STRICT_TLS);
 }
 
 function applyPatch() {
@@ -41,14 +39,14 @@ function applyPatch() {
   const source = fs.readFileSync(connectionFile, 'utf8');
   const patched = patchTediousSource(source);
   if (patched !== source) fs.writeFileSync(connectionFile, patched);
-  process.stdout.write('Applied Cloudflare Workers TDS 8.0 ALPN compatibility patch to Tedious.\n');
+  process.stdout.write('Applied native Cloudflare TLS socket compatibility patch to Tedious.\n');
 }
 
 if (require.main === module) {
   try {
     applyPatch();
   } catch (error) {
-    process.stderr.write('Unable to patch Tedious for Cloudflare Workers: ' + (error.stack || error) + '\n');
+    process.stderr.write('Unable to patch Tedious for native Cloudflare TLS sockets: ' + (error.stack || error) + '\n');
     process.exitCode = 1;
   }
 }

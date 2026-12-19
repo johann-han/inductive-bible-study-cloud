@@ -89,6 +89,7 @@ export interface StudySyncPlanOptions {
   cloudRows?: CloudStudyRow[];
   now?: string;
   conflictResolutions?: Record<string, 'local' | 'cloud'>;
+  preserveDistinctMetadata?: boolean;
 }
 export declare function buildStudySyncPlan(options: StudySyncPlanOptions): StudySyncPlan;
 export declare function draftFromCloudStudyRow(row: CloudStudyRow): {

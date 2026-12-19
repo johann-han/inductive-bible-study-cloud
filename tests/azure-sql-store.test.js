@@ -132,6 +132,13 @@ test('Cloudflare Workers Azure SQL config uses its DNS-over-HTTPS socket connect
   assert.equal(Object.hasOwn(nodeConfig.options, 'connector'), false);
   assert.equal(workerConfig.options.encrypt, true);
   assert.equal(workerConfig.options.trustServerCertificate, false);
+  assert.deepEqual(workerConfig.options.debug, {
+    packet: true,
+    data: false,
+    payload: false,
+    token: false
+  });
+  assert.equal(Object.hasOwn(nodeConfig.options, 'debug'), false);
 });
 
 test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payloads', () => {
@@ -145,6 +152,10 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
   const connection = new EventEmitter();
   config.beforeConnect(connection);
   connection.emit('debug', 'State change: Initialized -> Connecting');
+  connection.emit('debug', 'Sent');
+  connection.emit('debug', 'type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00');
+  connection.emit('debug', 'Received');
+  connection.emit('debug', 'type:0x04(TABULAR_RESULT), status:0x01(EOM), length:0x0036, spid:0x0000, packetId:0x01, window:0x00');
   connection.emit('debug', 'State change: Connecting -> SentPrelogin');
   connection.emit('debug', 'State change: SentPrelogin -> SentTLSSSLNegotiation');
   connection.emit('debug', 'Login7 - Username: sensitive-user; Password: sensitive-password');
@@ -161,6 +172,8 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
   const trace = getLastCloudflareSqlTrace();
   assert.deepEqual(trace, [
     'State change: Initialized -> Connecting',
+    'TDS packet Sent: type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00',
+    'TDS packet Received: type:0x04(TABULAR_RESULT), status:0x01(EOM), length:0x0036, spid:0x0000, packetId:0x01, window:0x00',
     'State change: Connecting -> SentPrelogin',
     'State change: SentPrelogin -> SentTLSSSLNegotiation',
     'TLS secure event (TLSv1.2)',

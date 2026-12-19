@@ -284,6 +284,17 @@ test('Cloudflare SQL connector fails closed when the native socket factory is un
   }
 });
 
+test('preview SQL diagnostics display the latest Cloudflare trace entries', () => {
+  const source = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'server.js'),
+    'utf8'
+  );
+  assert.match(source, /const displayedTrace = cloudflareSqlTrace\.slice\(-18\)/);
+  assert.match(source, /traceEntriesAvailable: cloudflareSqlTrace\.length/);
+  assert.match(source, /traceEntriesDisplayed: displayedTrace\.length/);
+  assert.doesNotMatch(source, /getLastCloudflareSqlTrace\(\)\.slice\(0, 8\)/);
+});
+
 test('preview SQL diagnostics select Workers DNS resolution without changing Render diagnostics', () => {
   const source = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'server.js'),

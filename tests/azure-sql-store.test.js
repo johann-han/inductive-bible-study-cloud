@@ -132,7 +132,7 @@ test('Cloudflare Workers Azure SQL config uses native TDS 8.0 TLS only in Worker
   assert.equal(typeof workerConfig.options.connector, 'function');
   assert.equal(Object.hasOwn(nodeConfig.options, 'connector'), false);
   assert.equal(workerConfig.options.encrypt, 'strict');
-  assert.equal(workerConfig.options.tdsVersion, '8_0');
+  assert.equal(Object.hasOwn(workerConfig.options, 'tdsVersion'), false);
   assert.equal(workerConfig.options.trustServerCertificate, false);
   assert.equal(nodeConfig.options.encrypt, true);
   assert.equal(Object.hasOwn(nodeConfig.options, 'tdsVersion'), false);

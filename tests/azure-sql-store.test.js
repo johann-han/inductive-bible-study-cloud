@@ -256,11 +256,13 @@ test('Cloudflare SQL connector establishes native TLS by hostname and adapts str
   socket.on('data', chunk => received.push(Buffer.from(chunk)));
   await new Promise((resolve, reject) => socket.once('end', resolve).once('error', reject));
   assert.deepEqual(Buffer.concat(received), Buffer.from([0x01, 0x02, 0x03]));
+  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream read #1: 3 bytes (total=3)'));
 
   await new Promise((resolve, reject) => {
     socket.write(Buffer.from([0x09, 0x08]), error => error ? reject(error) : resolve());
   });
   assert.deepEqual(nativeSocket.writes, [Buffer.from([0x09, 0x08])]);
+  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream write #1: 2 bytes accepted (total=2)'));
 
   const closed = new Promise(resolve => socket.once('close', resolve));
   socket.destroy();

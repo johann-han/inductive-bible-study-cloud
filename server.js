@@ -7,7 +7,7 @@ const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
 const { resolveStaticFilePath } = require('./lib/static-route-resolver');
-const { createAzureSqlStore, getLastCloudflareSqlTrace } = require('./lib/azure-sql-store');
+const { createAzureSqlStore, getLastSqlConnectionTrace } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 const { consumePreviewAiRequest } = require('./lib/preview-ai-quota');
@@ -1046,8 +1046,8 @@ const server = http.createServer(async (req, res) => {
           if (detail && !errorDetails.includes(detail)) errorDetails.push(detail);
           currentError = currentError.originalError || currentError.cause || null;
         }
-        const cloudflareSqlTrace = getLastCloudflareSqlTrace();
-        const displayedTrace = cloudflareSqlTrace.slice(-18);
+        const sqlConnectionTrace = getLastSqlConnectionTrace();
+        const displayedTrace = sqlConnectionTrace.slice(-18);
         console.error('Azure SQL diagnostic query failed:', {
           code: errorCode,
           name: errorName,
@@ -1063,7 +1063,7 @@ const server = http.createServer(async (req, res) => {
             ...errorDetails,
             ...displayedTrace.map(item => 'TDS: ' + item)
           ],
-          traceEntriesAvailable: cloudflareSqlTrace.length,
+          traceEntriesAvailable: sqlConnectionTrace.length,
           traceEntriesDisplayed: displayedTrace.length,
           ...(rawNumber === null ? {} : { errorNumber: rawNumber })
         };

@@ -251,7 +251,7 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         preserveDistinctMetadata
       });
       if (plan.conflicts.length) {
-        setPreview({ plan, cloudRows: result.rows, localSignature, cloudSignature });
+        setPreview({ plan, cloudRows: result.rows, localSignature, cloudSignature, preserveDistinctMetadata });
         setStatus('Sync paused · review the remaining study conflicts before writing');
         return;
       }
@@ -321,7 +321,8 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
             plan,
             cloudRows: result.rows,
             localSignature: signature([drafts, deletedStudies]),
-            cloudSignature: signature(result.rows)
+            cloudSignature: signature(result.rows),
+            preserveDistinctMetadata: false
           });
           setCloudConnected(false);
           setStatus('Automatic sync paused · a study changed elsewhere. Review the conflict before continuing.');

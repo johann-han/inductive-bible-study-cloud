@@ -113,38 +113,233 @@ function sameContentExceptVersionHistory(left, right) {
   return stableJson(contentForComparison(left)) === stableJson(contentForComparison(right));
 }
 
-function mergeVersionHistory(localHistory, cloudHistory) {
+function mergeVersionHistory(localHistory, cloudHistory, preferredSource = null) {
   const byId = new Map();
-  const collisions = [];
+  const collisions = new Set();
   const normalizedLocal = normalizeStudyNoteVersionHistory(localHistory);
   const normalizedCloud = normalizeStudyNoteVersionHistory(cloudHistory);
   const localById = new Map(normalizedLocal.map(entry => [entry.id, entry]));
   const cloudById = new Map(normalizedCloud.map(entry => [entry.id, entry]));
-  const entries = [...normalizedCloud, ...normalizedLocal];
-  for (const entry of entries) {
+
+  normalizedCloud.forEach(entry => byId.set(entry.id, entry));
+  normalizedLocal.forEach(entry => {
     const existing = byId.get(entry.id);
     if (existing && stableJson(existing) !== stableJson(entry)) {
-      collisions.push(entry.id);
-      continue;
+      collisions.add(entry.id);
+      if (preferredSource === 'local') byId.set(entry.id, entry);
+      return;
     }
     if (!existing) byId.set(entry.id, entry);
-  }
-  if (collisions.length) {
-    const conflictingIds = Array.from(new Set(collisions)).sort();
-    return {
-      history: null,
-      conflictingIds,
-      conflictingEntries: conflictingIds.map(id => ({
-        id,
-        local: localById.get(id) || null,
-        cloud: cloudById.get(id) || null
-      }))
-    };
-  }
+  });
+
+  const conflictingIds = Array.from(collisions).sort();
   return {
-    history: normalizeStudyNoteVersionHistory(Array.from(byId.values())),
-    conflictingIds: [],
-    conflictingEntries: []
+    history: conflictingIds.length && !preferredSource
+      ? null
+      : normalizeStudyNoteVersionHistory(Array.from(byId.values())),
+    conflictingIds,
+    conflictingEntries: conflictingIds.map(id => ({
+      id,
+      local: localById.get(id) || null,
+      cloud: cloudById.get(id) || null
+    }))
+  };
+}
+
+function mergeStudyVerseNumbers(localValues, cloudValues) {
+  if (!Array.isArray(localValues) && !Array.isArray(cloudValues)) return null;
+  return Array.from(new Set([
+    ...(Array.isArray(localValues) ? localValues : []),
+    ...(Array.isArray(cloudValues) ? cloudValues : [])
+  ].filter(value => Number.isInteger(value) && value > 0))).sort((a, b) => a - b);
+}
+
+function mergeScriptureMarkupMaps(localMap, cloudMap) {
+  if (!isObject(localMap) && !isObject(cloudMap)) return null;
+  const merged = {};
+  const passages = new Set([
+    ...Object.keys(isObject(localMap) ? localMap : {}),
+    ...Object.keys(isObject(cloudMap) ? cloudMap : {})
+  ]);
+  passages.forEach(passage => {
+    const localVerses = isObject(localMap?.[passage]) ? localMap[passage] : {};
+    const cloudVerses = isObject(cloudMap?.[passage]) ? cloudMap[passage] : {};
+    const verses = new Set([...Object.keys(localVerses), ...Object.keys(cloudVerses)]);
+    const mergedVerses = {};
+    verses.forEach(verse => {
+      const localTags = Array.isArray(localVerses[verse]) ? localVerses[verse] : [];
+      const cloudTags = Array.isArray(cloudVerses[verse]) ? cloudVerses[verse] : [];
+      const tags = Array.from(new Set([...cloudTags, ...localTags]));
+      if (tags.length) mergedVerses[verse] = tags;
+    });
+    if (Object.keys(mergedVerses).length) merged[passage] = mergedVerses;
+  });
+  return merged;
+}
+
+function mergeVisualMarkups(localMarkups, cloudMarkups, preferredSource = null) {
+  const localItems = Array.isArray(localMarkups) ? localMarkups : [];
+  const cloudItems = Array.isArray(cloudMarkups) ? cloudMarkups : [];
+  const byKey = new Map();
+  const localById = new Map(localItems.filter(item => isObject(item) && typeof item.id === 'string').map(item => [item.id, item]));
+  const cloudById = new Map(cloudItems.filter(item => isObject(item) && typeof item.id === 'string').map(item => [item.id, item]));
+  const collisions = new Set();
+
+  const keyFor = item => isObject(item) && typeof item.id === 'string' && item.id.trim()
+    ? 'id:' + item.id
+    : 'value:' + stableJson(item);
+
+  cloudItems.forEach(item => byKey.set(keyFor(item), item));
+  localItems.forEach(item => {
+    const key = keyFor(item);
+    const existing = byKey.get(key);
+    if (existing && stableJson(existing) !== stableJson(item)) {
+      const id = isObject(item) && typeof item.id === 'string' ? item.id : key;
+      collisions.add(id);
+      if (preferredSource === 'local') byKey.set(key, item);
+      return;
+    }
+    if (!existing) byKey.set(key, item);
+  });
+
+  const conflictingIds = Array.from(collisions).sort();
+  return {
+    markups: conflictingIds.length && !preferredSource ? null : Array.from(byKey.values()),
+    conflictingIds,
+    conflictingEntries: conflictingIds.map(id => ({
+      id,
+      local: localById.get(id) || null,
+      cloud: cloudById.get(id) || null
+    }))
+  };
+}
+
+const MERGEABLE_METADATA_FIELDS = Object.freeze([
+  'versionHistory', 'studyVerseNumbers', 'visualMarkups', 'scriptureMarkups'
+]);
+
+function mergeCompatibleStudyMetadata(localRecord, cloudRecord, preferredSource = null) {
+  const history = mergeVersionHistory(
+    localRecord.versionHistory,
+    cloudRecord.versionHistory,
+    preferredSource
+  );
+  const visual = mergeVisualMarkups(
+    localRecord.visualMarkups,
+    cloudRecord.visualMarkups,
+    preferredSource
+  );
+  const studyVerseNumbers = mergeStudyVerseNumbers(
+    localRecord.studyVerseNumbers,
+    cloudRecord.studyVerseNumbers
+  );
+  const scriptureMarkups = mergeScriptureMarkupMaps(
+    localRecord.scriptureMarkups,
+    cloudRecord.scriptureMarkups
+  );
+  const preferredRecord = preferredSource === 'local' ? localRecord : cloudRecord;
+  const record = { ...preferredRecord };
+
+  if (history.history) record.versionHistory = history.history;
+  else if (preferredSource) record.versionHistory = preferredRecord.versionHistory || [];
+  if (visual.markups) record.visualMarkups = visual.markups;
+  else if (preferredSource) record.visualMarkups = preferredRecord.visualMarkups || [];
+  if (studyVerseNumbers) record.studyVerseNumbers = studyVerseNumbers;
+  if (scriptureMarkups) record.scriptureMarkups = scriptureMarkups;
+
+  const metadataDifferences = CLOUD_METADATA_FIELDS.filter(field =>
+    stableJson(localRecord[field] ?? null) !== stableJson(cloudRecord[field] ?? null)
+  );
+  const unmergeableMetadataDifferences = metadataDifferences.filter(
+    field => !MERGEABLE_METADATA_FIELDS.includes(field)
+  );
+  const mergedFields = MERGEABLE_METADATA_FIELDS.filter(field =>
+    stableJson(localRecord[field] ?? null) !== stableJson(cloudRecord[field] ?? null)
+  );
+
+  return {
+    record,
+    history,
+    visual,
+    mergedFields,
+    unmergeableMetadataDifferences
+  };
+}
+
+function mergeActiveStudyCopies(local, remote, key, options, conflicts, now) {
+  const resolution = conflictResolutionFor(options.conflictResolutions, key);
+  const differences = describeRecordDifferences(local.record, remote.record);
+  const preferredSource = resolution || null;
+  const metadata = mergeCompatibleStudyMetadata(local.record, remote.record, preferredSource);
+  const duplicateHistory = metadata.history.conflictingIds.length > 0;
+  const duplicateVisual = metadata.visual.conflictingIds.length > 0;
+  const requiresChoice = differences.stageDifferences.length > 0 ||
+    differences.activeStageDifferent ||
+    metadata.unmergeableMetadataDifferences.length > 0 ||
+    ((duplicateHistory || duplicateVisual) && !resolution);
+
+  if (requiresChoice && !resolution) {
+    const reasons = [];
+    if (differences.stageDifferences.length) {
+      reasons.push('Study notes differ in ' + differences.stageDifferences.join(', ') + '.');
+    }
+    if (differences.activeStageDifferent) reasons.push('The active study stage differs.');
+    if (metadata.unmergeableMetadataDifferences.length) {
+      reasons.push('Some other study metadata cannot be combined automatically: ' + metadata.unmergeableMetadataDifferences.join(', ') + '.');
+    }
+    if (duplicateHistory) reasons.push('Some saved version-history IDs contain different snapshots.');
+    if (duplicateVisual) reasons.push('Some visual markup IDs contain different saved drawings.');
+    const conflict = withConflictDetails({
+      passage: local.book + ' ' + local.chapter,
+      reason: reasons.join(' ') + ' Choose the browser or cloud copy for those differences. Unique version-history and visual-markup entries, selected verses and compatible Scripture markups from both copies will be preserved.'
+    }, local, remote);
+    conflict.differences = {
+      ...conflict.differences,
+      conflictingVersionHistoryIds: metadata.history.conflictingIds,
+      versionHistoryConflicts: metadata.history.conflictingEntries,
+      conflictingVisualMarkupIds: metadata.visual.conflictingIds,
+      visualMarkupConflicts: metadata.visual.conflictingEntries
+    };
+    conflicts.push({
+      ...conflict,
+      resolutionKey: key,
+      canResolve: true,
+      localKind: local.kind,
+      cloudKind: remote.kind
+    });
+    return { winner: null, mergedFields: metadata.mergedFields, differences };
+  }
+
+  const preferred = resolution === 'local'
+    ? local
+    : resolution === 'cloud'
+      ? remote
+      : (time(local.record.updatedAt) !== null &&
+          (time(remote.record.updatedAt) === null || time(local.record.updatedAt) > time(remote.record.updatedAt))
+        ? local
+        : remote);
+  const mergedRecord = {
+    ...metadata.record,
+    sections: { ...preferred.record.sections },
+    activeSection: preferred.record.activeSection,
+    updatedAt: now,
+    deletedAt: null
+  };
+
+  // A selected source resolves only the conflicting note/stage values and any
+  // duplicate metadata IDs. Unique compatible metadata from both copies remains.
+  if (preferredSource && metadata.history.conflictingIds.length) {
+    mergedRecord.versionHistory = metadata.history.history || [];
+  }
+  if (preferredSource && metadata.visual.conflictingIds.length) {
+    mergedRecord.visualMarkups = metadata.visual.markups || [];
+  }
+
+  return {
+    winner: { ...preferred, record: mergedRecord },
+    mergedFields: metadata.mergedFields,
+    differences,
+    selectedSource: resolution || null
   };
 }
 
@@ -159,7 +354,14 @@ function describeRecordDifferences(local, remote) {
   const cloudHistoryIds = new Set(cloudHistory.map(entry => entry.id));
   return {
     stageDifferences,
+    stageContentDifferences: stageDifferences.map(stage => ({
+      stage,
+      local: local.sections[stage] || '',
+      cloud: remote.sections[stage] || ''
+    })),
     activeStageDifferent: local.activeSection !== remote.activeSection,
+    activeStageLocal: local.activeSection,
+    activeStageCloud: remote.activeSection,
     metadataDifferences,
     versionHistory: {
       localCount: localHistory.length,
@@ -294,13 +496,18 @@ export function buildStudySyncPlan(options = {}) {
     const local = localByKey.get(key);
     const remote = cloudByKey.get(key);
     let winner;
+    let mergeDetails = null;
 
     if (!local) {
       winner = remote;
     } else if (!remote) {
       winner = local;
     } else if (local.kind === 'active' && remote.kind === 'active') {
-      if (sameContent(local.record, remote.record)) {
+      if (options.preserveDistinctMetadata === true) {
+        const activeMerge = mergeActiveStudyCopies(local, remote, key, options, conflicts, now);
+        winner = activeMerge.winner;
+        mergeDetails = activeMerge;
+      } else if (sameContent(local.record, remote.record)) {
         winner = remote;
       } else if (sameContentExceptVersionHistory(local.record, remote.record)) {
         const mergedHistory = mergeVersionHistory(local.record.versionHistory, remote.record.versionHistory);
@@ -397,49 +604,64 @@ export function buildStudySyncPlan(options = {}) {
         label: 'Browser-only study',
         reason: 'No cloud copy exists. The browser study will be uploaded as a new cloud record.'
       };
-    } else if (sameContent(local.record, remote.record)) {
+    } else if (selectedResolution === 'local' && local.kind === 'active' && remote.kind === 'active') {
+      decision = options.preserveDistinctMetadata === true ? {
+        ...baseDecision,
+        source: 'browser',
+        label: 'Browser notes selected · compatible metadata combined',
+        reason: 'The browser copy supplies the differing study notes and active stage. Unique version-history entries, selected verses, visual markups and compatible Scripture markups from both copies are preserved. For duplicate metadata IDs, the browser copy takes precedence.'
+      } : {
+        ...baseDecision,
+        source: 'browser',
+        label: 'Browser copy selected',
+        reason: 'The complete browser study record will be retained.'
+      };
+    } else if (selectedResolution === 'cloud' && local.kind === 'active' && remote.kind === 'active') {
+      decision = options.preserveDistinctMetadata === true ? {
+        ...baseDecision,
+        source: 'cloud',
+        label: 'Cloud notes selected · compatible metadata combined',
+        reason: 'The cloud copy supplies the differing study notes and active stage. Unique version-history entries, selected verses, visual markups and compatible Scripture markups from both copies are preserved. For duplicate metadata IDs, the cloud copy takes precedence.'
+      } : {
+        ...baseDecision,
+        source: 'cloud',
+        label: 'Cloud copy selected',
+        reason: 'The complete cloud study record will be retained.'
+      };
+    } else if (mergeDetails?.mergedFields?.length) {
       decision = {
         ...baseDecision,
-        source: winner === local ? 'browser' : 'cloud',
-        label: 'Study copies match',
-        reason: winner === local
-          ? 'The study content and metadata match. The browser copy has the later deletion timestamp and will be retained.'
-          : 'The study content and metadata match. The cloud copy will be retained.'
+        source: 'combined',
+        label: 'Compatible study metadata combined',
+        reason: 'The study notes match. Distinct version-history entries, selected verses, visual markups and compatible Scripture markups from both copies are combined.'
       };
     } else if (sameContentExceptVersionHistory(local.record, remote.record) && winner !== local && winner !== remote) {
       decision = {
         ...baseDecision,
         source: 'combined',
         label: 'Version histories combined',
-        reason: 'The four study stages and other metadata match. Distinct local and cloud version-history entries will be combined.'
+        reason: 'The study notes and other metadata match. Distinct local and cloud version-history entries are combined.'
       };
-    } else if (selectedResolution === 'local') {
+    } else if (sameContent(local.record, remote.record)) {
       decision = {
         ...baseDecision,
-        source: 'browser',
-        label: 'Browser copy selected',
-        reason: 'The browser copy will be authoritative for this passage. The cloud copy’s different fields will be replaced.'
-      };
-    } else if (selectedResolution === 'cloud') {
-      decision = {
-        ...baseDecision,
-        source: 'cloud',
-        label: 'Cloud copy selected',
-        reason: 'The cloud copy will be authoritative for this passage. The browser copy’s different fields will be replaced.'
+        source: winner === local ? 'browser' : 'cloud',
+        label: 'Study copies match',
+        reason: 'The study content and metadata match. The existing cloud record will be retained.'
       };
     } else if (winner === local) {
       decision = {
         ...baseDecision,
         source: 'browser',
         label: 'Newer browser copy selected',
-        reason: 'The browser copy has the newer timestamp. Its complete study record will be saved; differing fields from the cloud copy are not merged individually.'
+        reason: 'The browser copy has the newer timestamp. No conflicting study-note changes were detected.'
       };
     } else {
       decision = {
         ...baseDecision,
         source: 'cloud',
         label: 'Newer cloud copy selected',
-        reason: 'The cloud copy has the newer timestamp. Its complete study record will be retained; differing fields from the browser copy are not merged individually.'
+        reason: 'The cloud copy has the newer timestamp. No conflicting study-note changes were detected.'
       };
     }
     decisions.push(decision);

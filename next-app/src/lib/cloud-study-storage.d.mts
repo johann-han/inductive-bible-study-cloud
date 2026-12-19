@@ -7,8 +7,17 @@ export interface StudySyncConflict {
   reason: string;
   differences?: {
     stageDifferences: string[];
+    stageContentDifferences?: Array<{ stage: string; local: string; cloud: string }>;
     activeStageDifferent: boolean;
+    activeStageLocal?: string;
+    activeStageCloud?: string;
     metadataDifferences: string[];
+    conflictingVisualMarkupIds?: string[];
+    visualMarkupConflicts?: Array<{
+      id: string;
+      local: Record<string, unknown> | null;
+      cloud: Record<string, unknown> | null;
+    }>;
     versionHistory?: {
       localCount: number;
       cloudCount: number;
@@ -80,6 +89,7 @@ export interface StudySyncPlanOptions {
   cloudRows?: CloudStudyRow[];
   now?: string;
   conflictResolutions?: Record<string, 'local' | 'cloud'>;
+  preserveDistinctMetadata?: boolean;
 }
 export declare function buildStudySyncPlan(options: StudySyncPlanOptions): StudySyncPlan;
 export declare function draftFromCloudStudyRow(row: CloudStudyRow): {

@@ -24,7 +24,7 @@ type Props = {
   onOpenAccount?: () => void;
   onStatusChange?: (status: string) => void;
 };
-type CloudPreview = { plan: Plan; cloudRows: CloudStudyRow[]; localSignature: string; cloudSignature: string };
+type CloudPreview = { plan: Plan; cloudRows: CloudStudyRow[]; localSignature: string; cloudSignature: string; preserveDistinctMetadata: boolean };
 type ConnectivityDiagnostic = {
   host: string;
   port: number;
@@ -187,19 +187,23 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     setError('');
     try {
       const activeSession = await currentSession();
+      const ownership = assertWorkspaceOwner(getWorkspaceStorage(), activeSession.user.id);
+      const preserveDistinctMetadata = !ownership.ownerId;
       const result = await requestStudyRows({ accessToken: activeSession.access_token });
       const plan = buildStudySyncPlan({
         userId: activeSession.user.id,
         localDrafts: drafts,
         localDeletedStudies: deletedStudies,
-        cloudRows: result.rows
+        cloudRows: result.rows,
+        preserveDistinctMetadata
       });
       setResolutions({});
       setPreview({
         plan,
         cloudRows: result.rows,
         localSignature: signature([drafts, deletedStudies]),
-        cloudSignature: signature(result.rows)
+        cloudSignature: signature(result.rows),
+        preserveDistinctMetadata
       });
       setStatus('Cloud review complete · no records have been written');
     } catch (reason) {
@@ -215,22 +219,27 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
     setError('');
     try {
       const activeSession = await currentSession();
+      const ownership = assertWorkspaceOwner(getWorkspaceStorage(), activeSession.user.id);
+      const preserveDistinctMetadata = !ownership.ownerId;
       // Re-read immediately before the first write so the merge uses the latest cloud rows.
       const result = await requestStudyRows({ accessToken: activeSession.access_token });
       // Never apply an earlier conflict choice to a changed local or cloud revision.
       // If either side changed since the preview, require a fresh review and new choices.
       const localSignature = signature([drafts, deletedStudies]);
       const cloudSignature = signature(result.rows);
-      if (localSignature !== preview.localSignature || cloudSignature !== preview.cloudSignature) {
+      if (localSignature !== preview.localSignature ||
+          cloudSignature !== preview.cloudSignature ||
+          preserveDistinctMetadata !== preview.preserveDistinctMetadata) {
         const refreshedPlan = buildStudySyncPlan({
           userId: activeSession.user.id,
           localDrafts: drafts,
           localDeletedStudies: deletedStudies,
-          cloudRows: result.rows
+          cloudRows: result.rows,
+          preserveDistinctMetadata
         });
         setResolutions({});
-        setPreview({ plan: refreshedPlan, cloudRows: result.rows, localSignature, cloudSignature });
-        setStatus('Sync paused · study data changed since your review. Review the refreshed merge preview.');
+        setPreview({ plan: refreshedPlan, cloudRows: result.rows, localSignature, cloudSignature, preserveDistinctMetadata });
+        setStatus('Sync paused · study data or workspace status changed since your review. Review the refreshed merge preview.');
         return;
       }
       const plan = buildStudySyncPlan({
@@ -238,10 +247,11 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         localDrafts: drafts,
         localDeletedStudies: deletedStudies,
         cloudRows: result.rows,
-        conflictResolutions: resolutions
+        conflictResolutions: resolutions,
+        preserveDistinctMetadata
       });
       if (plan.conflicts.length) {
-        setPreview({ plan, cloudRows: result.rows, localSignature, cloudSignature });
+        setPreview({ plan, cloudRows: result.rows, localSignature, cloudSignature, preserveDistinctMetadata });
         setStatus('Sync paused · review the remaining study conflicts before writing');
         return;
       }
@@ -281,7 +291,8 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
       localDrafts: drafts,
       localDeletedStudies: deletedStudies,
       cloudRows: preview.cloudRows,
-      conflictResolutions: next
+      conflictResolutions: next,
+      preserveDistinctMetadata: preview.preserveDistinctMetadata
     });
     setPreview({ ...preview, plan });
   };
@@ -310,7 +321,8 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
             plan,
             cloudRows: result.rows,
             localSignature: signature([drafts, deletedStudies]),
-            cloudSignature: signature(result.rows)
+            cloudSignature: signature(result.rows),
+            preserveDistinctMetadata: false
           });
           setCloudConnected(false);
           setStatus('Automatic sync paused · a study changed elsewhere. Review the conflict before continuing.');
@@ -415,7 +427,9 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <span>Browser revision: {item.localUpdatedAt || 'missing'} · Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
             </div>}
           </li>)}</ul>
-          <p className="cloud-sync-decisions-note">For timestamp-selected copies, the complete newer record is kept. Different stage notes and metadata are not combined field by field.</p>
+          {preview?.preserveDistinctMetadata
+            ? <p className="cloud-sync-decisions-note">First-sync review: different study-note text is never selected automatically. After you choose the browser or cloud note copy, compatible selected verses, unique visual markups, unique version-history entries and Scripture markups from both copies are preserved.</p>
+            : <p className="cloud-sync-decisions-note">This workspace is already linked to the account. Existing timestamp-based reconciliation applies to subsequent changes.</p>}
         </div>}
         {plan.summary.localDeleted > 0 && <p>{plan.summary.localDeleted} local deletion(s) will be retained as recoverable cloud tombstones.</p>}
         {Object.entries(resolutions).length > 0 && <div className="cloud-sync-resolved-choices">
@@ -427,7 +441,9 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
         </div>}
         {plan.conflicts.length > 0 && <div className="cloud-sync-conflicts">
           <strong>{plan.conflicts.length} conflict(s) require review</strong>
-          <p>For each conflict that can be resolved, choose which complete study copy should be kept. Nothing is written until you confirm the merge.</p>
+          {preview?.preserveDistinctMetadata
+            ? <p>Choose which copy supplies the differing study notes and active stage. Compatible unique metadata from both copies will still be combined. Nothing is written until you confirm the merge.</p>
+            : <p>Choose which complete copy to keep for the unresolved conflict. Nothing is written until you confirm the merge.</p>}
           <ul>{plan.conflicts.map((item, index) => <li key={item.passage + index}>
             <strong>{item.passage}:</strong> {item.reason}
             {item.differences && <div className="cloud-sync-conflict-details">
@@ -435,10 +451,27 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <span>Active stage differs: {item.differences.activeStageDifferent ? 'yes' : 'no'}</span>
               <span>Different metadata: {item.differences.metadataDifferences.length ? item.differences.metadataDifferences.join(', ') : 'none'}</span>
               {item.differences.versionHistory && <span>Version history: local {item.differences.versionHistory.localCount} · cloud {item.differences.versionHistory.cloudCount} · local-only {item.differences.versionHistory.localOnlyCount} · cloud-only {item.differences.versionHistory.cloudOnlyCount}</span>}
-              {item.differences.conflictingVersionHistoryIds && item.differences.conflictingVersionHistoryIds.length > 0 && <span>History IDs with different snapshots: {item.differences.conflictingVersionHistoryIds.join(', ')}</span>}
+              {item.differences.conflictingVersionHistoryIds && item.differences.conflictingVersionHistoryIds.length > 0 && <span>History IDs with different snapshots: {item.differences.conflictingVersionHistoryIds.join(', ')} · selected copy wins for those IDs; other unique history entries are retained</span>}
+              {item.differences.conflictingVisualMarkupIds && item.differences.conflictingVisualMarkupIds.length > 0 && <span>Visual markup IDs with different drawings: {item.differences.conflictingVisualMarkupIds.join(', ')}</span>}
               <span>Local revision: {item.localUpdatedAt || 'missing'}</span>
               <span>Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
             </div>}
+            {item.differences?.stageContentDifferences?.map(difference => <details className="cloud-sync-stage-diff" key={difference.stage}>
+              <summary>Compare {difference.stage === 'apply' ? 'Discipleship' : difference.stage.charAt(0).toUpperCase() + difference.stage.slice(1)} notes</summary>
+              <div className="cloud-sync-history-columns">
+                <section><strong>Browser copy</strong><div>{difference.local || '(empty)'}</div></section>
+                <section><strong>Cloud copy</strong><div>{difference.cloud || '(empty)'}</div></section>
+              </div>
+              <p>Choose which note text to retain. Compatible metadata from both copies will be preserved.</p>
+            </details>)}
+            {item.differences?.visualMarkupConflicts?.map(markup => <details className="cloud-sync-stage-diff" key={'visual-' + markup.id}>
+              <summary>Compare visual markup {markup.id}</summary>
+              <div className="cloud-sync-history-columns">
+                <section><strong>Browser copy</strong><div>{String(markup.local?.title || 'Saved markup')}{markup.local?.savedAt ? ' · ' + String(markup.local.savedAt) : ''}</div></section>
+                <section><strong>Cloud copy</strong><div>{String(markup.cloud?.title || 'Saved markup')}{markup.cloud?.savedAt ? ' · ' + String(markup.cloud.savedAt) : ''}</div></section>
+              </div>
+              <p>The selected copy will be retained for this duplicate ID. Other unique visual markups from both copies will be combined.</p>
+            </details>)}
             {item.differences && item.differences.versionHistoryConflicts?.map(history => <details className="cloud-sync-history-diff" key={history.id}>
               <summary>Compare saved history snapshot {history.id}</summary>
               <div className="cloud-sync-history-columns">
@@ -459,18 +492,20 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
               <p>Full saved stage text is shown for comparison. Scroll the review panel to inspect longer studies.</p>
             </details>)}
             {item.canResolve && item.resolutionKey ? <fieldset className="cloud-sync-resolution">
-              <legend>Choose the copy to keep</legend>
+              <legend>{preview?.preserveDistinctMetadata ? 'Choose which note copy to keep' : 'Choose the complete copy to keep'}</legend>
               <label>
                 <input type="radio" name={'cloud-conflict-' + index} checked={resolutions[item.resolutionKey] === 'local'} onChange={() => chooseConflictResolution(item.resolutionKey!, 'local')}/>
-                <span><strong>Browser copy</strong> · {item.localKind === 'deleted' ? 'Recently Deleted' : 'Active study'}</span>
+                <span><strong>Browser copy</strong> · {item.localKind === 'deleted' ? 'Recently Deleted' : preview?.preserveDistinctMetadata ? 'Differing stage notes and active stage' : 'Complete study record'}</span>
               </label>
               <label>
                 <input type="radio" name={'cloud-conflict-' + index} checked={resolutions[item.resolutionKey] === 'cloud'} onChange={() => chooseConflictResolution(item.resolutionKey!, 'cloud')}/>
-                <span><strong>Cloud copy</strong> · {item.cloudKind === 'deleted' ? 'Recently Deleted' : 'Active study'}</span>
+                <span><strong>Cloud copy</strong> · {item.cloudKind === 'deleted' ? 'Recently Deleted' : preview?.preserveDistinctMetadata ? 'Differing stage notes and active stage' : 'Complete study record'}</span>
               </label>
             </fieldset> : <p className="cloud-sync-unresolvable">This record cannot be safely resolved here. No data has been changed. Export the workspace and contact the administrator before syncing.</p>}
           </li>)}</ul>
-          <p className="cloud-sync-warning">The selected copy becomes authoritative for that passage. The other copy will be replaced when you confirm. Export your workspace first if you need to retain both versions.</p>
+          {preview?.preserveDistinctMetadata
+            ? <p className="cloud-sync-warning">The selected copy supplies differing stage notes and the active stage. Compatible unique version-history entries, selected verses, visual markups and Scripture markups from both copies are preserved. For duplicate metadata IDs, the selected copy takes precedence.</p>
+            : <p className="cloud-sync-warning">The selected complete study record becomes authoritative. The other copy’s differing content will be replaced when you confirm.</p>}
         </div>}
         {plan.conflicts.length === 0 && <p>{Object.keys(resolutions).length > 0
           ? 'Your conflict choices are ready. Review the merged counts, then confirm to apply them.'

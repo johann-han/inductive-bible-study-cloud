@@ -114,3 +114,9 @@
 .cloud-sync-decision-differences span{font-size:10px;line-height:1.4;color:#6b574d;overflow-wrap:anywhere}
 .cloud-sync-decisions-note{font-size:10px;line-height:1.45;color:#68776d;margin:0}
 @media(max-width:700px){.cloud-sync-decision-heading{display:grid;gap:2px}.cloud-sync-decision-source{text-align:left}}
+
+
+.cloud-sync-stage-diff{margin:8px 0;padding:10px;border:1px solid #d8e3db;border-radius:8px;background:#fff}
+.cloud-sync-stage-diff summary{cursor:pointer;font-size:12px;font-weight:750;color:#30483a;padding:3px 0}
+.cloud-sync-stage-diff .cloud-sync-history-columns section div{font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:#4c5d51}
+.cloud-sync-stage-diff>p{font-size:10px;line-height:1.4;color:#6b776e;margin:5px 0 0}

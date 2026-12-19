@@ -6,7 +6,7 @@ const panel = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.
 const css = readFileSync(new URL('../next-app/src/cloud-sync.css', import.meta.url), 'utf8');
 
 test('cloud conflict panel offers explicit browser and cloud copy choices', () => {
-  assert.match(panel, /Choose the copy to keep/);
+  assert.match(panel, /Choose which note copy to keep/);
   assert.match(panel, /Browser copy/);
   assert.match(panel, /Cloud copy/);
   assert.match(panel, /chooseConflictResolution\(item\.resolutionKey!, 'local'\)/);
@@ -81,4 +81,12 @@ test('duplicate visual-markup IDs are visible and resolved without discarding un
   assert.match(panel, /visualMarkupConflicts\?\.map\(markup/);
   assert.match(panel, /Other unique visual markups from both copies will be combined/);
   assert.match(panel, /conflictingVisualMarkupIds/);
+});
+
+
+test('first-sync merge mode displays complete note comparisons and metadata-preservation warnings', () => {
+  assert.match(panel, /preserveDistinctMetadata/);
+  assert.match(panel, /First-sync review/);
+  assert.match(panel, /Unique version-history entries, selected verses, visual markups/);
+  assert.match(css, /\.cloud-sync-stage-diff/);
 });

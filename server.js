@@ -1029,15 +1029,34 @@ const server = http.createServer(async (req, res) => {
           : error && error.originalError && error.originalError.info && Number.isInteger(error.originalError.info.number)
             ? error.originalError.info.number
             : null;
+        // Tedious wraps socket/TLS failures in ESOCKET. Preserve a short,
+        // sanitised cause chain so the preview diagnostic can distinguish
+        // TCP, TLS pre-login and SQL authentication failures without exposing
+        // credentials or query contents.
+        const errorDetails = [];
+        let currentError = error;
+        const seenErrors = new Set();
+        while (currentError && errorDetails.length < 4 && !seenErrors.has(currentError)) {
+          seenErrors.add(currentError);
+          const detail = String(currentError.message || currentError.code || currentError.name || 'Unknown error')
+            .replace(/(?:password|pwd)\s*=\s*[^;\s]+/ig, '$1=[redacted]')
+            .replace(/(?:user id|uid)\s*=\s*[^;\s]+/ig, '$1=[redacted]')
+            .replace(/(?:access[_ -]?token|authorization)\s*[:=]\s*[^,;\s]+/ig, '$1=[redacted]')
+            .slice(0, 180);
+          if (detail && !errorDetails.includes(detail)) errorDetails.push(detail);
+          currentError = currentError.originalError || currentError.cause || null;
+        }
         console.error('Azure SQL diagnostic query failed:', {
           code: errorCode,
           name: errorName,
-          number: rawNumber
+          number: rawNumber,
+          details: errorDetails
         });
         sql = {
           ok: false,
           errorCode,
           errorName,
+          errorDetails,
           ...(rawNumber === null ? {} : { errorNumber: rawNumber })
         };
       }

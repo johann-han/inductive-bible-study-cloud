@@ -400,6 +400,23 @@ export default function CloudSyncPanel({ drafts, deletedStudies, onApply, onWork
           <span><strong>{plan.summary.cloudDeleted}</strong> cloud deleted</span>
           <span><strong>{plan.summary.mergedActive}</strong> after sync</span>
         </div>
+        {plan.decisions?.length > 0 && <div className="cloud-sync-decisions">
+          <strong>Planned handling for each study</strong>
+          <ul>{plan.decisions.map(item => <li key={item.key}>
+            <div className="cloud-sync-decision-heading">
+              <strong>{item.book} {item.chapter}</strong>
+              <span className={'cloud-sync-decision-source is-' + item.source}>{item.label}</span>
+            </div>
+            <p>{item.reason}</p>
+            {item.differences && (item.differences.stageDifferences.length > 0 || item.differences.activeStageDifferent || item.differences.metadataDifferences.length > 0) && <div className="cloud-sync-decision-differences">
+              {item.differences.stageDifferences.length > 0 && <span>Different stage notes: {item.differences.stageDifferences.join(', ')}</span>}
+              {item.differences.activeStageDifferent && <span>The active stage differs.</span>}
+              {item.differences.metadataDifferences.length > 0 && <span>Different study metadata: {item.differences.metadataDifferences.join(', ')}</span>}
+              <span>Browser revision: {item.localUpdatedAt || 'missing'} · Cloud revision: {item.cloudUpdatedAt || 'missing'}</span>
+            </div>}
+          </li>)}</ul>
+          <p className="cloud-sync-decisions-note">For timestamp-selected copies, the complete newer record is kept. Different stage notes and metadata are not combined field by field.</p>
+        </div>}
         {plan.summary.localDeleted > 0 && <p>{plan.summary.localDeleted} local deletion(s) will be retained as recoverable cloud tombstones.</p>}
         {Object.entries(resolutions).length > 0 && <div className="cloud-sync-resolved-choices">
           <strong>Selected copies · awaiting confirmation</strong>

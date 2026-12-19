@@ -31,6 +31,31 @@ export interface StudySyncConflict {
   localKind?: 'active' | 'deleted';
   cloudKind?: 'active' | 'deleted';
 }
+export interface StudySyncDecision {
+  key: string;
+  book: string;
+  chapter: number;
+  source: 'browser' | 'cloud' | 'identical' | 'combined' | 'conflict';
+  label: string;
+  reason: string;
+  localKind: 'active' | 'deleted' | null;
+  cloudKind: 'active' | 'deleted' | null;
+  localUpdatedAt: string | null;
+  cloudUpdatedAt: string | null;
+  differences: {
+    stageDifferences: string[];
+    activeStageDifferent: boolean;
+    metadataDifferences: string[];
+    versionHistory: {
+      localCount: number;
+      cloudCount: number;
+      localOnlyCount: number;
+      cloudOnlyCount: number;
+      newestLocalAt: string | null;
+      newestCloudAt: string | null;
+    };
+  } | null;
+}
 export interface StudySyncSummary {
   localActive: number;
   localDeleted: number;
@@ -44,6 +69,7 @@ export interface StudySyncPlan {
   drafts: PreviewDrafts;
   deletedStudies: DeletedStudyEntry[];
   rows: CloudStudyRow[];
+  decisions: StudySyncDecision[];
   conflicts: StudySyncConflict[];
   summary: StudySyncSummary;
 }

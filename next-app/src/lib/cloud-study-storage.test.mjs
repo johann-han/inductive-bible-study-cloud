@@ -188,6 +188,32 @@ test('selects the newer local revision when both copies have explicit timestamps
   assert.equal(plan.rows[0].updated_at, '2026-12-04T12:00:00.000Z');
 });
 
+test('describes the exact source selected for each planned study row', () => {
+  const local = localDraft({
+    observe: 'The latest local observation.',
+    updatedAt: '2026-12-04T12:00:00.000Z'
+  });
+  const cloudOnly = cloudRow({ book: 'Micah', chapter: 6 });
+  cloudOnly.book = 'Micah';
+  cloudOnly.chapter = 6;
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: {
+      'Obadiah|1': local,
+      'Genesis|1': localDraft({ updatedAt: '2026-12-04T09:00:00.000Z' })
+    },
+    cloudRows: [cloudRow(), cloudOnly]
+  });
+  assert.equal(plan.decisions.length, 3);
+  const byKey = Object.fromEntries(plan.decisions.map(item => [item.key, item]));
+  assert.equal(byKey['Genesis|1'].source, 'browser');
+  assert.equal(byKey['Micah|6'].source, 'cloud');
+  assert.equal(byKey['Obadiah|1'].source, 'browser');
+  assert.equal(byKey['Obadiah|1'].label, 'Newer browser copy selected');
+  assert.deepEqual(byKey['Obadiah|1'].differences.stageDifferences, ['observe']);
+  assert.equal(plan.rows.length, 3);
+});
+
 test('imports cloud soft deletions into the local Recently Deleted store without losing stage content', () => {
   const row = cloudRow({ deleted_at: '2026-12-04T11:00:00.000Z' });
   row.deleted_at = '2026-12-04T11:00:00.000Z';

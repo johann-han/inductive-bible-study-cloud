@@ -12,7 +12,10 @@ if (!server) {
   throw new Error("The IBS Node HTTP server was not exported for Cloudflare Workers.");
 }
 
-const handleNodeRequest = httpServerHandler(server);
+const nodeServerHandler = httpServerHandler(server);
+if (!nodeServerHandler || typeof nodeServerHandler.fetch !== "function") {
+  throw new Error("Cloudflare Node HTTP server handler did not expose a fetch handler.");
+}
 
 function isPublicKerygmaEntry(pathname) {
   return pathname === "/sermon-preview" ||
@@ -42,7 +45,7 @@ async function handleKerygmaAsset(request, env, ctx) {
     new URL("/api/cloudflare/kerygma-asset-access", request.url),
     { method: "GET", headers }
   );
-  const accessResponse = await handleNodeRequest(accessRequest, env, ctx);
+  const accessResponse = await nodeServerHandler.fetch(accessRequest, env, ctx);
   if (!accessResponse.ok) return accessResponse;
   return env.ASSETS.fetch(request);
 }
@@ -59,6 +62,6 @@ export default {
       return handleKerygmaAsset(request, env, ctx);
     }
 
-    return handleNodeRequest(request, env, ctx);
+    return nodeServerHandler.fetch(request, env, ctx);
   }
 };

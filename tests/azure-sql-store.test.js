@@ -7,7 +7,7 @@ const {
   createAzureSqlStore,
   createCloudflareSqlConnector,
   getAzureSqlConfig,
-  getLastCloudflareSqlTrace,
+  getLastSqlConnectionTrace,
   normalizeSermonRow,
   normalizeStudyRow
 } = require('../lib/azure-sql-store');
@@ -145,6 +145,47 @@ test('Cloudflare Workers Azure SQL config uses native TDS 8.0 TLS only in Worker
   assert.equal(Object.hasOwn(nodeConfig.options, 'debug'), false);
 });
 
+
+test('Render preview SQL config captures safe TDS and TLS diagnostics without using the Workers connector', () => {
+  const { EventEmitter } = require('node:events');
+  const config = getAzureSqlConfig({
+    ...VALID_ENV,
+    IS_PULL_REQUEST: 'true'
+  });
+
+  assert.equal(typeof config.beforeConnect, 'function');
+  assert.equal(config.options.encrypt, true);
+  assert.equal(Object.hasOwn(config.options, 'connector'), false);
+  assert.deepEqual(config.options.debug, {
+    packet: true,
+    data: false,
+    payload: false,
+    token: false
+  });
+
+  const connection = new EventEmitter();
+  config.beforeConnect(connection);
+  connection.emit('debug', 'State change: Initialized -> Connecting');
+  connection.emit('debug', 'Sent');
+  connection.emit('debug', 'type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00');
+  connection.emit('secure', { getProtocol: () => 'TLSv1.2' });
+  connection.emit('debug', 'Login7 - Username: sensitive-user; Password: sensitive-password');
+
+  const trace = getLastSqlConnectionTrace();
+  assert.deepEqual(trace, [
+    'Tedious beforeConnect hook attached',
+    'State change: Initialized -> Connecting',
+    'TDS packet Sent: type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00',
+    'TLS secure event (TLSv1.2)'
+  ]);
+  assert.equal(trace.some(item => item.includes('sensitive')), false);
+
+  // Production SQL configuration must not enable diagnostic hooks or packet tracing.
+  const productionConfig = getAzureSqlConfig(VALID_ENV);
+  assert.equal(Object.hasOwn(productionConfig, 'beforeConnect'), false);
+  assert.equal(Object.hasOwn(productionConfig.options, 'debug'), false);
+});
+
 test('Tedious patch bypasses Node TLS wrapping only in Cloudflare Workers and is idempotent', () => {
   const source = "if (this.config.options.encrypt === 'strict') { this.wrapWithTls(); }";
   const patched = patchTediousSource(source);
@@ -185,8 +226,9 @@ test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payload
   connection.emit('infoMessage', { number: 5701, state: 2, class: 0 });
   connection.emit('end');
 
-  const trace = getLastCloudflareSqlTrace();
+  const trace = getLastSqlConnectionTrace();
   assert.deepEqual(trace, [
+    'Tedious beforeConnect hook attached',
     'State change: Initialized -> Connecting',
     'TDS packet Sent: type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00',
     'TDS packet Received: type:0x04(TABULAR_RESULT), status:0x01(EOM), length:0x0036, spid:0x0000, packetId:0x01, window:0x00',
@@ -250,20 +292,20 @@ test('Cloudflare SQL connector establishes native TLS by hostname and adapts str
   assert.equal(typeof socket.setKeepAlive, 'function');
   assert.equal(socket.setNoDelay(true), socket);
   assert.equal(socket.setKeepAlive(true, 1000), socket);
-  assert.ok(getLastCloudflareSqlTrace().includes('Cloudflare native TLS socket opened'));
+  assert.ok(getLastSqlConnectionTrace().includes('Cloudflare native TLS socket opened'));
 
   const received = [];
   socket.on('data', chunk => received.push(Buffer.from(chunk)));
   await new Promise((resolve, reject) => socket.once('end', resolve).once('error', reject));
   assert.deepEqual(Buffer.concat(received), Buffer.from([0x01, 0x02, 0x03]));
-  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream read #1: 3 bytes (total=3)'));
+  assert.ok(getLastSqlConnectionTrace().includes('TLS stream read #1: 3 bytes (total=3)'));
 
   await new Promise((resolve, reject) => {
     socket.write(Buffer.from([0x09, 0x08]), error => error ? reject(error) : resolve());
   });
   assert.deepEqual(nativeSocket.writes, [Buffer.from([0x09, 0x08])]);
-  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream write #1 queued: 2 bytes (writerDesiredSize=1)'));
-  assert.ok(getLastCloudflareSqlTrace().includes('TLS stream write #1 accepted: 2 bytes (total=2)'));
+  assert.ok(getLastSqlConnectionTrace().includes('TLS stream write #1 queued: 2 bytes (writerDesiredSize=1)'));
+  assert.ok(getLastSqlConnectionTrace().includes('TLS stream write #1 accepted: 2 bytes (total=2)'));
 
   const closed = new Promise(resolve => socket.once('close', resolve));
   socket.destroy();
@@ -284,15 +326,15 @@ test('Cloudflare SQL connector fails closed when the native socket factory is un
   }
 });
 
-test('preview SQL diagnostics display the latest Cloudflare trace entries', () => {
+test('preview SQL diagnostics display the latest SQL connection trace entries', () => {
   const source = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'server.js'),
     'utf8'
   );
-  assert.match(source, /const displayedTrace = cloudflareSqlTrace\.slice\(-18\)/);
-  assert.match(source, /traceEntriesAvailable: cloudflareSqlTrace\.length/);
+  assert.match(source, /const displayedTrace = sqlConnectionTrace\.slice\(-18\)/);
+  assert.match(source, /traceEntriesAvailable: sqlConnectionTrace\.length/);
   assert.match(source, /traceEntriesDisplayed: displayedTrace\.length/);
-  assert.doesNotMatch(source, /getLastCloudflareSqlTrace\(\)\.slice\(0, 8\)/);
+  assert.doesNotMatch(source, /getLastSqlConnectionTrace\(\)\.slice\(0, 8\)/);
 });
 
 test('preview SQL diagnostics select Workers DNS resolution without changing Render diagnostics', () => {
@@ -303,6 +345,7 @@ test('preview SQL diagnostics select Workers DNS resolution without changing Ren
   assert.match(source, /process\.env\.IBS_CLOUDFLARE_WORKERS === 'true'/);
   assert.match(source, /dns\.resolve4\(host\)/);
   assert.match(source, /dns\.lookup\(host, \{ all: true, verbatim: true \}\)/);
+  assert.match(source, /\.\.\.previewConfig\.sqlEnv,[\s\S]*?IS_PULL_REQUEST: 'true'/);
 });
 
 test('study row validation retains all stage and extra JSON fields', () => {

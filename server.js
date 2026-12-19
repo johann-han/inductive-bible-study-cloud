@@ -7,7 +7,7 @@ const { removeNonConnectorEntries } = require('./mentor-response');
 const { sendAccessRequestNotification } = require('./lib/ibs-access-request-email');
 const { getStaticContentType } = require('./lib/static-content-type');
 const { resolveStaticFilePath } = require('./lib/static-route-resolver');
-const { createAzureSqlStore, getLastCloudflareSqlTrace } = require('./lib/azure-sql-store');
+const { createAzureSqlStore, getLastSqlConnectionTrace } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 const { consumePreviewAiRequest } = require('./lib/preview-ai-quota');
@@ -37,6 +37,9 @@ function getAzureSqlStore(env = process.env) {
 function getPreviewAzureSqlStoreEnv(previewConfig) {
   return {
     ...previewConfig.sqlEnv,
+    // This narrowed SQL config is built only for the isolated preview, so
+    // preserve the preview marker needed to enable safe SQL-stage diagnostics.
+    IS_PULL_REQUEST: 'true',
     // Preserve the isolated database credentials while selecting the
     // Workers-specific Tedious connector for Cloudflare-hosted preview.
     IBS_CLOUDFLARE_WORKERS: process.env.IBS_CLOUDFLARE_WORKERS === 'true' ? 'true' : 'false'
@@ -1046,8 +1049,8 @@ const server = http.createServer(async (req, res) => {
           if (detail && !errorDetails.includes(detail)) errorDetails.push(detail);
           currentError = currentError.originalError || currentError.cause || null;
         }
-        const cloudflareSqlTrace = getLastCloudflareSqlTrace();
-        const displayedTrace = cloudflareSqlTrace.slice(-18);
+        const sqlConnectionTrace = getLastSqlConnectionTrace();
+        const displayedTrace = sqlConnectionTrace.slice(-18);
         console.error('Azure SQL diagnostic query failed:', {
           code: errorCode,
           name: errorName,
@@ -1063,7 +1066,7 @@ const server = http.createServer(async (req, res) => {
             ...errorDetails,
             ...displayedTrace.map(item => 'TDS: ' + item)
           ],
-          traceEntriesAvailable: cloudflareSqlTrace.length,
+          traceEntriesAvailable: sqlConnectionTrace.length,
           traceEntriesDisplayed: displayedTrace.length,
           ...(rawNumber === null ? {} : { errorNumber: rawNumber })
         };

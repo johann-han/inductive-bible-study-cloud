@@ -150,7 +150,7 @@ test('Tedious patch bypasses Node TLS wrapping only in Cloudflare Workers and is
   const patched = patchTediousSource(source);
   assert.match(
     patched,
-    /encrypt === 'strict' && process\.env\\.IBS_CLOUDFLARE_WORKERS !== 'true'/
+    /encrypt === 'strict' && process\.env\.IBS_CLOUDFLARE_WORKERS !== 'true'/
   );
   assert.equal(patchTediousSource(patched), patched);
   assert.throws(
@@ -251,6 +251,7 @@ test('Cloudflare SQL connector establishes native TLS by hostname and adapts str
   assert.equal(typeof socket.setKeepAlive, 'function');
   assert.equal(socket.setNoDelay(true), socket);
   assert.equal(socket.setKeepAlive(true, 1000), socket);
+  assert.ok(getLastCloudflareSqlTrace().includes('Cloudflare native TLS socket opened'));
 
   const received = [];
   socket.on('data', chunk => received.push(Buffer.from(chunk)));

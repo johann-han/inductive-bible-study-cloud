@@ -91,6 +91,16 @@ function stableJson(value) {
   return JSON.stringify(value);
 }
 
+export function changedCloudStudyKeys(previousRows = [], nextRows = []) {
+  const previous = new Map((Array.isArray(previousRows) ? previousRows : []).map(row => [
+    String(row.book || '').trim() + '|' + Number(row.chapter),
+    stableJson(row)
+  ]));
+  return (Array.isArray(nextRows) ? nextRows : [])
+    .filter(row => previous.get(String(row.book || '').trim() + '|' + Number(row.chapter)) !== stableJson(row))
+    .map(row => String(row.book || '').trim() + '|' + Number(row.chapter));
+}
+
 function recordContent(record) {
   return {
     sections: record.sections,

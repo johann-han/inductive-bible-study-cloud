@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './cloud-study-storage.mjs';
+import { buildStudySyncPlan, changedCloudStudyKeys, requestStudyRows, saveStudyRowsInBatches } from './cloud-study-storage.mjs';
 import { cloudRowToStudyRecord, studyRecordToCloudRow } from './study-records.mjs';
 import { PREVIEW_DRAFTS_STORAGE_KEY, readPreviewDrafts, writePreviewDrafts } from './bible.mjs';
 
@@ -29,6 +29,21 @@ function cloudRow(overrides = {}) {
 function localDraft(overrides = {}) {
   return { ...notes, updatedAt: '2026-12-04T10:00:00.000Z', ...overrides };
 }
+
+test('detects changed and newly added cloud studies without treating unchanged rows as updates', () => {
+  const unchanged = cloudRow();
+  const updated = cloudRow();
+  updated.sections.observe = 'Changed in another browser.';
+  updated.updated_at = '2026-12-19T12:00:00.000Z';
+  const added = cloudRow();
+  added.book = 'Genesis';
+  added.chapter = 1;
+
+  assert.deepEqual(
+    changedCloudStudyKeys([unchanged], [unchanged, updated, added]),
+    ['Obadiah|1', 'Genesis|1']
+  );
+});
 
 test('plans a local-only study for upload with all four stages and Doctrine marker', () => {
   const plan = buildStudySyncPlan({

@@ -29,6 +29,7 @@
     "IBS_PREVIEW_STORAGE_PROVIDER": "azure_sql",
     "IBS_PREVIEW_AI_ENABLED": "false",
     "IBS_PREVIEW_AZURE_SQL_PORT": "1433",
-    "IBS_ADMIN_EMAILS": "ibs-admin@woordvanlewe.co.za"
+    "IBS_ADMIN_EMAILS": "ibs-admin@woordvanlewe.co.za",
+    "IBS_PREVIEW_STORAGE_API_ORIGIN": "https://ibs-preview.onrender.com"
   }
 }

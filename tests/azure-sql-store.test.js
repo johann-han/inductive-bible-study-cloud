@@ -148,10 +148,9 @@ test('Cloudflare Workers Azure SQL config uses native TDS 8.0 TLS only in Worker
 test('Tedious patch bypasses Node TLS wrapping only in Cloudflare Workers and is idempotent', () => {
   const source = "if (this.config.options.encrypt === 'strict') { this.wrapWithTls(); }";
   const patched = patchTediousSource(source);
-  assert.match(
-    patched,
-    /encrypt === 'strict' && process\.env\.IBS_CLOUDFLARE_WORKERS !== 'true'/
-  );
+  assert.ok(patched.includes(
+    "encrypt === 'strict' && process.env.IBS_CLOUDFLARE_WORKERS !== 'true'"
+  ));
   assert.equal(patchTediousSource(patched), patched);
   assert.throws(
     () => patchTediousSource('if (this.config.options.encrypt === false) { return socket; }'),

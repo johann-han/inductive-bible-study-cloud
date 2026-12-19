@@ -21,7 +21,7 @@ test('cloud sync confirmation remains blocked until every resolvable conflict is
 });
 
 test('cloud sync refreshes the preview and clears choices when either side changed after review', () => {
-  assert.match(panel, /localSignature !== preview\.localSignature \|\| cloudSignature !== preview\.cloudSignature/);
+  assert.match(panel, /localSignature !== preview\.localSignature\s*\|\|\s*cloudSignature !== preview\.cloudSignature/);
   assert.match(panel, /setResolutions\(\{\}\);[\s\S]*?setPreview\(\{ plan: refreshedPlan/);
   assert.match(panel, /Review the refreshed merge preview/);
 });
@@ -61,7 +61,7 @@ test('read-only merge preview lists the source and reason for every planned stud
   assert.match(panel, /item\.label/);
   assert.match(panel, /item\.reason/);
   assert.match(panel, /Different stage notes/);
-  assert.match(panel, /Different study-note text is never selected automatically/);
+  assert.match(panel, /different study-note text is never selected automatically/i);
   assert.match(panel, /stageContentDifferences/);
   assert.match(panel, /Compare .* notes/);
   assert.match(panel, /unique visual markups/);
@@ -87,6 +87,6 @@ test('duplicate visual-markup IDs are visible and resolved without discarding un
 test('first-sync merge mode displays complete note comparisons and metadata-preservation warnings', () => {
   assert.match(panel, /preserveDistinctMetadata/);
   assert.match(panel, /First-sync review/);
-  assert.match(panel, /Unique version-history entries, selected verses, visual markups/);
+  assert.match(panel, /unique version-history entries, selected verses, visual markups/i);
   assert.match(css, /\.cloud-sync-stage-diff/);
 });

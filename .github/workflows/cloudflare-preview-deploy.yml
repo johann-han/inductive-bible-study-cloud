@@ -7,7 +7,16 @@ on:
       - ibs-preview
     paths:
       - '.github/workflows/cloudflare-preview-deploy.yml'
-      - 'cloudflare/worker.mjs'
+      - 'cloudflare/**'
+      - 'server.js'
+      - 'lib/**'
+      - 'next-app/**'
+      - 'next-preview/**'
+      - 'sermon-preview/**'
+      - 'sermon/cloud-sync.js'
+      - 'scripts/**'
+      - 'package.json'
+      - 'wrangler.jsonc'
 
 permissions:
   contents: read

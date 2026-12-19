@@ -121,17 +121,103 @@ test('browser-side Gemini key handling has not returned', () => {
 const serverPath = path.join(__dirname, '..', 'server.js');
 const serverSource = fs.readFileSync(serverPath, 'utf8');
 
-test('Kerygma server supports Gemini or OpenRouter without exposing provider secrets', () => {
-  assert.ok(serverSource.includes("openrouterConfigured: !!process.env.OPENROUTER_API_KEY"));
-  assert.ok(serverSource.includes("aiConfigured: Boolean(aiProvider)"));
-  assert.ok(serverSource.includes("if (hasGemini)"));
-  assert.ok(serverSource.includes("if (!hasGemini && !hasOpenRouter)"));
-  assert.ok(serverSource.includes("fetch('https://openrouter.ai/api/v1/chat/completions'"));
-  assert.ok(serverSource.includes("fetch(apiUrl"));
-  assert.ok(serverSource.includes("authorizeAIMentor(req)"));
-  assert.ok(serverSource.includes("consumeAIRateLimit('sermon:' + identity.userId)"));
+test('server routes free and testing AI to Cloudflare and subscriptions to OpenRouter', () => {
+  const routing = fs.readFileSync(path.join(__dirname, '..', 'lib', 'ai-provider-routing.js'), 'utf8');
+  assert.ok(serverSource.includes("cloudflareAiConfigured"));
+  assert.ok(serverSource.includes("openrouterConfigured"));
+  assert.ok(serverSource.includes("selectAiProvider(identity.aiTier)"));
+  assert.equal((serverSource.match(/selectAiProvider\(identity\.aiTier\)/g) || []).length, 2);
+  assert.ok(serverSource.includes("https://api.cloudflare.com/client/v4/accounts/"));
+  assert.ok(serverSource.includes("/ai/v1/chat/completions"));
+  assert.ok(serverSource.includes("'cf-aig-gateway-id': provider.gatewayId || 'default'"));
+  assert.ok(serverSource.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.ok(serverSource.includes("prepareProviderResponseFormat(body.responseSchema, provider.provider)"));
+  assert.ok(serverSource.includes("resolveAiTier(user)"));
+  assert.ok(routing.includes("user.app_metadata"));
+  assert.ok(routing.includes("user_metadata is user-editable"));
+  assert.ok(routing.includes("ai_tier"));
+  assert.ok(serverSource.includes("consumeAIRateLimit('sermon:' + identity.userId, rateLimit)"));
+  assert.ok(!serverSource.includes("process.env.GEMINI_API_KEY"));
   assert.ok(!serverSource.includes("OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY"));
   assert.ok(!html.includes("OPENROUTER_API_KEY="));
+});
+
+test('Cloudflare Workers AI request uses its OpenAI-compatible endpoint and JSON Mode schema', async () => {
+  const helperStart = serverSource.indexOf('function toOpenRouterJsonSchema(');
+  const helperEnd = serverSource.indexOf('const adminInviteBuckets', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const sandbox = {
+    AbortSignal,
+    process: { env: { OPENROUTER_API_KEY: 'paid-key-must-not-be-used' } },
+    console: { error() {} },
+    fetch: async (url, options) => {
+      sandbox.request = { url, options };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+          choices: [{ message: { content: '{"context":"Text-grounded observation"}' } }]
+        })
+      };
+    }
+  };
+  vm.runInNewContext(
+    serverSource.slice(helperStart, helperEnd) +
+      '\nthis.requestAICompletion = requestAICompletion; this.prepareProviderResponseFormat = prepareProviderResponseFormat;',
+    sandbox
+  );
+  const schema = sandbox.prepareProviderResponseFormat({
+    type: 'OBJECT',
+    properties: { context: { type: 'STRING' } },
+    propertyOrdering: ['context']
+  }, 'cloudflare');
+  const result = await sandbox.requestAICompletion({
+    provider: 'cloudflare',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    accountId: 'cloudflare-account-id',
+    apiToken: 'cloudflare-server-token',
+    gatewayId: 'default'
+  }, [
+    { role: 'system', content: 'Return structured observations only.' },
+    { role: 'user', content: 'Analyse Romans 2.' }
+  ], { maxTokens: 700, responseFormat: schema.responseFormat });
+
+  assert.equal(result.provider, 'cloudflare');
+  assert.equal(result.answer, '{"context":"Text-grounded observation"}');
+  assert.equal(sandbox.request.url, 'https://api.cloudflare.com/client/v4/accounts/cloudflare-account-id/ai/v1/chat/completions');
+  assert.equal(sandbox.request.options.headers.Authorization, 'Bearer cloudflare-server-token');
+  assert.equal(sandbox.request.options.headers['cf-aig-gateway-id'], 'default');
+  const payload = JSON.parse(sandbox.request.options.body);
+  assert.equal(payload.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  assert.equal(payload.max_tokens, 700);
+  assert.equal(payload.response_format.type, 'json_schema');
+  assert.equal(payload.response_format.json_schema.type, 'object');
+});
+
+test('Cloudflare free-tier quota errors are returned without an OpenRouter fallback', async () => {
+  const helperStart = serverSource.indexOf('function toOpenRouterJsonSchema(');
+  const helperEnd = serverSource.indexOf('const adminInviteBuckets', helperStart);
+  const sandbox = {
+    AbortSignal,
+    process: { env: { OPENROUTER_API_KEY: 'paid-key-must-not-be-used' } },
+    console: { error() {} },
+    fetch: async () => ({
+      ok: false,
+      status: 429,
+      json: async () => ({ errors: [{ message: 'Daily free allocation exhausted' }] })
+    })
+  };
+  vm.runInNewContext(serverSource.slice(helperStart, helperEnd) + '\nthis.requestAICompletion = requestAICompletion;', sandbox);
+  const result = await sandbox.requestAICompletion({
+    provider: 'cloudflare',
+    model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    accountId: 'cloudflare-account-id',
+    apiToken: 'cloudflare-server-token',
+    gatewayId: 'default'
+  }, [{ role: 'user', content: 'Test' }], { maxTokens: 100 });
+  assert.match(result.error, /shared daily free Neuron allocation/);
+  assert.match(result.error, /will not be charged through OpenRouter/);
 });
 
 test('OpenRouter schema converter maps Gemini-style uppercase types to strict JSON Schema', () => {
@@ -972,12 +1058,12 @@ test('Kerygma Guide panel is wider, screen-bounded, and horizontally resizable',
   assert.ok(!html.includes('fixed bottom-20 right-5 z-40 flex max-h-[84vh]'), 'panel must no longer rise over the workflow-tab row');
 });
 
-test('the guide-only response limit is bounded server-side for Gemini and OpenRouter', () => {
+test('the guide-only response limit is bounded for Cloudflare and OpenRouter', () => {
   assert.ok(html.includes('async callSermonAI(systemPrompt, userQuery, responseSchema = null, maxOutputTokens = null)'));
   assert.ok(serverSource.includes('const maxOutputTokens = Number.isInteger(body.maxOutputTokens)'));
   assert.ok(serverSource.includes('Math.max(128, Math.min(1200, body.maxOutputTokens))'));
-  assert.ok(serverSource.includes('max_tokens: maxOutputTokens || 5000'));
-  assert.ok(serverSource.includes('...(maxOutputTokens ? { maxOutputTokens } : {})'));
+  assert.ok(serverSource.includes('const maxTokens = Number.isInteger(options.maxTokens) ? options.maxTokens : 1200'));
+  assert.ok(serverSource.includes('max_tokens: maxTokens'));
 });
 
 test('Kerygma Guide safely renders Markdown headings, emphasis, lists and http(s) links', () => {
@@ -1086,10 +1172,10 @@ test('source appendix keeps the four IBS stages and provenance categories distin
   assert.ok(!appendix.includes('OPENROUTER_API_KEY'));
 });
 
-test('Kerygma UI accepts either server-side provider and never asks for a browser key', () => {
+test('Kerygma UI accepts tiered Cloudflare/OpenRouter configuration without browser keys', () => {
   assert.ok(html.includes('config.aiConfigured === true'));
   assert.ok(html.includes('config.openrouterConfigured === true'));
-  assert.ok(html.includes('OPENROUTER_API_KEY'));
+  assert.ok(html.includes('config.cloudflareAiConfigured === true'));
   assert.ok(html.includes('Never paste an API key into this page or chat.'));
   assert.ok(!html.includes('kerygma_gemini_api_key'));
   assert.ok(!html.includes('generativelanguage.googleapis.com'));

@@ -713,7 +713,7 @@
                 </button>
             </div>
             <div class="space-y-2">
-                <p class="text-sm text-slate-700">Kerygma uses the app’s server-managed AI service and can use Gemini or OpenRouter. API credentials stay on the server and are never embedded in this page. If no provider is configured, set <code>OPENROUTER_API_KEY</code> or <code>GEMINI_API_KEY</code> in the Render environment; do not paste keys here or into chat.</p>
+                <p class="text-sm text-slate-700">Kerygma routes free and testing accounts to Cloudflare Workers AI and active subscription accounts to OpenRouter. API credentials stay on the server and are never embedded in this page. In Render, configure <code>CLOUDFLARE_ACCOUNT_ID</code> and <code>CLOUDFLARE_API_TOKEN</code> for free/testing access, and <code>OPENROUTER_API_KEY</code> for subscription access. Do not paste keys here or into chat.</p>
                 <div id="ai-access-status" role="status" aria-live="polite" class="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">Checking sign-in status…</div>
                 <p class="text-[11px] text-slate-500">Sign in to your Inductive Bible Study account in the main app on this same site, then refresh Kerygma. Your sermon records remain saved in this browser.</p>
             </div>
@@ -1174,8 +1174,8 @@
                         if (!window.supabase || typeof window.supabase.createClient !== 'function') {
                             throw new Error('The Supabase client library could not load. Refresh the page and try again.');
                         }
-                        this.aiConfigured = config.aiConfigured === true || config.geminiConfigured === true || config.openrouterConfigured === true;
-                        this.aiProvider = config.aiProvider || (config.geminiConfigured ? 'Gemini' : config.openrouterConfigured ? 'OpenRouter' : '');
+                        this.aiConfigured = config.aiConfigured === true || config.cloudflareAiConfigured === true || config.openrouterConfigured === true;
+                        this.aiProvider = config.aiProvider === 'tiered' ? 'Cloudflare / OpenRouter by account tier' : config.aiProvider || (config.cloudflareAiConfigured ? 'Cloudflare Workers AI' : config.openrouterConfigured ? 'OpenRouter' : '');
                         this.supabaseClient = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
                             auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
                         });
@@ -1187,9 +1187,9 @@
 
             async getSermonAccessToken() {
                 const config = await this.ensureSupabaseClient();
-                const aiConfigured = config.aiConfigured === true || config.geminiConfigured === true || config.openrouterConfigured === true;
+                const aiConfigured = config.aiConfigured === true || config.cloudflareAiConfigured === true || config.openrouterConfigured === true;
                 if (!aiConfigured) {
-                    throw new Error('No AI provider is configured on the server yet. In Render → Environment, set OPENROUTER_API_KEY or GEMINI_API_KEY. Sermon storage and local notes still work. Never paste an API key into this page or chat.');
+                    throw new Error('No AI provider is configured for this account tier. In Render → Environment, set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for free/testing accounts, or OPENROUTER_API_KEY for subscription accounts. Sermon storage and local notes still work. Never paste an API key into this page or chat.');
                 }
                 const result = await this.supabaseClient.auth.getSession();
                 if (result.error) throw new Error('Could not read the current sign-in session. Please refresh and sign in again.');

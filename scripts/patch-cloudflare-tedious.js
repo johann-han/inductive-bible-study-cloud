@@ -3,7 +3,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Workers' native TLS socket does not expose ALPNProtocols. MS-TDS 8.0\n// requires the server to assume TDS 8.0 when the ALPN extension is absent.\nconst EXPECTED_TEDIOUS_VERSION = '20.6.0';\nconst ALPN_PATTERN = /ALPNProtocols:\s*\[\s*(['"])tds\/8\.0\1\s*\],/g;
+// Workers' native TLS socket does not expose ALPNProtocols.
+// MS-TDS 8.0 requires the server to assume TDS 8.0 when ALPN is absent.
+const EXPECTED_TEDIOUS_VERSION = '20.6.0';
+const ALPN_PATTERN = /ALPNProtocols:\s*\[\s*(['"])tds\/8\.0\1\s*\],/g;
 const PATCHED_ALPN = "ALPNProtocols: process.env.IBS_CLOUDFLARE_WORKERS === 'true' ? undefined : ['tds/8.0'],";
 
 function patchTediousSource(source) {
@@ -33,6 +36,7 @@ function applyPatch() {
       'Expected Tedious ' + EXPECTED_TEDIOUS_VERSION + ' but found ' + packageJson.version + '.'
     );
   }
+
   const connectionFile = path.join(path.dirname(entry), 'connection.js');
   const source = fs.readFileSync(connectionFile, 'utf8');
   const patched = patchTediousSource(source);

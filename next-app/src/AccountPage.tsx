@@ -268,6 +268,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setMigrationAuditError('');
             setMigrationManifest(null);
             setMigrationManifestError('');
+            setInfoAccountCleanup(null);
+            setInfoAccountCleanupError('');
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();

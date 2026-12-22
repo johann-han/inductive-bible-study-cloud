@@ -1090,7 +1090,7 @@ const server = http.createServer(async (req, res) => {
   const storageMatch = url.pathname.match(/^\/api\/storage\/(studies|sermons)$/);
   if (storageMatch) {
     const storageProvider = IS_PULL_REQUEST_PREVIEW
-      ? 'azure_sql'
+      ? previewConfig.storageProvider
       : IS_NEXT_APP_PRODUCTION
         ? String(process.env.IBS_STORAGE_PROVIDER || 'supabase').trim().toLowerCase()
         : process.env.IBS_AZURE_SQL_ENABLED === 'true' ? 'azure_sql' : 'disabled';
@@ -1121,7 +1121,7 @@ const server = http.createServer(async (req, res) => {
 
     try {
       const ownerId = auth.user.id;
-      if (storageMatch[1] === 'sermons' && storageProvider === 'supabase') {
+      if (storageMatch[1] === 'sermons' && storageProvider === 'supabase' && !IS_PULL_REQUEST_PREVIEW) {
         return send(res, 503, { error: 'Production sermon storage is not available through this IBS service.' });
       }
 
@@ -1144,18 +1144,23 @@ const server = http.createServer(async (req, res) => {
       }
 
       const store = createSupabaseStudyStore({
-        supabaseUrl: process.env.SUPABASE_URL,
-        anonKey: process.env.SUPABASE_ANON_KEY
+        supabaseUrl: IS_PULL_REQUEST_PREVIEW ? previewConfig.supabaseUrl : process.env.SUPABASE_URL,
+        anonKey: IS_PULL_REQUEST_PREVIEW ? previewConfig.supabaseAnonKey : process.env.SUPABASE_ANON_KEY
       });
+      const accessToken = extractBearerToken(req.headers.authorization);
       if (req.method === 'GET') {
-        const rows = await store.listStudies(ownerId, extractBearerToken(req.headers.authorization));
+        const rows = storageMatch[1] === 'studies'
+          ? await store.listStudies(ownerId, accessToken)
+          : await store.listSermons(ownerId, accessToken);
         return send(res, 200, { rows });
       }
       const body = await readJson(req, 8 * 1024 * 1024);
       if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.rows)) {
         return send(res, 400, { error: 'The request body must contain a rows array.' });
       }
-      const saved = await store.upsertStudies(ownerId, extractBearerToken(req.headers.authorization), body.rows);
+      const saved = storageMatch[1] === 'studies'
+        ? await store.upsertStudies(ownerId, accessToken, body.rows)
+        : await store.upsertSermons(ownerId, accessToken, body.rows);
       return send(res, 200, { ok: true, saved });
     } catch (error) {
       if (error && (error.statusCode === 400 || error.statusCode === 413)) {

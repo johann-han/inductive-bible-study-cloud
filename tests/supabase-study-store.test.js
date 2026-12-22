@@ -135,3 +135,66 @@ test('cloud storage extracts the bearer token without retaining the Authorizatio
   assert.equal(extractBearerToken('bearer another-token'), 'another-token');
   assert.throws(() => extractBearerToken('user-access-token'), /Sign in/);
 });
+
+test('Supabase sermon reads are filtered to the verified owner and use the user bearer token', async () => {
+  let requestedUrl;
+  let requestedOptions;
+  const store = createSupabaseStudyStore({
+    supabaseUrl: 'https://ibs-preview-testing.supabase.co',
+    anonKey: 'preview-anon-key',
+    fetcher: async (url, options) => {
+      requestedUrl = url;
+      requestedOptions = options;
+      return response(200, [{ user_id: OWNER, sermon_id: 'sermon-1', sermon_data: { title: 'Test' } }]);
+    }
+  });
+  const rows = await store.listSermons(OWNER, 'preview-user-token');
+  const url = new URL(requestedUrl);
+  assert.equal(url.pathname, '/rest/v1/kerygma_sermons');
+  assert.equal(url.searchParams.get('user_id'), 'eq.' + OWNER);
+  assert.equal(requestedOptions.headers.Authorization, 'Bearer preview-user-token');
+  assert.equal(rows[0].sermon_id, 'sermon-1');
+});
+
+test('Supabase sermon upserts force the verified owner and use the composite key', async () => {
+  let requestedUrl;
+  let requestedOptions;
+  const store = createSupabaseStudyStore({
+    supabaseUrl: 'https://ibs-preview-testing.supabase.co',
+    anonKey: 'preview-anon-key',
+    fetcher: async (url, options) => {
+      requestedUrl = url;
+      requestedOptions = options;
+      return response(201, [{ user_id: OWNER, sermon_id: 'sermon-1' }]);
+    }
+  });
+  const saved = await store.upsertSermons(OWNER, 'preview-user-token', [{
+    user_id: OTHER,
+    sermon_id: ' sermon-1 ',
+    sermon_data: { title: 'Test sermon', notes: ['safe'] },
+    updated_at: '2026-12-22T07:00:00.000Z',
+    deleted_at: null
+  }]);
+  const url = new URL(requestedUrl);
+  const rows = JSON.parse(requestedOptions.body);
+  assert.equal(url.pathname, '/rest/v1/kerygma_sermons');
+  assert.equal(url.searchParams.get('on_conflict'), 'user_id,sermon_id');
+  assert.equal(rows[0].user_id, OWNER);
+  assert.equal(rows[0].sermon_id, 'sermon-1');
+  assert.match(requestedOptions.headers.Prefer, /resolution=merge-duplicates/);
+  assert.equal(saved, 1);
+});
+
+test('Supabase sermon upserts reject malformed and oversized records before fetch', async () => {
+  let called = false;
+  const store = createSupabaseStudyStore({
+    supabaseUrl: 'https://ibs-preview-testing.supabase.co',
+    anonKey: 'preview-anon-key',
+    fetcher: async () => { called = true; return response(200, []); }
+  });
+  await assert.rejects(
+    store.upsertSermons(OWNER, 'preview-user-token', [{ sermon_id: 'sermon-1', sermon_data: [] }]),
+    /Sermon data must be a JSON object/
+  );
+  assert.equal(called, false);
+});

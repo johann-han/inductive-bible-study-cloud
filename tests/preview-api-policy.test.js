@@ -25,11 +25,11 @@ const PREVIEW_ENV = {
   IBS_PREVIEW_AZURE_SQL_PASSWORD: 'preview-only-sql-password'
 };
 
-test('preview APIs require the PR flag and the explicit Azure storage feature flags', () => {
+test('preview APIs require the PR flag and a supported isolated storage provider', () => {
   assert.equal(getPreviewApiConfiguration(PREVIEW_ENV).enabled, true);
   assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IS_PULL_REQUEST: 'false' }).enabled, false);
   assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IBS_PREVIEW_API_ENABLED: 'false' }).enabled, false);
-  assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IBS_PREVIEW_STORAGE_PROVIDER: 'supabase' }).enabled, false);
+  assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IBS_PREVIEW_STORAGE_PROVIDER: 'mysql' }).enabled, false);
 });
 
 test('preview config returns only dedicated preview Auth credentials and forces Azure SQL', () => {
@@ -99,6 +99,22 @@ test('preview API rejects missing dedicated credentials instead of falling back 
   assert.equal(getPreviewApiConfiguration(withoutPreviewSql).enabled, false);
 });
 
+
+test('preview can select its dedicated Supabase Postgres store without Azure SQL credentials', () => {
+  const env = { ...PREVIEW_ENV, IBS_PREVIEW_STORAGE_PROVIDER: 'supabase' };
+  delete env.IBS_PREVIEW_AZURE_SQL_SERVER;
+  delete env.IBS_PREVIEW_AZURE_SQL_DATABASE;
+  delete env.IBS_PREVIEW_AZURE_SQL_USER;
+  delete env.IBS_PREVIEW_AZURE_SQL_PASSWORD;
+  delete env.IBS_PREVIEW_AZURE_SQL_PORT;
+  const config = getPreviewApiConfiguration(env);
+  assert.equal(config.enabled, true);
+  assert.equal(config.storageProvider, 'supabase');
+  assert.equal(config.sqlEnv, null);
+  assert.equal(config.clientConfig.storageProvider, 'supabase');
+  assert.equal(config.clientConfig.supabaseUrl, PREVIEW_ENV.IBS_PREVIEW_SUPABASE_URL);
+  assert.equal(config.clientConfig.supabaseAnonKey, PREVIEW_ENV.IBS_PREVIEW_SUPABASE_ANON_KEY);
+});
 
 test('preview AI requires a dedicated opt-in Cloudflare token and keeps it server-only', () => {
   const config = getPreviewApiConfiguration({
@@ -170,7 +186,7 @@ test('server selects preview credentials for preview storage and does not use th
   assert.match(source, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
   assert.match(source, /getAzureSqlStore\(IS_PULL_REQUEST_PREVIEW \? getPreviewAzureSqlStoreEnv\(previewConfig\) : process\.env\)/);
   assert.match(source, /IBS_CLOUDFLARE_WORKERS: process\.env\.IBS_CLOUDFLARE_WORKERS/);
-  assert.match(source, /const storageProvider = IS_PULL_REQUEST_PREVIEW\s*\?\s*'azure_sql'\s*:\s*IS_NEXT_APP_PRODUCTION/);
+  assert.match(source, /const storageProvider = IS_PULL_REQUEST_PREVIEW\s*\?\s*previewConfig\.storageProvider\s*:\s*IS_NEXT_APP_PRODUCTION/);
   assert.match(source, /process\.env\.IBS_AZURE_SQL_ENABLED === 'true' \? 'azure_sql' : 'disabled'/);
 });
 

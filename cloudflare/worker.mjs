@@ -77,10 +77,14 @@ export default {
       return nodeServerHandler.fetch(request, env, ctx);
     }
 
-    // Until direct SQL connectivity is verified, keep study and sermon reads/writes
-    // on the established Render storage proxy. The next migration step can remove
-    // this proxy after the Cloudflare diagnostic and read-only study fetch pass.
+    // When the isolated preview selects Supabase Postgres, the existing Node
+    // API handles storage over HTTPS using the user's bearer token and RLS.
+    // Keep the Render proxy only while the preview is still on Azure SQL.
     if (isPreviewStorageApiPath(url.pathname)) {
+      const provider = String(env.IBS_PREVIEW_STORAGE_PROVIDER || '').trim().toLowerCase();
+      if (provider === 'supabase') {
+        return nodeServerHandler.fetch(request, env, ctx);
+      }
       return proxyPreviewStorageRequest(request, env);
     }
 

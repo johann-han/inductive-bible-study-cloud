@@ -83,10 +83,10 @@ test('five-study migration is preview-only, administrator-authenticated and fixe
   const handler = server.slice(start, end);
   assert.ok(handler.includes("req.method !== 'POST'"));
   assert.ok(handler.includes("previewConfig.storageProvider !== 'azure_sql'"));
-  assert.ok(handler.includes("ibs-eval-jh-2026.database.windows.net"));
+  assert.match(handler, /previewConfig\.sqlEnv\.AZURE_SQL_SERVER !== expectedSql\.server/);
   assert.ok(handler.includes("ibs_sql_evaluation"));
   assert.ok(handler.includes("ibs_app_user"));
-  assert.ok(handler.includes("https://bygyxwrhplzkztengbhf.supabase.co"));
+  assert.match(handler, /configuredSupabaseOrigin !== expectedSupabaseOrigin/);
   assert.ok(handler.includes("verifySupabaseRequestUser(req, {"));
   assert.ok(handler.includes("!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)"));
   assert.ok(handler.includes("732da16a-b1df-4260-9f1d-e1af43252522"));

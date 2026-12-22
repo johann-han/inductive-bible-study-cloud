@@ -11,14 +11,14 @@ test('storage migration audit controls appear only for an administrator in the A
 });
 
 test('migration audit uses the current signed-in bearer token and a GET-only request', () => {
-  assert.match(account, /apiRequest<\\{[\\s\\S]*?\\}>\\('\\/api\\/storage\\/migration-audit', session\\.access_token\\)/);
+  assert.match(account, /apiRequest<\{[\s\S]*?\}>\('\/api\/storage\/migration-audit', session\.access_token\)/);
   assert.match(account, /recordsChanged !== false/);
   assert.match(account, /recordContentsReturned !== false/);
-  assert.match(account, /result\\.audit\\?\\.readOnly !== true/);
+  assert.match(account, /result\.audit\?\.readOnly !== true/);
   const start = account.indexOf('const runMigrationAudit');
   const end = account.indexOf('const runMigrationManifest', start);
   assert.ok(start >= 0 && end > start);
-  assert.doesNotMatch(account.slice(start, end), /method:\\s*['"]POST|method:\\s*['"]PUT|upsertStudies|upsertSermons/i);
+  assert.doesNotMatch(account.slice(start, end), /method:\s*['"]POST|method:\s*['"]PUT|upsertStudies|upsertSermons/i);
 });
 test('migration audit displays aggregate and per-account metadata but no study or sermon payload fields', () => {
   const start = account.indexOf('admin-migration-audit-card');
@@ -41,14 +41,14 @@ test('migration audit panel is responsive on desktop and mobile', () => {
 
 
 test('migration manifest uses the current signed-in bearer token and a GET-only request', () => {
-  assert.match(account, /apiRequest<\\{[\\s\\S]*?\\}>\\('\\/api\\/storage\\/migration-manifest', session\\.access_token\\)/);
-  assert.match(account, /result\\.manifest\\?\\.readOnly !== true/);
-  assert.match(account, /result\\.manifest\\?\\.recordsChanged !== false/);
-  assert.match(account, /result\\.manifest\\?\\.recordContentsReturned !== false/);
+  assert.match(account, /apiRequest<\{[\s\S]*?\}>\('\/api\/storage\/migration-manifest', session\.access_token\)/);
+  assert.match(account, /result\.manifest\?\.readOnly !== true/);
+  assert.match(account, /result\.manifest\?\.recordsChanged !== false/);
+  assert.match(account, /result\.manifest\?\.recordContentsReturned !== false/);
   const start = account.indexOf('const runMigrationManifest');
   const end = account.indexOf('const deleteUnusedInfoAccountSourceRecords', start);
   assert.ok(start >= 0 && end > start);
-  assert.doesNotMatch(account.slice(start, end), /method:\\s*['"]POST|method:\\s*['"]PUT|upsertStudies|upsertSermons/i);
+  assert.doesNotMatch(account.slice(start, end), /method:\s*['"]POST|method:\s*['"]PUT|upsertStudies|upsertSermons/i);
 });
 test('migration manifest UI displays stable record keys and timestamps but no payload fields', () => {
   const start = account.indexOf('Record-level manifest');
@@ -80,7 +80,7 @@ test('info account source cleanup is admin-only in the isolated Azure SQL Accoun
 });
 
 test('info account source cleanup uses a POST with the current admin bearer token and validates exact deletion counts', () => {
-  assert.match(account, /apiRequest<\\{[\\s\\S]*?\\}>\\('\\/api\\/storage\\/delete-unused-info-account-records', session\\.access_token, \\{ method: 'POST' \\}\\)/);
+  assert.match(account, /apiRequest<\{[\s\S]*?\}>\('\/api\/storage\/delete-unused-info-account-records', session\.access_token, \{ method: 'POST' \}\)/);
   assert.match(account, /9288ffb5-f08f-441f-92b4-2730e2d5d8f9/);
   assert.match(account, /studiesDeleted !== 2/);
   assert.match(account, /sermonsDeleted !== 2/);
@@ -90,7 +90,7 @@ test('info account source cleanup uses a POST with the current admin bearer toke
   const start = account.indexOf('const deleteUnusedInfoAccountSourceRecords');
   const end = account.indexOf('const refreshFeedback', start);
   assert.ok(start >= 0 && end > start);
-  assert.doesNotMatch(account.slice(start, end), /userId:\\s*|body:\\s*JSON\\.stringify/i);
+  assert.doesNotMatch(account.slice(start, end), /userId:\s*|body:\s*JSON\.stringify/i);
 });
 test('source cleanup result is cleared when the administrator signs out or another account signs in', () => {
   const listenerStart = account.indexOf('supabase.auth.onAuthStateChange');

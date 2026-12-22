@@ -34,6 +34,35 @@ type MigrationAudit = {
   };
 };
 
+type MigrationManifestStudy = {
+  userId: string;
+  book: string;
+  chapter: number;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+type MigrationManifestSermon = {
+  userId: string;
+  sermonId: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+type MigrationManifest = {
+  generatedAt: string;
+  source: 'azure_sql';
+  readOnly: true;
+  recordsChanged: false;
+  recordContentsReturned: false;
+  totals: { studies: number; sermons: number; total: number };
+  accountIds: string[];
+  records: {
+    studies: MigrationManifestStudy[];
+    sermons: MigrationManifestSermon[];
+  };
+};
+
 type RequestRecord = {
   id: string;
   full_name: string;
@@ -166,6 +195,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   const [migrationAudit, setMigrationAudit] = useState<MigrationAudit | null>(null);
   const [migrationAuditError, setMigrationAuditError] = useState('');
   const [migrationAuditLoading, setMigrationAuditLoading] = useState(false);
+  const [migrationManifest, setMigrationManifest] = useState<MigrationManifest | null>(null);
+  const [migrationManifestError, setMigrationManifestError] = useState('');
+  const [migrationManifestLoading, setMigrationManifestLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -211,6 +243,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setFeedback([]);
             setMigrationAudit(null);
             setMigrationAuditError('');
+            setMigrationManifest(null);
+            setMigrationManifestError('');
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
@@ -665,6 +699,41 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     }
   };
 
+  const runMigrationManifest = async () => {
+    if (!session?.access_token || !isAdmin || config?.storageProvider !== 'azure_sql') return;
+    setMigrationManifestLoading(true);
+    setMigrationManifestError('');
+    try {
+      const result = await apiRequest<{
+        manifest: MigrationManifest;
+        recordsChanged: false;
+        recordContentsReturned: false;
+      }>('/api/storage/migration-manifest', session.access_token);
+      if (
+        result.recordsChanged !== false ||
+        result.recordContentsReturned !== false ||
+        result.manifest?.readOnly !== true ||
+        result.manifest?.source !== 'azure_sql' ||
+        result.manifest?.recordsChanged !== false ||
+        result.manifest?.recordContentsReturned !== false ||
+        !Array.isArray(result.manifest.accountIds) ||
+        !Array.isArray(result.manifest.records?.studies) ||
+        !Array.isArray(result.manifest.records?.sermons) ||
+        result.manifest.records.studies.length !== result.manifest.totals?.studies ||
+        result.manifest.records.sermons.length !== result.manifest.totals?.sermons ||
+        result.manifest.records.studies.length + result.manifest.records.sermons.length !== result.manifest.totals?.total
+      ) {
+        throw new Error('The migration manifest returned an unexpected or unsafe response.');
+      }
+      setMigrationManifest(result.manifest);
+    } catch (reason) {
+      setMigrationManifest(null);
+      setMigrationManifestError(reason instanceof Error ? reason.message : 'The migration manifest could not be completed.');
+    } finally {
+      setMigrationManifestLoading(false);
+    }
+  };
+
   const refreshFeedback = async () => {
     if (!session) return;
     setAdminLoading(true);
@@ -788,9 +857,13 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
           <button className="outline-button" type="button" onClick={() => void runMigrationAudit()} disabled={migrationAuditLoading || !session?.access_token}>
             {migrationAuditLoading ? 'Running audit…' : migrationAudit ? 'Refresh audit' : 'Run read-only audit'}
           </button>
+          <button className="outline-button" type="button" onClick={() => void runMigrationManifest()} disabled={migrationManifestLoading || !session?.access_token}>
+            {migrationManifestLoading ? 'Generating manifest…' : migrationManifest ? 'Refresh record manifest' : 'Generate record manifest'}
+          </button>
           {migrationAudit && <span>Completed {formatMigrationAuditTimestamp(migrationAudit.generatedAt)} · No records changed</span>}
         </div>
         {migrationAuditError && <p className="release-alert release-alert-error" role="alert">{migrationAuditError}</p>}
+        {migrationManifestError && <p className="release-alert release-alert-error" role="alert">{migrationManifestError}</p>}
         {migrationAudit && <>
           <div className="migration-audit-totals">
             {([
@@ -817,6 +890,37 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
               </div>)}
             </article>)}
           </div> : <p className="release-empty">No study or sermon records were found in the Azure SQL source.</p>}
+        </>}
+        {migrationManifest && <>
+          <div className="migration-manifest-heading">
+            <h3>Record-level manifest ({migrationManifest.totals.total} records)</h3>
+            <span>Generated {formatMigrationAuditTimestamp(migrationManifest.generatedAt)} · Read-only · No record contents returned</span>
+          </div>
+          <p className="release-form-footnote">Owner UUIDs in this manifest are the original Azure SQL user IDs. Each record is listed by its stable key and timestamps only.</p>
+          <h3>IBS study keys ({migrationManifest.totals.studies})</h3>
+          {migrationManifest.records.studies.length ? <div className="migration-manifest-table-wrap">
+            <table className="migration-manifest-table">
+              <thead><tr><th>Owner UUID</th><th>Passage key</th><th>Updated</th><th>State</th></tr></thead>
+              <tbody>{migrationManifest.records.studies.map((record, index) => <tr key={record.userId + ':' + record.book + ':' + record.chapter + ':' + index}>
+                <td><code>{record.userId}</code></td>
+                <td>{record.book} {record.chapter}</td>
+                <td>{formatMigrationAuditTimestamp(record.updatedAt)}</td>
+                <td>{record.deletedAt ? 'Soft-deleted' : 'Active'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="release-empty">No IBS study records were found.</p>}
+          <h3>Kerygma sermon keys ({migrationManifest.totals.sermons})</h3>
+          {migrationManifest.records.sermons.length ? <div className="migration-manifest-table-wrap">
+            <table className="migration-manifest-table">
+              <thead><tr><th>Owner UUID</th><th>Sermon key</th><th>Updated</th><th>State</th></tr></thead>
+              <tbody>{migrationManifest.records.sermons.map((record, index) => <tr key={record.userId + ':' + record.sermonId + ':' + index}>
+                <td><code>{record.userId}</code></td>
+                <td><code>{record.sermonId}</code></td>
+                <td>{formatMigrationAuditTimestamp(record.updatedAt)}</td>
+                <td>{record.deletedAt ? 'Soft-deleted' : 'Active'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="release-empty">No Kerygma sermon records were found.</p>}
         </>}
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">

@@ -918,6 +918,7 @@ const server = http.createServer(async (req, res) => {
         url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/storage/migration-audit' &&
         url.pathname !== '/api/storage/migration-manifest' &&
         url.pathname !== '/api/storage/delete-unused-info-account-records' &&
+        url.pathname !== '/api/storage/migrate-remaining-ibs-studies' &&
         url.pathname !== '/api/kerygma/bible-passage' && url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
@@ -1004,6 +1005,186 @@ const server = http.createServer(async (req, res) => {
         error: 'The read-only migration manifest could not be completed.',
         recordsChanged: false,
         recordContentsReturned: false
+      });
+    }
+  }
+
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migrate-remaining-ibs-studies') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST to run the approved five-study migration.', recordsChanged: false });
+    }
+
+    const expectedSql = {
+      server: 'ibs-eval-jh-2026.database.windows.net',
+      database: 'ibs_sql_evaluation',
+      user: 'ibs_app_user'
+    };
+    const expectedSupabaseOrigin = 'https://bygyxwrhplzkztengbhf.supabase.co';
+    let configuredSupabaseOrigin = '';
+    try { configuredSupabaseOrigin = new URL(previewConfig && previewConfig.supabaseUrl || '').origin; } catch (_) {}
+    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' || !previewConfig.sqlEnv ||
+        previewConfig.sqlEnv.AZURE_SQL_SERVER !== expectedSql.server ||
+        previewConfig.sqlEnv.AZURE_SQL_DATABASE !== expectedSql.database ||
+        previewConfig.sqlEnv.AZURE_SQL_USER !== expectedSql.user ||
+        configuredSupabaseOrigin !== expectedSupabaseOrigin) {
+      return send(res, 409, {
+        error: 'The migration is available only between the approved Azure SQL evaluation source and isolated Supabase preview destination.',
+        recordsChanged: false
+      });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error, recordsChanged: false });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user) ||
+        String(auth.user.id).toLowerCase() !== '732da16a-b1df-4260-9f1d-e1af43252522') {
+      return send(res, 403, {
+        error: 'Only the configured password-authenticated IBS administrator can run this migration.',
+        recordsChanged: false
+      });
+    }
+
+    const expectedStudies = [
+      { userId: '732da16a-b1df-4260-9f1d-e1af43252522', book: '1 Corinthians', chapter: 9 },
+      { userId: '732da16a-b1df-4260-9f1d-e1af43252522', book: 'Genesis', chapter: 1 },
+      { userId: '732da16a-b1df-4260-9f1d-e1af43252522', book: 'Micah', chapter: 6 },
+      { userId: 'c2f1e009-cd12-4527-8f90-53fd798110cc', book: 'Colossians', chapter: 1 },
+      { userId: 'c2f1e009-cd12-4527-8f90-53fd798110cc', book: 'Micah', chapter: 6 }
+    ];
+    const expectedOwners = [
+      '732da16a-b1df-4260-9f1d-e1af43252522',
+      'c2f1e009-cd12-4527-8f90-53fd798110cc'
+    ];
+    const studyKey = row => JSON.stringify([
+      String(row.userId || row.user_id).toLowerCase(),
+      String(row.book || '').trim().toLocaleLowerCase('en-US'),
+      Number(row.chapter)
+    ]);
+    const sortKeys = rows => rows.map(studyKey).sort();
+
+    try {
+      const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
+      const manifest = await store.getMigrationManifest();
+      const manifestOwnerIds = (manifest.accountIds || []).map(value => String(value).toLowerCase()).sort();
+      const expectedKeys = sortKeys(expectedStudies.map(row => ({
+        userId: row.userId, book: row.book, chapter: row.chapter
+      })));
+      const manifestKeys = sortKeys((manifest.records && manifest.records.studies || []).map(row => ({
+        userId: row.userId, book: row.book, chapter: row.chapter
+      })));
+      if (manifest.source !== 'azure_sql' || manifest.readOnly !== true ||
+          manifest.totals?.studies !== 5 || manifest.totals?.sermons !== 0 ||
+          manifestOwnerIds.length !== expectedOwners.length ||
+          manifestOwnerIds.some((value, index) => value !== expectedOwners.slice().sort()[index]) ||
+          manifestKeys.length !== expectedKeys.length ||
+          manifestKeys.some((value, index) => value !== expectedKeys[index]) ||
+          (manifest.records?.studies || []).some(row => row.deletedAt !== null)) {
+        return send(res, 409, {
+          error: 'The Azure SQL source inventory no longer matches the reviewed five-study migration scope. No records were migrated.',
+          recordsChanged: false
+        });
+      }
+
+      const ownerRows = await Promise.all(expectedOwners.map(async ownerId => ({
+        ownerId,
+        rows: await store.listStudies(ownerId)
+      })));
+      const sourceStudies = ownerRows.flatMap(({ ownerId, rows }) => rows.map(row => ({
+        user_id: ownerId,
+        book: row.book,
+        chapter: row.chapter,
+        sections: row.sections,
+        active_section: row.active_section,
+        updated_at: row.updated_at,
+        deleted_at: row.deleted_at
+      })));
+
+      const normalizedActual = sourceStudies.map(row => ({
+        userId: row.user_id,
+        book: row.book,
+        chapter: Number(row.chapter)
+      }));
+      if (normalizedActual.length !== 5 ||
+          sortKeys(normalizedActual).some((value, index) => value !== expectedKeys[index]) ||
+          sourceStudies.some(row => !row.sections || typeof row.sections !== 'object' ||
+            Array.isArray(row.sections) ||
+            !['observe', 'interpret', 'apply'].includes(String(row.active_section)) ||
+            !row.updated_at || row.deleted_at !== null ||
+            Buffer.byteLength(JSON.stringify(row.sections), 'utf8') > 1024 * 1024)) {
+        return send(res, 409, {
+          error: 'One or more source studies failed content, key, timestamp or active-state validation. No records were migrated.',
+          recordsChanged: false
+        });
+      }
+
+      const accessToken = extractBearerToken(req.headers.authorization);
+      let rpcResponse;
+      try {
+        rpcResponse = await fetch(previewConfig.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/rpc/ibs_preview_migrate_azure_studies', {
+          method: 'POST',
+          headers: {
+            apikey: previewConfig.supabaseAnonKey,
+            Authorization: 'Bearer ' + accessToken,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ p_studies: sourceStudies }),
+          signal: AbortSignal.timeout(30000)
+        });
+      } catch (_) {
+        return send(res, 503, {
+          error: 'The isolated Supabase migration service could not be reached. Refresh destination counts before retrying.',
+          recordsChanged: 'unknown'
+        });
+      }
+
+      if (!rpcResponse.ok) {
+        const status = rpcResponse.status;
+        return send(res, status === 401 || status === 403 ? status : 409, {
+          error: status === 401 || status === 403
+            ? 'The signed-in administrator is not authorised to run the isolated Supabase migration.'
+            : 'Supabase rejected the migration preconditions. No source records were changed; refresh the destination audit before retrying.',
+          recordsChanged: false
+        });
+      }
+
+      const migration = await rpcResponse.json().catch(() => null);
+      if (!migration || migration.complete !== true ||
+          migration.recordsChanged !== true ||
+          migration.recordContentsReturned !== false ||
+          migration.totals?.studies !== 5 ||
+          migration.totals?.sermons !== 0 ||
+          migration.totals?.total !== 5 ||
+          migration.contentAndTimestampMatchCount !== 5) {
+        console.error('IBS five-study migration returned an unexpected verification summary.');
+        return send(res, 503, {
+          error: 'The destination did not return the expected five-record verification summary. Check destination counts before retrying.',
+          recordsChanged: 'unknown'
+        });
+      }
+
+      console.info('IBS five-study migration completed and verified:', {
+        destination: 'isolated_supabase',
+        studiesInserted: migration.totals.studies,
+        sermonsInserted: migration.totals.sermons,
+        contentAndTimestampMatchCount: migration.contentAndTimestampMatchCount
+      });
+      return send(res, 200, {
+        migration,
+        recordsChanged: true,
+        recordContentsReturned: false,
+        sourceRecordsChanged: false
+      });
+    } catch (error) {
+      console.error('IBS five-study migration failed:', {
+        name: error && error.name ? String(error.name) : 'Error',
+        code: error && error.code ? String(error.code) : 'IBS_STUDY_MIGRATION_FAILED'
+      });
+      return send(res, 503, {
+        error: 'The five-study migration did not complete. Refresh both inventories before retrying.',
+        recordsChanged: 'unknown'
       });
     }
   }

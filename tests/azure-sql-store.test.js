@@ -451,12 +451,14 @@ test('migration audit returns per-owner counts only and performs no writes', asy
   assert.equal(audit.totals.studies.totalRows, 4);
   assert.equal(audit.totals.sermons.totalRows, 2);
   assert.equal(audit.totals.sermons.softDeletedRows, 1);
+  assert.equal(audit.totals.studies.oldestUpdatedAt, '2026-01-01T00:00:00.000Z');
+  assert.equal(audit.totals.sermons.newestUpdatedAt, '2026-11-01T00:00:00.000Z');
   assert.equal(fake.queries.length, 2);
   for (const query of fake.queries) {
     assert.match(query.statement, /COUNT_BIG\(1\)/);
     assert.match(query.statement, /GROUP BY user_id/);
     assert.doesNotMatch(query.statement, /sections|sermon_data/i);
-    assert.doesNotMatch(query.statement, /MERGE|INSERT|UPDATE|DELETE/i);
+    assert.doesNotMatch(query.statement, /\b(MERGE|INSERT|UPDATE|DELETE)\b/i);
   }
   assert.equal(fake.state.committed, 0);
   assert.equal(fake.state.rolledBack, 0);

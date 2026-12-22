@@ -11,10 +11,11 @@
     "build:next:production": "vite build --config next-app/vite.production.config.ts",
     "build:strongs-occurrences": "node scripts/build-strongs-occurrences-index.mjs",
     "stage:cloudflare": "node scripts/stage-cloudflare-assets.mjs",
-    "postinstall": "node scripts/patch-cloudflare-tedious.js"
+    "postinstall": "node scripts/patch-cloudflare-tedious.js",
+    "test:azure-storage-api": "node --test tests/azure-storage-api.test.cjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
@@ -29,9 +30,11 @@
     "react-dom": "^19.0.0",
     "vite": "^6.1.0",
     "@supabase/supabase-js": "2.120.0",
-    "rollup": "4.70.0"
+    "rollup": "4.70.0",
+    "@azure/functions": "^4.17.1"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "4.70.0"
-  }
+  },
+  "main": "azure-storage-api/functions/*.js"
 }

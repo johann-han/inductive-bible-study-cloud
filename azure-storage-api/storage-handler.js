@@ -218,6 +218,7 @@ function createAzureStorageApiHandler(dependencies = {}) {
         port,
         dns: { ok: false, errorCode: error && error.code ? String(error.code) : 'DNS_LOOKUP_FAILED' },
         tcp: { ok: false, skipped: true },
+        sql: { ok: false, skipped: true },
         elapsedMs: Date.now() - startedAt,
         recordsChanged: false
       };

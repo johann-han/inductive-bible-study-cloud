@@ -89,9 +89,9 @@ test('source deletion panel identifies the four records and is shown only for th
   const panel = account.slice(start, end);
   assert.match(panel, /Genesis 1/);
   assert.match(panel, /Obadiah 1/);
-  assert.match(panel, /info@woordvanlewe\\.co\\.za/);
+  assert.ok(panel.includes('info@woordvanlewe.co.za'));
   assert.match(panel, /sourceDeletionResult\\.verification\\.complete/);
   assert.match(panel, /does not write to Supabase/);
-  assert.match(account, /migrationManifest && migrationManifest\\.records\\.studies\\.some\\(record => record\\.userId === '9288ffb5-f08f-441f-92b4-2730e2d5d8f9'\\)/);
+  assert.ok(account.includes("migrationManifest && migrationManifest.records.studies.some(record => record.userId === '9288ffb5-f08f-441f-92b4-2730e2d5d8f9')"));
 });
 

@@ -1,0 +1,35 @@
+name: Deploy IBS Azure storage API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy isolated IBS Azure storage API
+    if: github.ref == 'refs/heads/ibs-preview'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out ibs-preview
+        uses: actions/checkout@v4
+        with:
+          ref: ibs-preview
+
+      - name: Validate deployment settings
+        env:
+          FUNCTION_APP_NAME: \${{ vars.IBS_AZURE_STORAGE_FUNCTIONAPP_NAME }}
+          PUBLISH_PROFILE: \${{ secrets.IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE }}
+        run: |
+          test -n "$FUNCTION_APP_NAME" || { echo "::error::Set the IBS_AZURE_STORAGE_FUNCTIONAPP_NAME repository variable after provisioning the isolated Azure Function App."; exit 1; }
+          test -n "$PUBLISH_PROFILE" || { echo "::error::Set the IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE repository secret after provisioning the isolated Azure Function App."; exit 1; }
+
+      - name: Deploy Function App
+        uses: Azure/functions-action@v1
+        with:
+          app-name: \${{ vars.IBS_AZURE_STORAGE_FUNCTIONAPP_NAME }}
+          package: .
+          publish-profile: \${{ secrets.IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE }}
+          respect-funcignore: true
+          remote-build: true

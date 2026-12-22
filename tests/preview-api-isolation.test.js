@@ -83,7 +83,7 @@ test('confirmed info-account source deletion is preview-only, admin-only, typed-
   const handler = server.slice(start, end);
   assert.ok(handler.includes("req.method !== 'POST'"));
   assert.ok(handler.includes("previewConfig.storageProvider !== 'azure_sql'"));
-  assert.match(handler, /AZURE_SQL_SERVER !== 'ibs-eval-jh-2026\\.database\\.windows\\.net'/);
+  assert.match(handler, /AZURE_SQL_SERVER !== 'ibs-eval-jh-2026\.database\.windows\.net'/);
   assert.ok(handler.includes("ibs_sql_evaluation"));
   assert.ok(handler.includes("verifySupabaseRequestUser(req, {"));
   assert.ok(handler.includes("!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)"));

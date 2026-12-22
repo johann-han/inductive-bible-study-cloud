@@ -15,7 +15,7 @@ test('migration audit uses the current signed-in bearer token and a GET-only req
   assert.match(account, /recordsChanged !== false/);
   assert.match(account, /recordContentsReturned !== false/);
   assert.match(account, /result\.audit\?\.readOnly !== true/);
-  assert.doesNotMatch(account.slice(account.indexOf('const runMigrationAudit'), account.indexOf('const refreshFeedback')), /method:\s*['"]POST|method:\s*['"]PUT|upsertStudies|upsertSermons/i);
+  assert.doesNotMatch(account.slice(account.indexOf('const runMigrationAudit'), account.indexOf('const runMigrationManifest')), /method:\s*['"]POST|method:\s*['"]PUT|upsertStudies|upsertSermons/i);
 });
 
 test('migration audit displays aggregate and per-account metadata but no study or sermon payload fields', () => {
@@ -44,7 +44,7 @@ test('migration manifest uses the current signed-in bearer token and a GET-only 
   assert.match(account, /result\.manifest\?\.recordsChanged !== false/);
   assert.match(account, /result\.manifest\?\.recordContentsReturned !== false/);
   const start = account.indexOf('const runMigrationManifest');
-  const end = account.indexOf('const refreshFeedback', start);
+  const end = account.indexOf('const deleteConfirmedInfoAccountRecords', start);
   assert.ok(start >= 0 && end > start);
   assert.doesNotMatch(account.slice(start, end), /method:\s*['"]POST|method:\s*['"]PUT|upsertStudies|upsertSermons/i);
 });

@@ -54,3 +54,20 @@ test('preview configuration exposes only the AI enabled state and never provider
   assert.ok(clientBlock);
   assert.doesNotMatch(clientBlock[1], /apiToken|previewCloudflareAccountId|previewCloudflareApiToken/);
 });
+test('migration audit is preview-only, password-authenticated, administrator-only and read-only', () => {
+  const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migration-audit')");
+  const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = server.slice(start, end);
+  assert.match(handler, /req\.method !== 'GET'/);
+  assert.match(handler, /previewConfig\.storageProvider !== 'azure_sql'/);
+  assert.match(handler, /verifySupabaseRequestUser\(req, \{/);
+  assert.match(handler, /supabaseUrl: previewConfig\.supabaseUrl/);
+  assert.match(handler, /supabaseAnonKey: previewConfig\.supabaseAnonKey/);
+  assert.match(handler, /!auth\.passwordAuthenticated \|\| !isConfiguredIbsAdmin\(auth\.user\)/);
+  assert.match(handler, /store\.getMigrationAudit\(\)/);
+  assert.match(handler, /recordsChanged: false/);
+  assert.match(handler, /recordContentsReturned: false/);
+  assert.doesNotMatch(handler, /upsertStudies|upsertSermons|INSERT INTO|UPDATE dbo|DELETE FROM|readJson\(/i);
+});
+

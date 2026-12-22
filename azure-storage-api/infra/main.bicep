@@ -34,12 +34,12 @@ param azureSqlUser string = 'ibs_app_user'
 @description('IBS administrator email address or comma-separated addresses.')
 param adminEmails string = 'ibs-admin@woordvanlewe.co.za'
 
-var vnetName = '\${functionAppName}-vnet'
+var vnetName = '${functionAppName}-vnet'
 var integrationSubnetName = 'functions-integration'
-var publicIpName = '\${functionAppName}-nat-ip'
-var natGatewayName = '\${functionAppName}-nat'
-var planName = '\${functionAppName}-plan'
-var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=\${storageAccount.name};AccountKey=\${listKeys(storageAccount.id, storageAccount.apiVersion).keys[0].value};EndpointSuffix=\${environment().suffixes.storage}'
+var publicIpName = '${functionAppName}-nat-ip'
+var natGatewayName = '${functionAppName}-nat'
+var planName = '${functionAppName}-plan'
+var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};AccountKey=${listKeys(storageAccount.id, storageAccount.apiVersion).keys[0].value};EndpointSuffix=${environment().suffixes.storage}'
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageAccountName
@@ -220,9 +220,9 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
 }
 
 output functionAppName string = functionApp.name
-output functionAppUrl string = 'https://\${functionApp.properties.defaultHostName}'
-output apiOrigin string = 'https://\${functionApp.properties.defaultHostName}'
+output functionAppUrl string = 'https://${functionApp.properties.defaultHostName}'
+output apiOrigin string = 'https://${functionApp.properties.defaultHostName}'
 output natGatewayPublicIp string = publicIp.properties.ipAddress
 output virtualNetworkName string = virtualNetwork.name
 output integrationSubnetName string = integrationSubnetName
-output integrationSubnetResourceId string = '\${virtualNetwork.id}/subnets/\${integrationSubnetName}'
+output integrationSubnetResourceId string = '${virtualNetwork.id}/subnets/${integrationSubnetName}'

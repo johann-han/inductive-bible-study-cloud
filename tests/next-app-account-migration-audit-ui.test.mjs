@@ -82,17 +82,16 @@ test('confirmed source deletion requires typing the exact account email and uses
   assert.match(account, /result\.deletion\?\.totalRecordsDeleted !== 4/);
 });
 
-test('source deletion panel identifies the four records and does not offer deletion for other owners', () => {
+test('source deletion panel identifies the four records and is shown only for the confirmed owner', () => {
   const start = account.indexOf('CONFIRMED SOURCE CLEANUP');
   const end = account.indexOf('admin-requests-card', start);
   assert.ok(start >= 0 && end > start);
   const panel = account.slice(start, end);
   assert.match(panel, /Genesis 1/);
   assert.match(panel, /Obadiah 1/);
-  assert.match(panel, /info@woordvanlewe\.co\.za/);
-  assert.match(panel, /9288ffb5-f08f-441f-92b4-2730e2d5d8f9/);
-  assert.match(panel, /migrationManifest\.records\.studies\.some/);
-  assert.match(panel, /sourceDeletionResult\.verification\.complete/);
+  assert.match(panel, /info@woordvanlewe\\.co\\.za/);
+  assert.match(panel, /sourceDeletionResult\\.verification\\.complete/);
   assert.match(panel, /does not write to Supabase/);
+  assert.match(account, /migrationManifest && migrationManifest\\.records\\.studies\\.some\\(record => record\\.userId === '9288ffb5-f08f-441f-92b4-2730e2d5d8f9'\\)/);
 });
 

@@ -923,6 +923,47 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/healthz') {
     return send(res, 200, { status: 'ok' });
   }
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migration-audit') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      return send(res, 405, { error: 'Use GET to run the read-only migration audit.', recordsChanged: false });
+    }
+    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' || !previewConfig.sqlEnv) {
+      return send(res, 409, {
+        error: 'The source migration audit is available only while the isolated preview uses Azure SQL.',
+        recordsChanged: false
+      });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Only the configured administrator using password sign-in can run the migration audit.' });
+    }
+
+    try {
+      const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
+      const audit = await store.getMigrationAudit();
+      return send(res, 200, {
+        audit,
+        recordsChanged: false,
+        recordContentsReturned: false
+      });
+    } catch (error) {
+      console.error('IBS read-only migration audit failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_MIGRATION_AUDIT_FAILED',
+        name: error && error.name ? String(error.name) : 'Error'
+      });
+      return send(res, 503, {
+        error: 'The read-only migration audit could not be completed.',
+        recordsChanged: false
+      });
+    }
+  }
+
   if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics') {
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET');

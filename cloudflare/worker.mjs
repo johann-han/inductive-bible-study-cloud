@@ -1,4 +1,5 @@
 import { httpServerHandler } from "cloudflare:node";
+import { connect as connectCloudflareSocket } from "cloudflare:sockets";
 import { isPreviewStorageApiPath, proxyPreviewStorageRequest } from "../lib/cloudflare-storage-proxy.mjs";
 import { proxyAzureStorageApiRequest } from "../lib/cloudflare-azure-storage-proxy.mjs";
 
@@ -6,6 +7,11 @@ import { proxyAzureStorageApiRequest } from "../lib/cloudflare-azure-storage-pro
 // initialization. Set the runtime flag before loading the CommonJS server so
 // its .env loader never evaluates the Node-only __dirname path.
 process.env.IBS_CLOUDFLARE_WORKERS = "true";
+
+// Retain the old read-only diagnostic fallback until the Azure storage API
+// is provisioned and its protected Worker bindings are configured.
+globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT = (address, options) =>
+  connectCloudflareSocket(address, options);
 
 const { default: ibsServerModule } = await import("../server.js");
 

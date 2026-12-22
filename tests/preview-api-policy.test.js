@@ -293,3 +293,7 @@ test('read-only migration audit route is explicitly allowlisted for isolated PR 
   assert.equal(isPreviewApiPathAllowed('/api/storage/migration-audit'), true);
 });
 
+test('read-only migration manifest route is explicitly allowlisted for isolated PR previews', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/storage/migration-manifest'), true);
+});
+

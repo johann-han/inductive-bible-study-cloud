@@ -43,10 +43,6 @@ drop policy if exists "Users can read their own studies" on public.study_records
 drop policy if exists "Users can insert their own studies" on public.study_records;
 drop policy if exists "Users can update their own studies" on public.study_records;
 drop policy if exists "Users can delete their own studies" on public.study_records;
-drop policy if exists "Users can read their own studies" on public.study_records;
-drop policy if exists "Users can insert their own studies" on public.study_records;
-drop policy if exists "Users can update their own studies" on public.study_records;
-drop policy if exists "Users can delete their own studies" on public.study_records;
 
 create policy "Users can read their own studies"
   on public.study_records for select to authenticated
@@ -65,10 +61,6 @@ create policy "Users can delete their own studies"
   on public.study_records for delete to authenticated
   using ((select auth.uid()) = user_id);
 
-drop policy if exists "Users can read their own Kerygma sermons" on public.kerygma_sermons;
-drop policy if exists "Users can insert their own Kerygma sermons" on public.kerygma_sermons;
-drop policy if exists "Users can update their own Kerygma sermons" on public.kerygma_sermons;
-drop policy if exists "Users can delete their own Kerygma sermons" on public.kerygma_sermons;
 drop policy if exists "Users can read their own Kerygma sermons" on public.kerygma_sermons;
 drop policy if exists "Users can insert their own Kerygma sermons" on public.kerygma_sermons;
 drop policy if exists "Users can update their own Kerygma sermons" on public.kerygma_sermons;

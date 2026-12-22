@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION private.ibs_preview_migrate_azure_studies(p_studies j
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path TO 'pg_catalog', 'public', 'private', 'auth'
+SET search_path = ''
 AS $function$
 DECLARE
   v_admin_id uuid := '732da16a-b1df-4260-9f1d-e1af43252522';
@@ -25,8 +25,10 @@ BEGIN
     RAISE EXCEPTION 'Migration requires the configured password-authenticated IBS administrator.';
   END IF;
 
-  IF jsonb_typeof(p_studies) IS DISTINCT FROM 'array'
-     OR jsonb_array_length(p_studies) <> 5 THEN
+  IF jsonb_typeof(p_studies) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Migration payload must be a JSON array of IBS study records.';
+  END IF;
+  IF jsonb_array_length(p_studies) <> 5 THEN
     RAISE EXCEPTION 'Migration payload must contain exactly five IBS study records.';
   END IF;
 
@@ -64,7 +66,7 @@ BEGIN
        OR jsonb_typeof(source.value->'sections') IS DISTINCT FROM 'object'
        OR coalesce(source.value->>'book', '') = ''
        OR coalesce(source.value->>'chapter', '') !~ '^[1-9][0-9]*$'
-       OR source.value->>'active_section' NOT IN ('observe', 'interpret', 'apply')
+       OR coalesce(source.value->>'active_section', '') NOT IN ('observe', 'interpret', 'apply')
        OR source.value->>'updated_at' IS NULL
        OR source.value->>'deleted_at' IS NOT NULL
        OR source.value->>'user_id' IS NULL
@@ -165,7 +167,7 @@ CREATE OR REPLACE FUNCTION public.ibs_preview_migrate_azure_studies(p_studies js
 RETURNS jsonb
 LANGUAGE sql
 SECURITY INVOKER
-SET search_path TO 'pg_catalog', 'public', 'private', 'auth'
+SET search_path = ''
 AS $function$
   SELECT private.ibs_preview_migrate_azure_studies(p_studies);
 $function$;

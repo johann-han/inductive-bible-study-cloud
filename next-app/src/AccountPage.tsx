@@ -63,6 +63,30 @@ type MigrationManifest = {
   };
 };
 
+type ConfirmedSourceDeletionResult = {
+  ownerId: string;
+  studyRecordsDeleted: number;
+  sermonRecordsDeleted: number;
+  totalRecordsDeleted: number;
+  studiesDeleted: Array<{ book: string; chapter: number }>;
+  sermonsDeleted: Array<{ sermonId: string }>;
+};
+
+type SourceDeletionResponse = {
+  deletion: ConfirmedSourceDeletionResult;
+  recordsChanged: true;
+  recordContentsReturned: false;
+  verification: {
+    complete: boolean;
+    targetOwnerAbsent: boolean;
+    otherRecordsUnchanged: boolean;
+    remainingStudies?: number;
+    remainingSermons?: number;
+  };
+  audit: MigrationAudit | null;
+  manifest: MigrationManifest | null;
+};
+
 type RequestRecord = {
   id: string;
   full_name: string;
@@ -198,6 +222,10 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   const [migrationManifest, setMigrationManifest] = useState<MigrationManifest | null>(null);
   const [migrationManifestError, setMigrationManifestError] = useState('');
   const [migrationManifestLoading, setMigrationManifestLoading] = useState(false);
+  const [sourceDeletionConfirmation, setSourceDeletionConfirmation] = useState('');
+  const [sourceDeletionLoading, setSourceDeletionLoading] = useState(false);
+  const [sourceDeletionError, setSourceDeletionError] = useState('');
+  const [sourceDeletionResult, setSourceDeletionResult] = useState<SourceDeletionResponse | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -236,6 +264,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setMigrationAuditError('');
             setMigrationManifest(null);
             setMigrationManifestError('');
+            setSourceDeletionConfirmation('');
+            setSourceDeletionError('');
+            setSourceDeletionResult(null);
           }
           if (event === 'PASSWORD_RECOVERY') {
             setMode('recovery');
@@ -251,6 +282,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setMigrationAuditError('');
             setMigrationManifest(null);
             setMigrationManifestError('');
+            setSourceDeletionConfirmation('');
+            setSourceDeletionError('');
+            setSourceDeletionResult(null);
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
@@ -740,6 +774,48 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     }
   };
 
+  const deleteConfirmedInfoAccountRecords = async () => {
+    const targetEmail = 'info@woordvanlewe.co.za';
+    if (!session?.access_token || !isAdmin || config?.storageProvider !== 'azure_sql') return;
+    if (sourceDeletionConfirmation.trim().toLowerCase() !== targetEmail) {
+      setSourceDeletionError('Type info@woordvanlewe.co.za exactly to confirm this deletion.');
+      return;
+    }
+    setSourceDeletionLoading(true);
+    setSourceDeletionError('');
+    try {
+      const result = await apiRequest<SourceDeletionResponse>(
+        '/api/storage/delete-unused-info-account-records',
+        session.access_token,
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirmationEmail: sourceDeletionConfirmation.trim() })
+        }
+      );
+      if (
+        result.recordsChanged !== true ||
+        result.recordContentsReturned !== false ||
+        result.deletion?.ownerId !== '9288ffb5-f08f-441f-92b4-2730e2d5d8f9' ||
+        result.deletion?.studyRecordsDeleted !== 2 ||
+        result.deletion?.sermonRecordsDeleted !== 2 ||
+        result.deletion?.totalRecordsDeleted !== 4
+      ) {
+        throw new Error('The source deletion returned an unexpected result. Refresh the read-only audit before taking further action.');
+      }
+      setSourceDeletionResult(result);
+      setSourceDeletionConfirmation('');
+      if (result.audit) setMigrationAudit(result.audit);
+      if (result.manifest) setMigrationManifest(result.manifest);
+      if (!result.verification?.complete) {
+        setSourceDeletionError('The four records were deleted, but the final source inventory could not be fully verified. Refresh the audit and manifest before continuing.');
+      }
+    } catch (reason) {
+      setSourceDeletionError(reason instanceof Error ? reason.message : 'The source-record deletion could not be confirmed. Refresh the audit before retrying.');
+    } finally {
+      setSourceDeletionLoading(false);
+    }
+  };
+
   const refreshFeedback = async () => {
     if (!session) return;
     setAdminLoading(true);
@@ -928,6 +1004,38 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             </table>
           </div> : <p className="release-empty">No Kerygma sermon records were found.</p>}
         </>}
+        {migrationManifest && migrationManifest.records.studies.some(record => record.userId === '9288ffb5-f08f-441f-92b4-2730e2d5d8f9') && !sourceDeletionResult && <section className="migration-source-deletion" aria-labelledby="migration-source-deletion-title">
+          <div className="eyebrow">CONFIRMED SOURCE CLEANUP</div>
+          <h3 id="migration-source-deletion-title">Delete unused info@ records</h3>
+          <p>This permanently deletes exactly two IBS studies (Genesis 1 and Obadiah 1) and two Kerygma sermons belonging to <strong>info@woordvanlewe.co.za</strong> from the isolated Azure SQL source.</p>
+          <p className="migration-source-deletion-note">The operation refuses to proceed if the source inventory has changed. It does not delete records belonging to the IBS administrator or the approved tester, and it does not write to Supabase.</p>
+          <label className="migration-source-deletion-label" htmlFor="source-deletion-confirmation">Type the account email to confirm</label>
+          <input
+            id="source-deletion-confirmation"
+            className="migration-source-deletion-input"
+            type="email"
+            autoComplete="off"
+            value={sourceDeletionConfirmation}
+            onChange={event => setSourceDeletionConfirmation(event.target.value)}
+            placeholder="info@woordvanlewe.co.za"
+            disabled={sourceDeletionLoading}
+          />
+          <button
+            className="migration-source-deletion-button"
+            type="button"
+            onClick={() => void deleteConfirmedInfoAccountRecords()}
+            disabled={sourceDeletionLoading || sourceDeletionConfirmation.trim().toLowerCase() !== 'info@woordvanlewe.co.za' || !session?.access_token}
+          >
+            {sourceDeletionLoading ? 'Deleting the four confirmed records…' : 'Permanently delete these 4 Azure SQL records'}
+          </button>
+        </section>}
+        {sourceDeletionResult && <section className="migration-source-deletion migration-source-deletion-success" aria-live="polite">
+          <div className="eyebrow">SOURCE CLEANUP RESULT</div>
+          <h3>{sourceDeletionResult.verification.complete ? 'Four records deleted and verified' : 'Four records deleted; verification needs a refresh'}</h3>
+          <p>{sourceDeletionResult.deletion.studyRecordsDeleted} IBS studies and {sourceDeletionResult.deletion.sermonRecordsDeleted} Kerygma sermons were deleted from the Azure SQL source.</p>
+          <p className="migration-source-deletion-note">The post-delete check {sourceDeletionResult.verification.complete ? 'confirmed that the info@ owner has no remaining records and all other account record keys are unchanged.' : 'was incomplete. Refresh the read-only audit and manifest before continuing.'}</p>
+        </section>}
+        {sourceDeletionError && <p className="release-alert release-alert-error" role="alert">{sourceDeletionError}</p>}
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">
         <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>

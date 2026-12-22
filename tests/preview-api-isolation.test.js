@@ -76,6 +76,28 @@ test('migration manifest is preview-only, password-authenticated, administrator-
   assert.ok(server.slice(previewRouteGuard, previewRouteGuardEnd).includes("url.pathname !== '/api/storage/migration-manifest'"));
 });
 
+test('unused info account source cleanup is preview-only, POST-only, password-authenticated and fixed-owner scoped', () => {
+  const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/delete-unused-info-account-records')");
+  const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = server.slice(start, end);
+  assert.ok(handler.includes("req.method !== 'POST'"));
+  assert.ok(handler.includes("previewConfig.storageProvider !== 'azure_sql'"));
+  assert.ok(handler.includes("verifySupabaseRequestUser(req, {"));
+  assert.ok(handler.includes("supabaseUrl: previewConfig.supabaseUrl"));
+  assert.ok(handler.includes("supabaseAnonKey: previewConfig.supabaseAnonKey"));
+  assert.ok(handler.includes("!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)"));
+  assert.ok(handler.includes("store.deleteUnusedInfoAccountRecords()"));
+  assert.ok(handler.includes("recordsChanged: true"));
+  assert.ok(handler.includes("IBS_INFO_RECORD_DELETE_PRECONDITION"));
+  assert.doesNotMatch(handler, /readJson\(|req\.body|userId\s*:/i);
+
+  const previewRouteGuard = server.indexOf("if (url.pathname !== '/api/storage/studies'");
+  const previewRouteGuardEnd = server.indexOf("return send(res, 503", previewRouteGuard);
+  assert.ok(previewRouteGuard >= 0 && previewRouteGuardEnd > previewRouteGuard);
+  assert.ok(server.slice(previewRouteGuard, previewRouteGuardEnd).includes("url.pathname !== '/api/storage/delete-unused-info-account-records'"));
+});
+
 test('migration audit is preview-only, password-authenticated, administrator-only and read-only', () => {
   const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migration-audit')");
   const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);

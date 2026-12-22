@@ -37,3 +37,4 @@ test('migration audit panel is responsive on desktop and mobile', () => {
   assert.match(styles, /@media\(max-width:640px\)\{\.migration-audit-totals\{grid-template-columns:1fr\}/);
   assert.match(styles, /\.migration-audit-account\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
 });
+

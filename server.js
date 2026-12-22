@@ -1103,11 +1103,6 @@ const server = http.createServer(async (req, res) => {
         deleted_at: row.deleted_at
       })));
 
-      const normalizedExpected = expectedStudies.map(row => ({
-        userId: row.userId,
-        book: row.book,
-        chapter: row.chapter
-      }));
       const normalizedActual = sourceStudies.map(row => ({
         userId: row.user_id,
         book: row.book,
@@ -1129,7 +1124,7 @@ const server = http.createServer(async (req, res) => {
       const accessToken = extractBearerToken(req.headers.authorization);
       let rpcResponse;
       try {
-        rpcResponse = await fetch(previewConfig.supabaseUrl.replace(/\\/+$/, '') + '/rest/v1/rpc/ibs_preview_migrate_azure_studies', {
+        rpcResponse = await fetch(previewConfig.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/rpc/ibs_preview_migrate_azure_studies', {
           method: 'POST',
           headers: {
             apikey: previewConfig.supabaseAnonKey,

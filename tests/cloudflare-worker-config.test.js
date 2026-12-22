@@ -105,5 +105,5 @@ test('Cloudflare uses the Azure storage API for diagnostics when its protected b
   assert.match(workerSource, /url\.pathname === "\/api\/storage\/diagnostics"[\s\S]*?env\.IBS_AZURE_STORAGE_API_ORIGIN && env\.IBS_AZURE_STORAGE_API_TOKEN/);
   assert.match(workerSource, /return proxyAzureStorageApiRequest\(request, env\)/);
   assert.match(azureProxySource, /x-ibs-worker-token/i);
-  assert.doesNotMatch(workerSource, /cloudflare:sockets/);
+  assert.match(workerSource, /cloudflare:sockets/);
 });

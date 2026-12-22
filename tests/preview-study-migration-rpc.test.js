@@ -45,7 +45,7 @@ test('migration RPC accepts only the five exact source owner and passage keys', 
 test('migration RPC refuses a non-empty destination and performs insert-only copying', () => {
   assert.ok(migration.includes('LOCK TABLE public.study_records, public.kerygma_sermons IN SHARE ROW EXCLUSIVE MODE'));
   assert.ok(migration.includes('IF EXISTS (SELECT 1 FROM public.study_records)'));
-  assert.ok(migration.includes('IF EXISTS (SELECT 1 FROM public.kerygma_sermons)'));
+  assert.ok(migration.includes('OR EXISTS (SELECT 1 FROM public.kerygma_sermons)'));
   assert.ok(migration.includes('INSERT INTO public.study_records'));
   assert.ok(!/ON CONFLICT|UPDATE public\.study_records|DELETE FROM public\./i.test(migration));
   assert.ok(migration.includes("destination.sections = source.value->'sections'"));

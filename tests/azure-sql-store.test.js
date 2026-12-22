@@ -715,10 +715,10 @@ test('source deletion removes only the exact expected owner keys in one serializ
   assert.equal(fake.state.committed, 1);
   assert.equal(fake.state.rolledBack, 0);
 
-  assert.match(fake.queries[0].statement, /WITH \\(UPDLOCK, HOLDLOCK\\)/);
-  assert.match(fake.queries[1].statement, /WITH \\(UPDLOCK, HOLDLOCK\\)/);
-  assert.match(fake.queries[2].statement, /DELETE FROM dbo\\.study_records OUTPUT deleted\\.book, deleted\\.chapter/);
-  assert.match(fake.queries[3].statement, /DELETE FROM dbo\\.kerygma_sermons OUTPUT deleted\\.sermon_id/);
+  assert.ok(fake.queries[0].statement.includes('WITH (UPDLOCK, HOLDLOCK)'));
+  assert.ok(fake.queries[1].statement.includes('WITH (UPDLOCK, HOLDLOCK)'));
+  assert.ok(fake.queries[2].statement.includes('DELETE FROM dbo.study_records OUTPUT deleted.book, deleted.chapter'));
+  assert.ok(fake.queries[3].statement.includes('DELETE FROM dbo.kerygma_sermons OUTPUT deleted.sermon_id'));
   for (const query of fake.queries) {
     assert.equal(query.parameters.userId.value, OWNER_ID);
     assert.doesNotMatch(query.statement, /sections|sermon_data/i);
@@ -749,7 +749,7 @@ test('source deletion aborts before DELETE when the owner has any unexpected rec
     error => error.code === 'AZURE_SQL_PURGE_CONFLICT' && error.statusCode === 409
   );
   assert.equal(fake.queries.length, 1);
-  assert.match(fake.queries[0].statement, /WITH \\(UPDLOCK, HOLDLOCK\\)/);
+  assert.ok(fake.queries[0].statement.includes('WITH (UPDLOCK, HOLDLOCK)'));
   assert.equal(fake.queries.some(query => /DELETE FROM/i.test(query.statement)), false);
   assert.equal(fake.state.committed, 0);
   assert.equal(fake.state.rolledBack, 1);

@@ -1,17 +1,11 @@
 import { httpServerHandler } from "cloudflare:node";
-import { connect as connectCloudflareSocket } from "cloudflare:sockets";
 import { isPreviewStorageApiPath, proxyPreviewStorageRequest } from "../lib/cloudflare-storage-proxy.mjs";
+import { proxyAzureStorageApiRequest } from "../lib/cloudflare-azure-storage-proxy.mjs";
 
 // Cloudflare Workers provides bindings on each request, not during ESM module
 // initialization. Set the runtime flag before loading the CommonJS server so
 // its .env loader never evaluates the Node-only __dirname path.
 process.env.IBS_CLOUDFLARE_WORKERS = "true";
-
-// Tedious receives this connector through the Azure SQL adapter. It returns
-// a native Cloudflare socket with TLS enabled from the beginning, avoiding
-// the Node TLS upgrade path that cannot release a pending net.Socket reader.
-globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT = (address, options) =>
-  connectCloudflareSocket(address, options);
 
 const { default: ibsServerModule } = await import("../server.js");
 
@@ -70,9 +64,13 @@ export default {
       return handleKerygmaAsset(request, env, ctx);
     }
 
-    // Run the read-only SQL connectivity diagnostic inside this Worker first.
-    // The Node server selects the Cloudflare-native TLS socket connector, so this
-    // checks the Worker-to-Azure-SQL path without changing any study records.
+    // When the isolated Azure storage API is provisioned, send the read-only
+    // SQL diagnostic through it. Its VNet/NAT egress is the address allowlisted
+    // by Azure SQL. Until configured, retain the existing diagnostic fallback.
+    if (url.pathname === "/api/storage/diagnostics" &&
+        env.IBS_AZURE_STORAGE_API_ORIGIN && env.IBS_AZURE_STORAGE_API_TOKEN) {
+      return proxyAzureStorageApiRequest(request, env);
+    }
     if (url.pathname === "/api/storage/diagnostics") {
       return nodeServerHandler.fetch(request, env, ctx);
     }

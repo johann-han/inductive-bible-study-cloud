@@ -1128,7 +1128,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             RLS read-path test passed for the {supabaseStudyReadPathTest.accountRole === 'administrator' ? 'administrator' : 'approved tester'} account. {supabaseStudyReadPathTest.ownStudyCount} of {supabaseStudyReadPathTest.expectedOwnStudyCount} expected studies are visible: {supabaseStudyReadPathTest.ownPassages.join(' · ')}. Cross-account studies visible: 0. No records changed; Azure SQL remains the active storage provider.
           </div>}
         </section>}
-            {isAdmin && <section className="release-card admin-requests-card">
+      {isAdmin && <section className="release-card admin-requests-card">
         <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>
         {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Reserved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. {dashboard.invitedTesters} invitation(s) awaiting account activation. Workspace access starts only after the applicant creates a password.</p>}
         {requests.length ? requests.map(item => <article className="admin-request-item" key={item.id}>

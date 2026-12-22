@@ -99,3 +99,9 @@ test('Cloudflare runs the read-only Azure SQL diagnostic in the Worker before th
   assert.ok(proxyRoute > diagnosticRoute, 'The read-only diagnostic must bypass the Render proxy');
   assert.match(workerSource, /return nodeServerHandler\.fetch\(request, env, ctx\)/);
 });
+
+test('Cloudflare routes preview storage directly to the Worker API when Supabase Postgres is selected', () => {
+  assert.match(workerSource, /provider === ['"]supabase['"]/);
+  assert.match(workerSource, /return nodeServerHandler\.fetch\(request, env, ctx\)/);
+  assert.match(workerSource, /return proxyPreviewStorageRequest\(request, env\)/);
+});

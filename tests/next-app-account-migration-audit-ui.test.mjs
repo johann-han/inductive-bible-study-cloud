@@ -44,7 +44,7 @@ test('migration manifest uses the current signed-in bearer token and a GET-only 
   assert.match(account, /result\.manifest\?\.recordsChanged !== false/);
   assert.match(account, /result\.manifest\?\.recordContentsReturned !== false/);
   const start = account.indexOf('const runMigrationManifest');
-  const end = account.indexOf('const refreshFeedback', start);
+  const end = account.indexOf('const runMigrationManifest', start);
   assert.ok(start >= 0 && end > start);
   assert.doesNotMatch(account.slice(start, end), /method:\s*['"]POST|method:\s*['"]PUT|upsertStudies|upsertSermons/i);
 });

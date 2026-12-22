@@ -608,9 +608,9 @@ test('unused info account purge hard-deletes only the four reviewed rows in one 
   });
   assert.equal(fake.state.committed, 1);
   assert.equal(fake.state.rolledBack, 0);
-  assert.equal(fake.queries.filter(query => /DELETE FROM dbo\\.study_records/i.test(query.statement)).length, 2);
-  assert.equal(fake.queries.filter(query => /DELETE FROM dbo\\.kerygma_sermons/i.test(query.statement)).length, 2);
-  for (const query of fake.queries.filter(query => /DELETE FROM dbo\\./i.test(query.statement))) {
+  assert.equal(fake.queries.filter(query => /DELETE FROM dbo\.study_records/i.test(query.statement)).length, 2);
+  assert.equal(fake.queries.filter(query => /DELETE FROM dbo\.kerygma_sermons/i.test(query.statement)).length, 2);
+  for (const query of fake.queries.filter(query => /DELETE FROM dbo\./i.test(query.statement))) {
     assert.equal(query.parameters.userId.value, ownerId);
     assert.equal(query.statement.includes('deleted_at IS NULL'), true);
     assert.equal(query.target instanceof Object, true);
@@ -635,7 +635,7 @@ test('unused info account purge aborts without deleting when the source manifest
   await assert.rejects(store.deleteUnusedInfoAccountRecords(), error =>
     error.code === 'IBS_INFO_RECORD_DELETE_PRECONDITION'
   );
-  assert.equal(fake.queries.some(query => /DELETE FROM dbo\\./i.test(query.statement)), false);
+  assert.equal(fake.queries.some(query => /DELETE FROM dbo\./i.test(query.statement)), false);
   assert.equal(fake.state.committed, 0);
   assert.equal(fake.state.rolledBack, 1);
   await store.close();
@@ -657,7 +657,7 @@ test('unused info account purge aborts if source tables have dependent foreign k
   await assert.rejects(store.deleteUnusedInfoAccountRecords(), error =>
     error.code === 'IBS_INFO_RECORD_DELETE_PRECONDITION'
   );
-  assert.equal(fake.queries.some(query => /DELETE FROM dbo\\./i.test(query.statement)), false);
+  assert.equal(fake.queries.some(query => /DELETE FROM dbo\./i.test(query.statement)), false);
   assert.equal(fake.state.committed, 0);
   assert.equal(fake.state.rolledBack, 1);
   await store.close();

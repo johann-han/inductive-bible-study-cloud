@@ -22,7 +22,7 @@ test('migration audit uses the current signed-in bearer token and a GET-only req
 });
 test('migration audit displays aggregate and per-account metadata but no study or sermon payload fields', () => {
   const start = account.indexOf('admin-migration-audit-card');
-  const end = account.indexOf('admin-requests-card', start);
+  const end = account.indexOf('Record-level manifest', start);
   assert.ok(start >= 0 && end > start);
   const panel = account.slice(start, end);
   assert.match(panel, /Account UUID/);

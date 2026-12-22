@@ -17,7 +17,7 @@ test('only study and sermon data endpoints remain routed to Render during the SQ
   assert.equal(isPreviewStorageApiPath('/api/storage/studies/'), false);
 });
 
-test('diagnostics proxy preserves path, query and bearer token while forwarding only allowlisted headers', async () => {
+test('study-read proxy preserves path, query and bearer token while forwarding only allowlisted headers', async () => {
   let capturedRequest;
   const request = new Request(
     'https://ibs-preview-cloudflare.woordvanlewe-assistant.workers.dev/api/storage/studies?source=cloudflare',

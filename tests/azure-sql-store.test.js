@@ -68,6 +68,30 @@ function createFakeSql(options = {}) {
     async query(statement) {
       queries.push({ statement, parameters: this.parameters, target: this.target });
       if (options.failOnQuery || state.failOnQuery) throw new Error('synthetic database failure');
+      if (/FROM sys\.foreign_keys/i.test(statement)) {
+        return { recordset: options.foreignKeyRows || [{ dependency_count: 0 }] };
+      }
+      if (/FROM sys\.triggers/i.test(statement)) {
+        return { recordset: options.triggerRows || [{ trigger_count: 0 }] };
+      }
+      if (/FROM dbo\.study_records WITH \(UPDLOCK, HOLDLOCK\)/i.test(statement)) {
+        return { recordset: options.purgeStudyRows || [] };
+      }
+      if (/FROM dbo\.kerygma_sermons WITH \(UPDLOCK, HOLDLOCK\)/i.test(statement)) {
+        return { recordset: options.purgeSermonRows || [] };
+      }
+      if (/DELETE FROM dbo\.study_records/i.test(statement)) {
+        return { rowsAffected: options.studyDeleteRowsAffected || [1] };
+      }
+      if (/DELETE FROM dbo\.kerygma_sermons/i.test(statement)) {
+        return { rowsAffected: options.sermonDeleteRowsAffected || [1] };
+      }
+      if (/SELECT COUNT_BIG\(1\) AS remaining_rows FROM dbo\.study_records/i.test(statement)) {
+        return { recordset: [{ remaining_rows: options.remainingStudyRows ?? 0 }] };
+      }
+      if (/SELECT COUNT_BIG\(1\) AS remaining_rows FROM dbo\.kerygma_sermons/i.test(statement)) {
+        return { recordset: [{ remaining_rows: options.remainingSermonRows ?? 0 }] };
+      }
       if (/FROM dbo\.study_records/i.test(statement)) {
         if (/GROUP BY\s+user_id/i.test(statement)) return { recordset: options.studyAuditRows || [] };
         if (/TOP \(5001\)/i.test(statement)) return { recordset: options.studyManifestRows || [] };
@@ -552,6 +576,111 @@ test('migration manifest rejects more than 5,000 rows per table before returning
   assert.equal(fake.queries.length, 2);
   assert.equal(fake.state.committed, 0);
   assert.equal(fake.state.rolledBack, 0);
+  await store.close();
+});
+
+
+test('unused info account purge hard-deletes only the four reviewed rows in one serializable transaction', async () => {
+  const ownerId = '9288ffb5-f08f-441f-92b4-2730e2d5d8f9';
+  const fake = createFakeSql({
+    purgeStudyRows: [
+      { book: 'Genesis', chapter: 1, deleted_at: null },
+      { book: 'Obadiah', chapter: 1, deleted_at: null }
+    ],
+    purgeSermonRows: [
+      { sermon_id: 'sermon-1796362920070', deleted_at: null },
+      { sermon_id: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e', deleted_at: null }
+    ]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  const result = await store.deleteUnusedInfoAccountRecords();
+
+  assert.deepEqual(result, {
+    source: 'azure_sql',
+    hardDelete: true,
+    recordsChanged: true,
+    ownerId,
+    studiesDeleted: 2,
+    sermonsDeleted: 2,
+    totalDeleted: 4,
+    remainingStudies: 0,
+    remainingSermons: 0
+  });
+  assert.equal(fake.state.committed, 1);
+  assert.equal(fake.state.rolledBack, 0);
+  assert.equal(fake.queries.filter(query => /DELETE FROM dbo\.study_records/i.test(query.statement)).length, 2);
+  assert.equal(fake.queries.filter(query => /DELETE FROM dbo\.kerygma_sermons/i.test(query.statement)).length, 2);
+  for (const query of fake.queries.filter(query => /DELETE FROM dbo\./i.test(query.statement))) {
+    assert.equal(query.parameters.userId.value, ownerId);
+    assert.equal(query.statement.includes('deleted_at IS NULL'), true);
+    assert.equal(query.target instanceof Object, true);
+  }
+  assert.ok(fake.queries.some(query => /SERIALIZABLE/.test(String(query.target.isolation))));
+  await store.close();
+});
+
+test('unused info account purge aborts without deleting when the source manifest contains an unexpected row', async () => {
+  const fake = createFakeSql({
+    purgeStudyRows: [
+      { book: 'Genesis', chapter: 1, deleted_at: null },
+      { book: 'Obadiah', chapter: 1, deleted_at: null },
+      { book: 'Micah', chapter: 6, deleted_at: null }
+    ],
+    purgeSermonRows: [
+      { sermon_id: 'sermon-1796362920070', deleted_at: null },
+      { sermon_id: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e', deleted_at: null }
+    ]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  await assert.rejects(store.deleteUnusedInfoAccountRecords(), error =>
+    error.code === 'IBS_INFO_RECORD_DELETE_PRECONDITION'
+  );
+  assert.equal(fake.queries.some(query => /DELETE FROM dbo\./i.test(query.statement)), false);
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 1);
+  await store.close();
+});
+
+test('unused info account purge aborts if source tables have dependent foreign keys or triggers', async () => {
+  const fake = createFakeSql({
+    foreignKeyRows: [{ dependency_count: 1 }],
+    purgeStudyRows: [
+      { book: 'Genesis', chapter: 1, deleted_at: null },
+      { book: 'Obadiah', chapter: 1, deleted_at: null }
+    ],
+    purgeSermonRows: [
+      { sermon_id: 'sermon-1796362920070', deleted_at: null },
+      { sermon_id: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e', deleted_at: null }
+    ]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  await assert.rejects(store.deleteUnusedInfoAccountRecords(), error =>
+    error.code === 'IBS_INFO_RECORD_DELETE_PRECONDITION'
+  );
+  assert.equal(fake.queries.some(query => /DELETE FROM dbo\./i.test(query.statement)), false);
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 1);
+  await store.close();
+});
+
+test('unused info account purge rolls back if any delete does not affect exactly one row', async () => {
+  const fake = createFakeSql({
+    purgeStudyRows: [
+      { book: 'Genesis', chapter: 1, deleted_at: null },
+      { book: 'Obadiah', chapter: 1, deleted_at: null }
+    ],
+    purgeSermonRows: [
+      { sermon_id: 'sermon-1796362920070', deleted_at: null },
+      { sermon_id: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e', deleted_at: null }
+    ],
+    sermonDeleteRowsAffected: [0]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  await assert.rejects(store.deleteUnusedInfoAccountRecords(), error =>
+    error.code === 'IBS_INFO_RECORD_DELETE_PRECONDITION'
+  );
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 1);
   await store.close();
 });
 

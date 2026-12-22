@@ -917,6 +917,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' &&
         url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/storage/migration-audit' &&
         url.pathname !== '/api/storage/migration-manifest' &&
+        url.pathname !== '/api/storage/delete-unused-info-account-records' &&
         url.pathname !== '/api/kerygma/bible-passage' && url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
@@ -1003,6 +1004,69 @@ const server = http.createServer(async (req, res) => {
         error: 'The read-only migration manifest could not be completed.',
         recordsChanged: false,
         recordContentsReturned: false
+      });
+    }
+  }
+
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/delete-unused-info-account-records') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, {
+        error: 'Use POST to request the fixed-owner permanent source cleanup.',
+        recordsChanged: false
+      });
+    }
+    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' || !previewConfig.sqlEnv) {
+      return send(res, 409, {
+        error: 'Permanent source cleanup is available only for the isolated Azure SQL evaluation database.',
+        recordsChanged: false
+      });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error, recordsChanged: false });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, {
+        error: 'Only the configured administrator using password sign-in can perform this source cleanup.',
+        recordsChanged: false
+      });
+    }
+
+    try {
+      const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
+      const result = await store.deleteUnusedInfoAccountRecords();
+      console.warn('IBS unused info account source records permanently deleted:', {
+        ownerId: result.ownerId,
+        studiesDeleted: result.studiesDeleted,
+        sermonsDeleted: result.sermonsDeleted,
+        totalDeleted: result.totalDeleted,
+        source: result.source
+      });
+      return send(res, 200, { result, recordsChanged: true });
+    } catch (error) {
+      console.error('IBS unused info account source cleanup failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_INFO_RECORD_DELETE_FAILED',
+        name: error && error.name ? String(error.name) : 'Error',
+        rollbackFailed: error && error.rollbackFailed === true
+      });
+      if (error && error.rollbackFailed === true) {
+        return send(res, 503, {
+          error: 'The source cleanup failed and the SQL rollback could not be confirmed. Do not retry until the source database has been audited.',
+          recordsChanged: null
+        });
+      }
+      if (error && error.code === 'IBS_INFO_RECORD_DELETE_PRECONDITION') {
+        return send(res, 409, {
+          error: 'The source records no longer match the reviewed manifest, or a dependency was found. No records were deleted.',
+          recordsChanged: false
+        });
+      }
+      return send(res, 503, {
+        error: 'The permanent source cleanup could not be completed. The SQL transaction was rolled back.',
+        recordsChanged: false
       });
     }
   }

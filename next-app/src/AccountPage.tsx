@@ -63,6 +63,18 @@ type MigrationManifest = {
   };
 };
 
+type InfoAccountSourceCleanupResult = {
+  source: 'azure_sql';
+  hardDelete: true;
+  recordsChanged: true;
+  ownerId: string;
+  studiesDeleted: number;
+  sermonsDeleted: number;
+  totalDeleted: number;
+  remainingStudies: 0;
+  remainingSermons: 0;
+};
+
 type RequestRecord = {
   id: string;
   full_name: string;
@@ -198,6 +210,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   const [migrationManifest, setMigrationManifest] = useState<MigrationManifest | null>(null);
   const [migrationManifestError, setMigrationManifestError] = useState('');
   const [migrationManifestLoading, setMigrationManifestLoading] = useState(false);
+  const [infoAccountCleanup, setInfoAccountCleanup] = useState<InfoAccountSourceCleanupResult | null>(null);
+  const [infoAccountCleanupError, setInfoAccountCleanupError] = useState('');
+  const [infoAccountCleanupLoading, setInfoAccountCleanupLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -236,6 +251,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setMigrationAuditError('');
             setMigrationManifest(null);
             setMigrationManifestError('');
+            setInfoAccountCleanup(null);
+            setInfoAccountCleanupError('');
           }
           if (event === 'PASSWORD_RECOVERY') {
             setMode('recovery');
@@ -251,6 +268,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setMigrationAuditError('');
             setMigrationManifest(null);
             setMigrationManifestError('');
+            setInfoAccountCleanup(null);
+            setInfoAccountCleanupError('');
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
@@ -740,6 +759,38 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     }
   };
 
+  const deleteUnusedInfoAccountSourceRecords = async () => {
+    if (!session?.access_token || !isAdmin || config?.storageProvider !== 'azure_sql') return;
+    setInfoAccountCleanupLoading(true);
+    setInfoAccountCleanupError('');
+    try {
+      const response = await apiRequest<{
+        result: InfoAccountSourceCleanupResult;
+        recordsChanged: true;
+      }>('/api/storage/delete-unused-info-account-records', session.access_token, { method: 'POST' });
+      if (
+        response.recordsChanged !== true ||
+        response.result?.source !== 'azure_sql' ||
+        response.result?.hardDelete !== true ||
+        response.result?.recordsChanged !== true ||
+        response.result?.ownerId !== '9288ffb5-f08f-441f-92b4-2730e2d5d8f9' ||
+        response.result?.studiesDeleted !== 2 ||
+        response.result?.sermonsDeleted !== 2 ||
+        response.result?.totalDeleted !== 4 ||
+        response.result?.remainingStudies !== 0 ||
+        response.result?.remainingSermons !== 0
+      ) {
+        throw new Error('The source cleanup returned an unexpected result; verify the Azure SQL source before proceeding.');
+      }
+      setInfoAccountCleanup(response.result);
+      await Promise.all([runMigrationAudit(), runMigrationManifest()]);
+    } catch (reason) {
+      setInfoAccountCleanupError(reason instanceof Error ? reason.message : 'The source cleanup could not be completed.');
+    } finally {
+      setInfoAccountCleanupLoading(false);
+    }
+  };
+
   const refreshFeedback = async () => {
     if (!session) return;
     setAdminLoading(true);
@@ -897,6 +948,16 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             </article>)}
           </div> : <p className="release-empty">No study or sermon records were found in the Azure SQL source.</p>}
         </>}
+        <div className="migration-source-cleanup">
+          <div>
+            <h3>Unused info@ account records</h3>
+            <p>Permanently removes only the two reviewed IBS studies (Genesis 1 and Obadiah 1) and two Kerygma sermons belonging to info@woordvanlewe.co.za from the original Azure SQL evaluation database. This cannot be undone. Other accounts and the Supabase destination are not affected.</p>
+          </div>
+          {infoAccountCleanupError && <p className="release-alert release-alert-error" role="alert">{infoAccountCleanupError}</p>}
+          {infoAccountCleanup ? <p className="migration-source-cleanup-success" role="status">Permanent deletion verified: {infoAccountCleanup.studiesDeleted} IBS studies and {infoAccountCleanup.sermonsDeleted} Kerygma sermons deleted. No records remain for this account.</p> : <button className="migration-source-delete-button" type="button" onClick={() => void deleteUnusedInfoAccountSourceRecords()} disabled={infoAccountCleanupLoading || !session?.access_token}>
+            {infoAccountCleanupLoading ? 'Deleting the four reviewed records…' : 'Permanently delete the four info@ records from Azure SQL'}
+          </button>}
+        </div>
         {migrationManifest && <>
           <div className="migration-manifest-heading">
             <h3>Record-level manifest ({migrationManifest.totals.total} records)</h3>

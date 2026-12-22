@@ -76,6 +76,35 @@ test('migration manifest is preview-only, password-authenticated, administrator-
   assert.ok(server.slice(previewRouteGuard, previewRouteGuardEnd).includes("url.pathname !== '/api/storage/migration-manifest'"));
 });
 
+test('confirmed info-account source deletion is preview-only, admin-only, typed-confirmation and exact-key bounded', () => {
+  const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/delete-unused-info-account-records')");
+  const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = server.slice(start, end);
+  assert.ok(handler.includes("req.method !== 'POST'"));
+  assert.ok(handler.includes("previewConfig.storageProvider !== 'azure_sql'"));
+  assert.ok(handler.includes("ibs-eval-jh-2026.database.windows.net"));
+  assert.ok(handler.includes("ibs_sql_evaluation"));
+  assert.ok(handler.includes("verifySupabaseRequestUser(req, {"));
+  assert.ok(handler.includes("!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)"));
+  assert.ok(handler.includes("readJson(req, 4096)"));
+  assert.ok(handler.includes("info@woordvanlewe.co.za"));
+  assert.ok(handler.includes("9288ffb5-f08f-441f-92b4-2730e2d5d8f9"));
+  assert.ok(handler.includes("sermon-1796362920070"));
+  assert.ok(handler.includes("sermon-fd807250-ae81-44d9-8fe9-05012713182e"));
+  assert.ok(handler.includes("store.getMigrationManifest()"));
+  assert.ok(handler.includes("store.deleteRecordsForOwner(target.userId"));
+  assert.ok(handler.includes("store.getMigrationAudit()"));
+  assert.ok(handler.includes("otherRecordsUnchanged"));
+  assert.ok(handler.includes("manifest.totals.studies === 5 && manifest.totals.sermons === 0"));
+  assert.doesNotMatch(handler, /DROP TABLE|TRUNCATE TABLE|DELETE FROM auth\.|deleteUser|removeUser/i);
+
+  const guardStart = server.indexOf("if (url.pathname !== '/api/storage/studies'");
+  const guardEnd = server.indexOf("return send(res, 503", guardStart);
+  assert.ok(guardStart >= 0 && guardEnd > guardStart);
+  assert.ok(server.slice(guardStart, guardEnd).includes("url.pathname !== '/api/storage/delete-unused-info-account-records'"));
+});
+
 test('migration audit is preview-only, password-authenticated, administrator-only and read-only', () => {
   const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migration-audit')");
   const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);

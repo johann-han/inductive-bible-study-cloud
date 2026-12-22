@@ -288,3 +288,8 @@ test('PR preview admin status verifies the bearer token against isolated preview
   assert.match(handler, /passwordAuthenticated: auth\.passwordAuthenticated/);
   assert.doesNotMatch(handler, /tester-dashboard|access-requests|tester-feedback|invite/);
 });
+
+test('read-only migration audit route is explicitly allowlisted for isolated PR previews', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/storage/migration-audit'), true);
+});
+

@@ -8,6 +8,30 @@ type AppConfig = {
   testerProgrammeConfigured?: boolean;
   aiConfigured?: boolean;
   previewTesterProgramme?: boolean;
+  storageProvider?: 'azure_sql' | 'supabase' | 'disabled';
+};
+
+type MigrationAuditSummary = {
+  totalRows: number;
+  activeRows: number;
+  softDeletedRows: number;
+  oldestUpdatedAt: string | null;
+  newestUpdatedAt: string | null;
+};
+
+type MigrationAudit = {
+  generatedAt: string;
+  source: 'azure_sql';
+  readOnly: true;
+  accounts: Array<{
+    userId: string;
+    studies: MigrationAuditSummary;
+    sermons: MigrationAuditSummary;
+  }>;
+  totals: {
+    studies: MigrationAuditSummary;
+    sermons: MigrationAuditSummary;
+  };
 };
 
 type RequestRecord = {
@@ -54,6 +78,12 @@ type AiQuota = {
 };
 
 type Props = { onFeedback?: () => void; initialRecoveryPurpose?: 'invite' | 'reset'; onInvitationActivated?: (accessToken: string, userId: string) => void };
+
+function formatMigrationAuditTimestamp(value: string | null): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString() : '—';
+}
 
 async function apiRequest<T>(url: string, token?: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -133,6 +163,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   const [maxTestersValue, setMaxTestersValue] = useState(10);
   const [defaultAiLimitValue, setDefaultAiLimitValue] = useState(5);
   const [neuronBudgetValue, setNeuronBudgetValue] = useState(10000);
+  const [migrationAudit, setMigrationAudit] = useState<MigrationAudit | null>(null);
+  const [migrationAuditError, setMigrationAuditError] = useState('');
+  const [migrationAuditLoading, setMigrationAuditLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,6 +209,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setDashboard(null);
             setRequests([]);
             setFeedback([]);
+            setMigrationAudit(null);
+            setMigrationAuditError('');
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
@@ -602,6 +637,34 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     } finally { setWorking(false); }
   };
 
+  const runMigrationAudit = async () => {
+    if (!session?.access_token || !isAdmin || config?.storageProvider !== 'azure_sql') return;
+    setMigrationAuditLoading(true);
+    setMigrationAuditError('');
+    try {
+      const result = await apiRequest<{
+        audit: MigrationAudit;
+        recordsChanged: false;
+        recordContentsReturned: false;
+      }>('/api/storage/migration-audit', session.access_token);
+      if (
+        result.recordsChanged !== false ||
+        result.recordContentsReturned !== false ||
+        result.audit?.readOnly !== true ||
+        result.audit?.source !== 'azure_sql' ||
+        !Array.isArray(result.audit.accounts)
+      ) {
+        throw new Error('The migration audit returned an unexpected or unsafe response.');
+      }
+      setMigrationAudit(result.audit);
+    } catch (reason) {
+      setMigrationAudit(null);
+      setMigrationAuditError(reason instanceof Error ? reason.message : 'The migration audit could not be completed.');
+    } finally {
+      setMigrationAuditLoading(false);
+    }
+  };
+
   const refreshFeedback = async () => {
     if (!session) return;
     setAdminLoading(true);
@@ -715,6 +778,46 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             </select></label>
           </article>)}</div>
         </> : <p>{adminLoading ? 'Loading tester programme…' : 'Tester programme information is not available.'}</p>}
+      </section>}
+      {isAdmin && config?.previewTesterProgramme && config?.storageProvider === 'azure_sql' && <section className="release-card admin-migration-audit-card">
+        <div className="release-section-heading">
+          <div><div className="eyebrow">STORAGE REVIEW</div><h2>Read-only migration audit</h2></div>
+        </div>
+        <p>This reads aggregate IBS study and Kerygma sermon metadata from the isolated Azure SQL evaluation database. It does not retrieve study notes or sermon content and does not change records.</p>
+        <div className="migration-audit-actions">
+          <button className="outline-button" type="button" onClick={() => void runMigrationAudit()} disabled={migrationAuditLoading || !session?.access_token}>
+            {migrationAuditLoading ? 'Running audit…' : migrationAudit ? 'Refresh audit' : 'Run read-only audit'}
+          </button>
+          {migrationAudit && <span>Completed {formatMigrationAuditTimestamp(migrationAudit.generatedAt)} · No records changed</span>}
+        </div>
+        {migrationAuditError && <p className="release-alert release-alert-error" role="alert">{migrationAuditError}</p>}
+        {migrationAudit && <>
+          <div className="migration-audit-totals">
+            {([
+              { label: 'IBS study records', summary: migrationAudit.totals.studies },
+              { label: 'Kerygma sermons', summary: migrationAudit.totals.sermons }
+            ]).map(item => <article className="migration-audit-total" key={item.label}>
+              <strong>{item.label}</strong>
+              <div className="migration-audit-total-count">{item.summary.totalRows.toLocaleString()}</div>
+              <span>{item.summary.activeRows.toLocaleString()} active · {item.summary.softDeletedRows.toLocaleString()} soft-deleted</span>
+              <small>Updated {formatMigrationAuditTimestamp(item.summary.oldestUpdatedAt)} to {formatMigrationAuditTimestamp(item.summary.newestUpdatedAt)}</small>
+            </article>)}
+          </div>
+          <h3>Per-account inventory ({migrationAudit.accounts.length})</h3>
+          {migrationAudit.accounts.length ? <div className="migration-audit-account-list">
+            {migrationAudit.accounts.map(account => <article className="migration-audit-account" key={account.userId}>
+              <div className="migration-audit-owner"><strong>Account UUID</strong><code>{account.userId}</code></div>
+              {([
+                { label: 'Studies', summary: account.studies },
+                { label: 'Sermons', summary: account.sermons }
+              ]).map(item => <div className="migration-audit-account-stat" key={item.label}>
+                <strong>{item.label}: {item.summary.totalRows.toLocaleString()}</strong>
+                <span>{item.summary.activeRows.toLocaleString()} active · {item.summary.softDeletedRows.toLocaleString()} soft-deleted</span>
+                <small>Updated {formatMigrationAuditTimestamp(item.summary.oldestUpdatedAt)} to {formatMigrationAuditTimestamp(item.summary.newestUpdatedAt)}</small>
+              </div>)}
+            </article>)}
+          </div> : <p className="release-empty">No study or sermon records were found in the Azure SQL source.</p>}
+        </>}
       </section>}
       {isAdmin && <section className="release-card admin-requests-card">
         <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>

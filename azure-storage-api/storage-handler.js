@@ -230,6 +230,7 @@ function createAzureStorageApiHandler(dependencies = {}) {
         port,
         dns: { ok: false, errorCode: 'DNS_NO_ADDRESSES' },
         tcp: { ok: false, skipped: true },
+        sql: { ok: false, skipped: true },
         elapsedMs: Date.now() - startedAt,
         recordsChanged: false
       };
@@ -287,7 +288,8 @@ function createAzureStorageApiHandler(dependencies = {}) {
           ok: false,
           errorCode: code,
           errorName: error && error.name ? String(error.name).slice(0, 48) : 'Error',
-          errorDetails: trace
+          errorDetails: trace,
+          ...(getSqlErrorNumber(error) === null ? {} : { errorNumber: getSqlErrorNumber(error) })
         },
         elapsedMs: Date.now() - startedAt,
         recordsChanged: false

@@ -69,7 +69,7 @@ test('write probe inserts, updates, reads back, checks isolation, and deletes on
     sermonRecordsTouched: false
   });
   assert.deepEqual(calls.map(call => call.options.method), ['POST', 'PATCH', 'GET', 'GET', 'DELETE']);
-  assert.equal(calls[0].parsed.searchParams.get('user_id'), null);
+  assert.equal(calls[0].parsed.searchParams.get('user_id'), 'eq.' + OWNER);
   assert.equal(calls[1].parsed.searchParams.get('user_id'), 'eq.' + OWNER);
   assert.equal(calls[3].parsed.searchParams.get('user_id'), 'eq.' + OTHER);
   assert.equal(calls[4].parsed.searchParams.get('user_id'), 'eq.' + OWNER);

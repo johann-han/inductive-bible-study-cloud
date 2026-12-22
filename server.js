@@ -916,6 +916,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' &&
         url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/storage/migration-audit' &&
+        url.pathname !== '/api/storage/migration-manifest' &&
         url.pathname !== '/api/kerygma/bible-passage' && url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
@@ -960,6 +961,48 @@ const server = http.createServer(async (req, res) => {
       return send(res, 503, {
         error: 'The read-only migration audit could not be completed.',
         recordsChanged: false
+      });
+    }
+  }
+
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migration-manifest') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      return send(res, 405, { error: 'Use GET to retrieve the read-only migration manifest.', recordsChanged: false });
+    }
+    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' || !previewConfig.sqlEnv) {
+      return send(res, 409, {
+        error: 'The source migration manifest is available only while the isolated preview uses Azure SQL.',
+        recordsChanged: false
+      });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, { error: 'Only the configured administrator using password sign-in can retrieve the migration manifest.' });
+    }
+
+    try {
+      const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
+      const manifest = await store.getMigrationManifest();
+      return send(res, 200, {
+        manifest,
+        recordsChanged: false,
+        recordContentsReturned: false
+      });
+    } catch (error) {
+      console.error('IBS read-only migration manifest failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_MIGRATION_MANIFEST_FAILED',
+        name: error && error.name ? String(error.name) : 'Error'
+      });
+      return send(res, 503, {
+        error: 'The read-only migration manifest could not be completed.',
+        recordsChanged: false,
+        recordContentsReturned: false
       });
     }
   }

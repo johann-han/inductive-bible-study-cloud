@@ -69,10 +69,14 @@ function createFakeSql(options = {}) {
       queries.push({ statement, parameters: this.parameters, target: this.target });
       if (options.failOnQuery || state.failOnQuery) throw new Error('synthetic database failure');
       if (/FROM dbo\.study_records/i.test(statement)) {
-        return { recordset: /GROUP BY\s+user_id/i.test(statement) ? (options.studyAuditRows || []) : (options.studyRows || []) };
+        if (/GROUP BY\s+user_id/i.test(statement)) return { recordset: options.studyAuditRows || [] };
+        if (/TOP \(5001\)/i.test(statement)) return { recordset: options.studyManifestRows || [] };
+        return { recordset: options.studyRows || [] };
       }
       if (/FROM dbo\.kerygma_sermons/i.test(statement)) {
-        return { recordset: /GROUP BY\s+user_id/i.test(statement) ? (options.sermonAuditRows || []) : (options.sermonRows || []) };
+        if (/GROUP BY\s+user_id/i.test(statement)) return { recordset: options.sermonAuditRows || [] };
+        if (/TOP \(5001\)/i.test(statement)) return { recordset: options.sermonManifestRows || [] };
+        return { recordset: options.sermonRows || [] };
       }
       return { recordset: [] };
     }
@@ -460,6 +464,92 @@ test('migration audit returns per-owner counts only and performs no writes', asy
     assert.doesNotMatch(query.statement, /sections|sermon_data/i);
     assert.doesNotMatch(query.statement, /\b(MERGE|INSERT|UPDATE|DELETE)\b/i);
   }
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 0);
+  await store.close();
+});
+
+test('migration manifest returns record keys and timestamps only, preserving owner IDs without writes', async () => {
+  const fake = createFakeSql({
+    studyManifestRows: [
+      {
+        user_id: OWNER_ID,
+        book: 'Genesis',
+        chapter: 1,
+        updated_at: new Date('2026-12-10T08:30:00.000Z'),
+        deleted_at: null
+      },
+      {
+        user_id: OTHER_ID,
+        book: 'John',
+        chapter: 3,
+        updated_at: new Date('2026-12-11T09:45:00.000Z'),
+        deleted_at: new Date('2026-12-12T10:00:00.000Z')
+      }
+    ],
+    sermonManifestRows: [
+      {
+        user_id: OTHER_ID,
+        sermon_id: 'sermon-2026-01',
+        updated_at: new Date('2026-12-13T12:00:00.000Z'),
+        deleted_at: null
+      }
+    ]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  const manifest = await store.getMigrationManifest();
+
+  assert.equal(manifest.source, 'azure_sql');
+  assert.equal(manifest.readOnly, true);
+  assert.equal(manifest.recordsChanged, false);
+  assert.equal(manifest.recordContentsReturned, false);
+  assert.deepEqual(manifest.totals, { studies: 2, sermons: 1, total: 3 });
+  assert.deepEqual(manifest.accountIds, [OTHER_ID, OWNER_ID].sort());
+  assert.deepEqual(manifest.records.studies[0], {
+    userId: OWNER_ID,
+    book: 'Genesis',
+    chapter: 1,
+    updatedAt: '2026-12-10T08:30:00.000Z',
+    deletedAt: null
+  });
+  assert.deepEqual(manifest.records.studies[1], {
+    userId: OTHER_ID,
+    book: 'John',
+    chapter: 3,
+    updatedAt: '2026-12-11T09:45:00.000Z',
+    deletedAt: '2026-12-12T10:00:00.000Z'
+  });
+  assert.deepEqual(manifest.records.sermons[0], {
+    userId: OTHER_ID,
+    sermonId: 'sermon-2026-01',
+    updatedAt: '2026-12-13T12:00:00.000Z',
+    deletedAt: null
+  });
+  assert.equal(fake.queries.length, 2);
+  for (const query of fake.queries) {
+    assert.match(query.statement, /SELECT TOP \(5001\)/i);
+    assert.match(query.statement, /ORDER BY user_id ASC/i);
+    assert.doesNotMatch(query.statement, /sections|sermon_data/i);
+    assert.doesNotMatch(query.statement, /\b(MERGE|INSERT|UPDATE|DELETE)\b/i);
+  }
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 0);
+  await store.close();
+});
+
+test('migration manifest rejects more than 5,000 rows per table before returning a partial inventory', async () => {
+  const fake = createFakeSql({
+    studyManifestRows: Array.from({ length: 5001 }, (_, index) => ({
+      user_id: OWNER_ID,
+      book: 'Genesis',
+      chapter: index + 1,
+      updated_at: new Date('2026-12-10T08:30:00.000Z'),
+      deleted_at: null
+    }))
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  await assert.rejects(store.getMigrationManifest(), /5,000-row per-table limit/);
+  assert.equal(fake.queries.length, 2);
   assert.equal(fake.state.committed, 0);
   assert.equal(fake.state.rolledBack, 0);
   await store.close();

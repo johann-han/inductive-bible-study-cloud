@@ -54,6 +54,28 @@ test('preview configuration exposes only the AI enabled state and never provider
   assert.ok(clientBlock);
   assert.doesNotMatch(clientBlock[1], /apiToken|previewCloudflareAccountId|previewCloudflareApiToken/);
 });
+test('migration manifest is preview-only, password-authenticated, administrator-only and metadata-only', () => {
+  const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migration-manifest')");
+  const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = server.slice(start, end);
+  assert.ok(handler.includes("req.method !== 'GET'"));
+  assert.ok(handler.includes("previewConfig.storageProvider !== 'azure_sql'"));
+  assert.ok(handler.includes("verifySupabaseRequestUser(req, {"));
+  assert.ok(handler.includes("supabaseUrl: previewConfig.supabaseUrl"));
+  assert.ok(handler.includes("supabaseAnonKey: previewConfig.supabaseAnonKey"));
+  assert.ok(handler.includes("!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)"));
+  assert.ok(handler.includes("store.getMigrationManifest()"));
+  assert.ok(handler.includes("recordsChanged: false"));
+  assert.ok(handler.includes("recordContentsReturned: false"));
+  assert.doesNotMatch(handler, /upsertStudies|upsertSermons|INSERT INTO|UPDATE dbo|DELETE FROM|readJson\(/i);
+
+  const previewRouteGuard = server.indexOf("if (url.pathname !== '/api/storage/studies'");
+  const previewRouteGuardEnd = server.indexOf("return send(res, 503", previewRouteGuard);
+  assert.ok(previewRouteGuard >= 0 && previewRouteGuardEnd > previewRouteGuard);
+  assert.ok(server.slice(previewRouteGuard, previewRouteGuardEnd).includes("url.pathname !== '/api/storage/migration-manifest'"));
+});
+
 test('migration audit is preview-only, password-authenticated, administrator-only and read-only', () => {
   const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migration-audit')");
   const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);

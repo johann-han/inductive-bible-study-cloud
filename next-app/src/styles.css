@@ -2116,3 +2116,16 @@
 .migration-audit-owner>code{font-size:11px;color:#284733;overflow-wrap:anywhere}
 @media(max-width:900px){.admin-migration-audit-card{grid-column:1}}
 @media(max-width:640px){.migration-audit-totals{grid-template-columns:1fr}.migration-audit-account{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Administrator-only source manifest: identifiers and timestamps, never record payloads. */
+.migration-manifest-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:20px}
+.migration-manifest-heading h3{margin:0}
+.migration-manifest-heading span{font-size:12px;color:#64756a}
+.migration-manifest-table-wrap{width:100%;overflow-x:auto;margin:10px 0 18px;border:1px solid #e2eae3;border-radius:9px}
+.migration-manifest-table{width:100%;border-collapse:collapse;font-size:12px;min-width:680px}
+.migration-manifest-table th,.migration-manifest-table td{padding:10px 12px;border-bottom:1px solid #e8eee9;text-align:left;vertical-align:top}
+.migration-manifest-table th{background:#f6faf6;color:#385543;font-weight:700;white-space:nowrap}
+.migration-manifest-table tr:last-child td{border-bottom:0}
+.migration-manifest-table code{font-size:11px;overflow-wrap:anywhere;white-space:normal;color:#3e5748}
+@media(max-width:640px){.migration-manifest-heading{align-items:flex-start;flex-direction:column}.migration-manifest-table{min-width:620px}}

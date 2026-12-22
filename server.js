@@ -1170,7 +1170,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 405, { error: 'Use POST to run the isolated Supabase write-path test.', recordsChanged: false });
     }
     if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' ||
-        String(previewConfig.supabaseUrl || '').replace(/\\/+$/, '') !== 'https://bygyxwrhplzkztengbhf.supabase.co') {
+        String(previewConfig.supabaseUrl || '').replace(/\/+$/, '') !== 'https://bygyxwrhplzkztengbhf.supabase.co') {
       return send(res, 409, {
         error: 'The isolated write-path test is available only while the approved preview uses Azure SQL and the isolated Supabase destination.',
         recordsChanged: false

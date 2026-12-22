@@ -69,10 +69,10 @@ function createFakeSql(options = {}) {
       queries.push({ statement, parameters: this.parameters, target: this.target });
       if (options.failOnQuery || state.failOnQuery) throw new Error('synthetic database failure');
       if (/FROM dbo\.study_records/i.test(statement)) {
-        return { recordset: options.studyRows || [] };
+        return { recordset: /GROUP BY\s+user_id/i.test(statement) ? (options.studyAuditRows || []) : (options.studyRows || []) };
       }
       if (/FROM dbo\.kerygma_sermons/i.test(statement)) {
-        return { recordset: options.sermonRows || [] };
+        return { recordset: /GROUP BY\s+user_id/i.test(statement) ? (options.sermonAuditRows || []) : (options.sermonRows || []) };
       }
       return { recordset: [] };
     }
@@ -406,6 +406,61 @@ test('sermon row validation preserves the complete nested sermon payload', () =>
   assert.equal(data.inductiveStudySource.sections.doctrine, 'Source doctrine');
   assert.deepEqual(data._futureMetadata, { preserve: true });
   assert.equal(normalized.sermonId, 'sermon-1');
+});
+
+test('migration audit returns per-owner counts only and performs no writes', async () => {
+  const fake = createFakeSql({
+    studyAuditRows: [{
+      user_id: OWNER_ID,
+      total_rows: '4',
+      active_rows: '3',
+      deleted_rows: '1',
+      oldest_updated_at: new Date('2026-01-01T00:00:00.000Z'),
+      newest_updated_at: new Date('2026-12-01T00:00:00.000Z')
+    }],
+    sermonAuditRows: [{
+      user_id: OTHER_ID,
+      total_rows: 2n,
+      active_rows: 1n,
+      deleted_rows: 1n,
+      oldest_updated_at: new Date('2026-02-01T00:00:00.000Z'),
+      newest_updated_at: new Date('2026-11-01T00:00:00.000Z')
+    }]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: VALID_ENV });
+  const audit = await store.getMigrationAudit();
+
+  assert.equal(audit.source, 'azure_sql');
+  assert.equal(audit.readOnly, true);
+  assert.equal(audit.accounts.length, 2);
+  assert.deepEqual(audit.accounts.find(item => item.userId === OWNER_ID).studies, {
+    totalRows: 4,
+    activeRows: 3,
+    softDeletedRows: 1,
+    oldestUpdatedAt: '2026-01-01T00:00:00.000Z',
+    newestUpdatedAt: '2026-12-01T00:00:00.000Z'
+  });
+  assert.deepEqual(audit.accounts.find(item => item.userId === OWNER_ID).sermons, {
+    totalRows: 0,
+    activeRows: 0,
+    softDeletedRows: 0,
+    oldestUpdatedAt: null,
+    newestUpdatedAt: null
+  });
+  assert.equal(audit.accounts.find(item => item.userId === OTHER_ID).sermons.totalRows, 2);
+  assert.equal(audit.totals.studies.totalRows, 4);
+  assert.equal(audit.totals.sermons.totalRows, 2);
+  assert.equal(audit.totals.sermons.softDeletedRows, 1);
+  assert.equal(fake.queries.length, 2);
+  for (const query of fake.queries) {
+    assert.match(query.statement, /COUNT_BIG\(1\)/);
+    assert.match(query.statement, /GROUP BY user_id/);
+    assert.doesNotMatch(query.statement, /sections|sermon_data/i);
+    assert.doesNotMatch(query.statement, /MERGE|INSERT|UPDATE|DELETE/i);
+  }
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 0);
+  await store.close();
 });
 
 test('study listing is parameterised and restricted to the authenticated owner', async () => {

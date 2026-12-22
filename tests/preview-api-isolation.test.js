@@ -69,5 +69,10 @@ test('migration audit is preview-only, password-authenticated, administrator-onl
   assert.match(handler, /recordsChanged: false/);
   assert.match(handler, /recordContentsReturned: false/);
   assert.doesNotMatch(handler, /upsertStudies|upsertSermons|INSERT INTO|UPDATE dbo|DELETE FROM|readJson\(/i);
+
+  const previewRouteGuard = server.indexOf("if (url.pathname !== '/api/storage/studies'");
+  const previewRouteGuardEnd = server.indexOf("return send(res, 503", previewRouteGuard);
+  assert.ok(previewRouteGuard >= 0 && previewRouteGuardEnd > previewRouteGuard);
+  assert.match(server.slice(previewRouteGuard, previewRouteGuardEnd), /url\.pathname !== '\/api\/storage\/migration-audit'/);
 });
 

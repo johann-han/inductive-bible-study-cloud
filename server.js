@@ -46,6 +46,19 @@ function getPreviewAzureSqlStoreEnv(previewConfig) {
   };
 }
 
+const CONFIRMED_INFO_ACCOUNT_SOURCE_RECORDS = Object.freeze({
+  email: 'info@woordvanlewe.co.za',
+  userId: '9288ffb5-f08f-441f-92b4-2730e2d5d8f9',
+  studies: Object.freeze([
+    Object.freeze({ book: 'Genesis', chapter: 1 }),
+    Object.freeze({ book: 'Obadiah', chapter: 1 })
+  ]),
+  sermons: Object.freeze([
+    Object.freeze({ sermonId: 'sermon-1796362920070' }),
+    Object.freeze({ sermonId: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e' })
+  ])
+});
+
 function loadEnv() {
   // Cloudflare Workers receives its environment through bindings; it has no
   // filesystem-backed .env file or CommonJS __dirname global.
@@ -917,6 +930,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' &&
         url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/storage/migration-audit' &&
         url.pathname !== '/api/storage/migration-manifest' &&
+        url.pathname !== '/api/storage/delete-unused-info-account-records' &&
         url.pathname !== '/api/kerygma/bible-passage' && url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
@@ -1003,6 +1017,141 @@ const server = http.createServer(async (req, res) => {
         error: 'The read-only migration manifest could not be completed.',
         recordsChanged: false,
         recordContentsReturned: false
+      });
+    }
+  }
+
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/delete-unused-info-account-records') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST to request the confirmed source-record deletion.', recordsChanged: false });
+    }
+    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' || !previewConfig.sqlEnv ||
+        previewConfig.sqlEnv.AZURE_SQL_SERVER !== 'ibs-eval-jh-2026.database.windows.net' ||
+        previewConfig.sqlEnv.AZURE_SQL_DATABASE !== 'ibs_sql_evaluation' ||
+        previewConfig.sqlEnv.AZURE_SQL_USER !== 'ibs_app_user') {
+      return send(res, 409, {
+        error: 'This deletion is restricted to the isolated Azure SQL evaluation source.',
+        recordsChanged: false
+      });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error, recordsChanged: false });
+    if (!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)) {
+      return send(res, 403, {
+        error: 'Only the configured administrator using password sign-in can delete the confirmed source records.',
+        recordsChanged: false
+      });
+    }
+
+    let confirmation;
+    try {
+      confirmation = await readJson(req, 4096);
+    } catch (error) {
+      return send(res, error.statusCode || 400, { error: error.message || 'Invalid confirmation request.', recordsChanged: false });
+    }
+    if (!confirmation || typeof confirmation !== 'object' ||
+        String(confirmation.confirmationEmail || '').trim().toLowerCase() !== CONFIRMED_INFO_ACCOUNT_SOURCE_RECORDS.email) {
+      return send(res, 400, {
+        error: 'Type the confirmed account email exactly to authorize this one-time deletion.',
+        recordsChanged: false
+      });
+    }
+
+    try {
+      const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
+      const before = await store.getMigrationManifest();
+      const target = CONFIRMED_INFO_ACCOUNT_SOURCE_RECORDS;
+      const targetStudies = before.records.studies.filter(row => row.userId === target.userId);
+      const targetSermons = before.records.sermons.filter(row => row.userId === target.userId);
+      const sorted = values => values.slice().sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      const studyKey = row => ({ book: row.book, chapter: row.chapter });
+      const sermonKey = row => ({ sermonId: row.sermonId });
+      const expectedStudies = sorted(target.studies.map(studyKey));
+      const actualStudies = sorted(targetStudies.map(studyKey));
+      const expectedSermons = sorted(target.sermons.map(sermonKey));
+      const actualSermons = sorted(targetSermons.map(sermonKey));
+      const sameKeys = (left, right) => left.length === right.length &&
+        left.every((value, index) => JSON.stringify(value) === JSON.stringify(right[index]));
+
+      if (before.totals.studies !== 7 || before.totals.sermons !== 2 ||
+          before.accountIds.length !== 3 ||
+          !sameKeys(actualStudies, expectedStudies) ||
+          !sameKeys(actualSermons, expectedSermons) ||
+          targetStudies.some(row => row.deletedAt !== null) ||
+          targetSermons.some(row => row.deletedAt !== null)) {
+        return send(res, 409, {
+          error: 'The current Azure SQL inventory no longer matches the confirmed nine-record source snapshot. No records were deleted. Refresh the audit and manifest before proceeding.',
+          recordsChanged: false
+        });
+      }
+
+      const otherStudyKeysBefore = sorted(before.records.studies
+        .filter(row => row.userId !== target.userId)
+        .map(row => ({ userId: row.userId, book: row.book, chapter: row.chapter })));
+      const otherSermonKeysBefore = sorted(before.records.sermons
+        .filter(row => row.userId !== target.userId)
+        .map(row => ({ userId: row.userId, sermonId: row.sermonId })));
+
+      const deletion = await store.deleteRecordsForOwner(target.userId, {
+        studies: target.studies,
+        sermons: target.sermons
+      });
+
+      let audit = null;
+      let manifest = null;
+      let verification = { complete: false, targetOwnerAbsent: false, otherRecordsUnchanged: false };
+      try {
+        [audit, manifest] = await Promise.all([
+          store.getMigrationAudit(),
+          store.getMigrationManifest()
+        ]);
+        const targetOwnerAbsent = !manifest.accountIds.includes(target.userId) &&
+          !manifest.records.studies.some(row => row.userId === target.userId) &&
+          !manifest.records.sermons.some(row => row.userId === target.userId);
+        const otherStudyKeysAfter = sorted(manifest.records.studies
+          .map(row => ({ userId: row.userId, book: row.book, chapter: row.chapter })));
+        const otherSermonKeysAfter = sorted(manifest.records.sermons
+          .map(row => ({ userId: row.userId, sermonId: row.sermonId })));
+        const otherRecordsUnchanged =
+          sameKeys(otherStudyKeysAfter, otherStudyKeysBefore) &&
+          sameKeys(otherSermonKeysAfter, otherSermonKeysBefore);
+        verification = {
+          complete: targetOwnerAbsent && otherRecordsUnchanged &&
+            manifest.totals.studies === 5 && manifest.totals.sermons === 0,
+          targetOwnerAbsent,
+          otherRecordsUnchanged,
+          remainingStudies: manifest.totals.studies,
+          remainingSermons: manifest.totals.sermons
+        };
+      } catch (_) {
+        // The deletion transaction has committed. Report the deletion distinctly
+        // from a failed post-delete verification so the caller can refresh the audit.
+      }
+
+      return send(res, 200, {
+        deletion,
+        recordsChanged: true,
+        verification,
+        audit,
+        manifest,
+        recordContentsReturned: false
+      });
+    } catch (error) {
+      if (error && error.code === 'AZURE_SQL_PURGE_CONFLICT') {
+        return send(res, 409, { error: error.message, recordsChanged: false });
+      }
+      console.error('IBS confirmed Azure SQL source deletion failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_SOURCE_RECORD_DELETION_FAILED',
+        name: error && error.name ? String(error.name) : 'Error'
+      });
+      return send(res, 503, {
+        error: 'The source-record deletion could not be confirmed. Refresh the read-only audit before retrying.',
+        recordsChanged: 'unknown'
       });
     }
   }

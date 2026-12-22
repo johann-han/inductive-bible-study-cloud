@@ -71,11 +71,15 @@ function createFakeSql(options = {}) {
       if (/FROM dbo\.study_records/i.test(statement)) {
         if (/GROUP BY\s+user_id/i.test(statement)) return { recordset: options.studyAuditRows || [] };
         if (/TOP \(5001\)/i.test(statement)) return { recordset: options.studyManifestRows || [] };
+        if (/SELECT book, chapter, deleted_at/i.test(statement)) return { recordset: options.studyOwnerRows || [] };
+        if (/DELETE FROM dbo\.study_records/i.test(statement)) return { recordset: options.deletedStudyRows || [] };
         return { recordset: options.studyRows || [] };
       }
       if (/FROM dbo\.kerygma_sermons/i.test(statement)) {
         if (/GROUP BY\s+user_id/i.test(statement)) return { recordset: options.sermonAuditRows || [] };
         if (/TOP \(5001\)/i.test(statement)) return { recordset: options.sermonManifestRows || [] };
+        if (/SELECT sermon_id, deleted_at/i.test(statement)) return { recordset: options.sermonOwnerRows || [] };
+        if (/DELETE FROM dbo\.kerygma_sermons/i.test(statement)) return { recordset: options.deletedSermonRows || [] };
         return { recordset: options.sermonRows || [] };
       }
       return { recordset: [] };
@@ -664,4 +668,116 @@ test('failed batch upsert rolls back its transaction', async () => {
   assert.equal(fake.state.committed, 0);
   assert.equal(fake.state.rolledBack, 1);
   await store.close();
+});
+
+
+const EXPECTED_INFO_STUDIES = [
+  { book: 'Genesis', chapter: 1 },
+  { book: 'Obadiah', chapter: 1 }
+];
+const EXPECTED_INFO_SERMONS = [
+  { sermonId: 'sermon-1796362920070' },
+  { sermonId: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e' }
+];
+
+test('source deletion removes only the exact expected owner keys in one serializable transaction', async () => {
+  const fake = createFakeSql({
+    studyOwnerRows: [
+      { book: 'Genesis', chapter: 1, deleted_at: null },
+      { book: 'Obadiah', chapter: 1, deleted_at: null }
+    ],
+    sermonOwnerRows: [
+      { sermon_id: 'sermon-1796362920070', deleted_at: null },
+      { sermon_id: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e', deleted_at: null }
+    ],
+    deletedStudyRows: [
+      { book: 'Genesis', chapter: 1 },
+      { book: 'Obadiah', chapter: 1 }
+    ],
+    deletedSermonRows: [
+      { sermon_id: 'sermon-1796362920070' },
+      { sermon_id: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e' }
+    ]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: { ...VALID_ENV, IS_PULL_REQUEST: 'true' } });
+  const result = await store.deleteRecordsForOwner(OWNER_ID, {
+    studies: EXPECTED_INFO_STUDIES,
+    sermons: EXPECTED_INFO_SERMONS
+  });
+
+  assert.equal(result.ownerId, OWNER_ID);
+  assert.equal(result.studyRecordsDeleted, 2);
+  assert.equal(result.sermonRecordsDeleted, 2);
+  assert.equal(result.totalRecordsDeleted, 4);
+  assert.deepEqual(result.studiesDeleted, EXPECTED_INFO_STUDIES);
+  assert.deepEqual(result.sermonsDeleted, EXPECTED_INFO_SERMONS);
+  assert.equal(fake.queries.length, 4);
+  assert.equal(fake.state.committed, 1);
+  assert.equal(fake.state.rolledBack, 0);
+
+  assert.match(fake.queries[0].statement, /WITH \\(UPDLOCK, HOLDLOCK\\)/);
+  assert.match(fake.queries[1].statement, /WITH \\(UPDLOCK, HOLDLOCK\\)/);
+  assert.match(fake.queries[2].statement, /DELETE FROM dbo\\.study_records OUTPUT deleted\\.book, deleted\\.chapter/);
+  assert.match(fake.queries[3].statement, /DELETE FROM dbo\\.kerygma_sermons OUTPUT deleted\\.sermon_id/);
+  for (const query of fake.queries) {
+    assert.equal(query.parameters.userId.value, OWNER_ID);
+    assert.doesNotMatch(query.statement, /sections|sermon_data/i);
+  }
+  assert.equal(fake.queries[2].parameters.book0.value, 'Genesis');
+  assert.equal(fake.queries[2].parameters.chapter0.value, 1);
+  assert.equal(fake.queries[2].parameters.book1.value, 'Obadiah');
+  assert.equal(fake.queries[2].parameters.chapter1.value, 1);
+  assert.equal(fake.queries[3].parameters.sermonId0.value, EXPECTED_INFO_SERMONS[0].sermonId);
+  assert.equal(fake.queries[3].parameters.sermonId1.value, EXPECTED_INFO_SERMONS[1].sermonId);
+  await store.close();
+});
+
+test('source deletion aborts before DELETE when the owner has any unexpected record key', async () => {
+  const fake = createFakeSql({
+    studyOwnerRows: [
+      { book: 'Genesis', chapter: 1, deleted_at: null },
+      { book: 'Obadiah', chapter: 1, deleted_at: null },
+      { book: 'Psalms', chapter: 1, deleted_at: null }
+    ]
+  });
+  const store = createAzureSqlStore({ sql: fake.sql, env: { ...VALID_ENV, IS_PULL_REQUEST: 'true' } });
+  await assert.rejects(
+    store.deleteRecordsForOwner(OWNER_ID, {
+      studies: EXPECTED_INFO_STUDIES,
+      sermons: EXPECTED_INFO_SERMONS
+    }),
+    error => error.code === 'AZURE_SQL_PURGE_CONFLICT' && error.statusCode === 409
+  );
+  assert.equal(fake.queries.length, 1);
+  assert.match(fake.queries[0].statement, /WITH \\(UPDLOCK, HOLDLOCK\\)/);
+  assert.equal(fake.queries.some(query => /DELETE FROM/i.test(query.statement)), false);
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 1);
+  await store.close();
+});
+
+test('source deletion rolls back the whole transaction on an Azure SQL failure', async () => {
+  const fake = createFakeSql({ failOnQuery: true });
+  const store = createAzureSqlStore({ sql: fake.sql, env: { ...VALID_ENV, IS_PULL_REQUEST: 'true' } });
+  await assert.rejects(
+    store.deleteRecordsForOwner(OWNER_ID, {
+      studies: EXPECTED_INFO_STUDIES,
+      sermons: EXPECTED_INFO_SERMONS
+    }),
+    /synthetic database failure/
+  );
+  assert.equal(fake.state.committed, 0);
+  assert.equal(fake.state.rolledBack, 1);
+  await store.close();
+});
+
+test('source deletion rejects an empty or oversized target set before connecting', async () => {
+  const fake = createFakeSql();
+  const store = createAzureSqlStore({ sql: fake.sql, env: { ...VALID_ENV, IS_PULL_REQUEST: 'true' } });
+  await assert.rejects(store.deleteRecordsForOwner(OWNER_ID, {}), /non-empty set/);
+  await assert.rejects(store.deleteRecordsForOwner(OWNER_ID, {
+    studies: new Array(11).fill({ book: 'Genesis', chapter: 1 }),
+    sermons: EXPECTED_INFO_SERMONS
+  }), /non-empty set/);
+  assert.equal(fake.state.connected, 0);
 });

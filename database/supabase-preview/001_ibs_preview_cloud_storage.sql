@@ -36,6 +36,83 @@ create index if not exists study_records_user_updated_at_idx
 create index if not exists kerygma_sermons_user_updated_at_idx
   on public.kerygma_sermons (user_id, updated_at);
 
+-- A JWT is accepted only when it records a password sign-in as the
+-- primary method. Token refresh and the supported MFA follow-up methods may
+-- follow password, matching the server-side hasPasswordAuthMethod check.
+create or replace function public.ibs_preview_has_password_auth()
+returns boolean
+language plpgsql
+stable
+security invoker
+set search_path = pg_catalog, auth
+as $$
+declare
+  v_amr jsonb := auth.jwt() -> 'amr';
+  v_entry jsonb;
+  v_method text;
+  v_methods text[] := array[]::text[];
+  v_password_index integer;
+  v_index integer;
+begin
+  if jsonb_typeof(v_amr) <> 'array' then
+    return false;
+  end if;
+
+  for v_entry in
+    select item from jsonb_array_elements(v_amr) as entries(item)
+  loop
+    if jsonb_typeof(v_entry) = 'string' then
+      v_method := v_entry #>> '{}';
+    elsif jsonb_typeof(v_entry) = 'object' then
+      v_method := v_entry ->> 'method';
+    else
+      v_method := null;
+    end if;
+    v_methods := array_append(v_methods, v_method);
+  end loop;
+
+  v_password_index := array_position(v_methods, 'password');
+  if v_password_index is null then
+    return false;
+  end if;
+
+  if v_password_index > 1 then
+    for v_index in 1..(v_password_index - 1)
+    loop
+      if coalesce(v_methods[v_index], '') not in (
+        'token_refresh',
+        'totp',
+        'mfa/totp',
+        'mfa/phone',
+        'mfa/webauthn',
+        'mfa/recovery_code'
+      ) then
+        return false;
+      end if;
+    end loop;
+  end if;
+
+  return true;
+end;
+$$;
+
+-- This small boolean wrapper allows RLS to enforce the administrator-only
+-- sermon rule without exposing the private registration implementation.
+create or replace function public.ibs_preview_can_use_sermon_storage()
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, auth
+as $$
+  select public.ibs_preview_is_admin();
+$$;
+
+revoke all on function public.ibs_preview_has_password_auth() from public, anon, authenticated;
+revoke all on function public.ibs_preview_can_use_sermon_storage() from public, anon, authenticated;
+grant execute on function public.ibs_preview_has_password_auth() to authenticated;
+grant execute on function public.ibs_preview_can_use_sermon_storage() to authenticated;
+
 alter table public.study_records enable row level security;
 alter table public.kerygma_sermons enable row level security;
 
@@ -46,20 +123,32 @@ drop policy if exists "Users can delete their own studies" on public.study_recor
 
 create policy "Users can read their own studies"
   on public.study_records for select to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_has_workspace_access())
+    and (select public.ibs_preview_has_password_auth())
+  );
 
 create policy "Users can insert their own studies"
   on public.study_records for insert to authenticated
-  with check ((select auth.uid()) = user_id);
+  with check (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_has_workspace_access())
+    and (select public.ibs_preview_has_password_auth())
+  );
 
 create policy "Users can update their own studies"
   on public.study_records for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
-create policy "Users can delete their own studies"
-  on public.study_records for delete to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_has_workspace_access())
+    and (select public.ibs_preview_has_password_auth())
+  )
+  with check (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_has_workspace_access())
+    and (select public.ibs_preview_has_password_auth())
+  );
 
 drop policy if exists "Users can read their own Kerygma sermons" on public.kerygma_sermons;
 drop policy if exists "Users can insert their own Kerygma sermons" on public.kerygma_sermons;
@@ -68,24 +157,38 @@ drop policy if exists "Users can delete their own Kerygma sermons" on public.ker
 
 create policy "Users can read their own Kerygma sermons"
   on public.kerygma_sermons for select to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select public.ibs_preview_has_password_auth())
+  );
 
 create policy "Users can insert their own Kerygma sermons"
   on public.kerygma_sermons for insert to authenticated
-  with check ((select auth.uid()) = user_id);
+  with check (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select public.ibs_preview_has_password_auth())
+  );
 
 create policy "Users can update their own Kerygma sermons"
   on public.kerygma_sermons for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
-create policy "Users can delete their own Kerygma sermons"
-  on public.kerygma_sermons for delete to authenticated
-  using ((select auth.uid()) = user_id);
+  using (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select public.ibs_preview_has_password_auth())
+  )
+  with check (
+    (select auth.uid()) = user_id
+    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select public.ibs_preview_has_password_auth())
+  );
 
 revoke all on table public.study_records from public, anon;
 revoke all on table public.kerygma_sermons from public, anon;
-grant select, insert, update, delete on table public.study_records to authenticated;
-grant select, insert, update, delete on table public.kerygma_sermons to authenticated;
+revoke delete on table public.study_records from authenticated;
+revoke delete on table public.kerygma_sermons from authenticated;
+grant select, insert, update on table public.study_records to authenticated;
+grant select, insert, update on table public.kerygma_sermons to authenticated;
 
 commit;

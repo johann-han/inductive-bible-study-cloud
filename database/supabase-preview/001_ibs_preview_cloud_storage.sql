@@ -39,47 +39,55 @@ create index if not exists kerygma_sermons_user_updated_at_idx
 alter table public.study_records enable row level security;
 alter table public.kerygma_sermons enable row level security;
 
-drop policy if exists "IBS preview users read their own studies" on public.study_records;
-drop policy if exists "IBS preview users insert their own studies" on public.study_records;
-drop policy if exists "IBS preview users update their own studies" on public.study_records;
-drop policy if exists "IBS preview users delete their own studies" on public.study_records;
+drop policy if exists "Users can read their own studies" on public.study_records;
+drop policy if exists "Users can insert their own studies" on public.study_records;
+drop policy if exists "Users can update their own studies" on public.study_records;
+drop policy if exists "Users can delete their own studies" on public.study_records;
+drop policy if exists "Users can read their own studies" on public.study_records;
+drop policy if exists "Users can insert their own studies" on public.study_records;
+drop policy if exists "Users can update their own studies" on public.study_records;
+drop policy if exists "Users can delete their own studies" on public.study_records;
 
-create policy "IBS preview users read their own studies"
+create policy "Users can read their own studies"
   on public.study_records for select to authenticated
   using ((select auth.uid()) = user_id);
 
-create policy "IBS preview users insert their own studies"
+create policy "Users can insert their own studies"
   on public.study_records for insert to authenticated
   with check ((select auth.uid()) = user_id);
 
-create policy "IBS preview users update their own studies"
+create policy "Users can update their own studies"
   on public.study_records for update to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
-create policy "IBS preview users delete their own studies"
+create policy "Users can delete their own studies"
   on public.study_records for delete to authenticated
   using ((select auth.uid()) = user_id);
 
-drop policy if exists "IBS preview users read their own sermons" on public.kerygma_sermons;
-drop policy if exists "IBS preview users insert their own sermons" on public.kerygma_sermons;
-drop policy if exists "IBS preview users update their own sermons" on public.kerygma_sermons;
-drop policy if exists "IBS preview users delete their own sermons" on public.kerygma_sermons;
+drop policy if exists "Users can read their own Kerygma sermons" on public.kerygma_sermons;
+drop policy if exists "Users can insert their own Kerygma sermons" on public.kerygma_sermons;
+drop policy if exists "Users can update their own Kerygma sermons" on public.kerygma_sermons;
+drop policy if exists "Users can delete their own Kerygma sermons" on public.kerygma_sermons;
+drop policy if exists "Users can read their own Kerygma sermons" on public.kerygma_sermons;
+drop policy if exists "Users can insert their own Kerygma sermons" on public.kerygma_sermons;
+drop policy if exists "Users can update their own Kerygma sermons" on public.kerygma_sermons;
+drop policy if exists "Users can delete their own Kerygma sermons" on public.kerygma_sermons;
 
-create policy "IBS preview users read their own sermons"
+create policy "Users can read their own Kerygma sermons"
   on public.kerygma_sermons for select to authenticated
   using ((select auth.uid()) = user_id);
 
-create policy "IBS preview users insert their own sermons"
+create policy "Users can insert their own Kerygma sermons"
   on public.kerygma_sermons for insert to authenticated
   with check ((select auth.uid()) = user_id);
 
-create policy "IBS preview users update their own sermons"
+create policy "Users can update their own Kerygma sermons"
   on public.kerygma_sermons for update to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
-create policy "IBS preview users delete their own sermons"
+create policy "Users can delete their own Kerygma sermons"
   on public.kerygma_sermons for delete to authenticated
   using ((select auth.uid()) = user_id);
 

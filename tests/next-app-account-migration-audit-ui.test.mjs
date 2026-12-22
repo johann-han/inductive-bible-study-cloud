@@ -106,3 +106,34 @@ test('source cleanup UI is mobile-responsive and its irreversible action is visu
   assert.match(styles, /@media\(max-width:640px\)\{\.migration-source-delete-button/);
 });
 
+
+test('five-study migration uses the current admin bearer token and a POST-only API call', () => {
+  assert.match(account, /apiRequest<\{[\s\S]*?\}>\('\/api\/storage\/migrate-remaining-ibs-studies', session\.access_token, \{ method: 'POST' \}\)/);
+  assert.match(account, /response\.recordsChanged !== true/);
+  assert.match(account, /response\.recordContentsReturned !== false/);
+  assert.match(account, /response\.sourceRecordsChanged !== false/);
+  assert.match(account, /response\.migration\?\.totals\?\.studies !== 5/);
+  assert.match(account, /response\.migration\?\.contentAndTimestampMatchCount !== 5/);
+});
+
+test('five-study migration UI describes preserved owners, complete sections and source retention', () => {
+  const start = account.indexOf('Move the five remaining IBS studies to isolated Supabase');
+  const end = account.indexOf('Record-level manifest', start);
+  assert.ok(start >= 0 && end > start);
+  const panel = account.slice(start, end);
+  assert.ok(panel.includes('preserving the original owner UUIDs'));
+  assert.ok(panel.includes('complete sections JSON'));
+  assert.ok(panel.includes('Azure SQL remains unchanged'));
+  assert.ok(panel.includes('Kerygma is not included'));
+  assert.ok(panel.includes('Migrate five IBS studies to isolated Supabase'));
+  assert.ok(panel.includes('contentAndTimestampMatchCount') || account.includes('contentAndTimestampMatchCount !== 5'));
+});
+
+test('migration verification state is cleared when a different account signs in or the user signs out', () => {
+  const listenerStart = account.indexOf('supabase.auth.onAuthStateChange');
+  const listenerEnd = account.indexOf('unsubscribe =', listenerStart);
+  const listener = account.slice(listenerStart, listenerEnd);
+  assert.match(listener, /event === 'SIGNED_IN'[\s\S]*?setStudyMigration\(null\)/);
+  assert.match(listener, /if \(!nextSession\)[\s\S]*?setStudyMigration\(null\)/);
+});
+

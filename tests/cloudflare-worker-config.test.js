@@ -91,3 +91,11 @@ test('preview invitation Edge Function allows only known HTTPS preview callback 
   assert.match(inviteFunction, /parsed\.protocol !== "https:"/);
   assert.match(inviteFunction, /DEFAULT_INVITE_REDIRECT_ORIGIN/);
 });
+
+test('Cloudflare runs the read-only Azure SQL diagnostic in the Worker before the temporary Render storage proxy', () => {
+  const diagnosticRoute = workerSource.indexOf('url.pathname === "/api/storage/diagnostics"');
+  const proxyRoute = workerSource.indexOf('isPreviewStorageApiPath(url.pathname)');
+  assert.ok(diagnosticRoute >= 0, 'The SQL diagnostic must have a direct Worker route');
+  assert.ok(proxyRoute > diagnosticRoute, 'The read-only diagnostic must bypass the Render proxy');
+  assert.match(workerSource, /return nodeServerHandler\.fetch\(request, env, ctx\)/);
+});

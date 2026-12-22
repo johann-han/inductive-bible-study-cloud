@@ -100,6 +100,22 @@ test('preview API rejects missing dedicated credentials instead of falling back 
 });
 
 
+test('preview can select its dedicated Supabase Postgres store without Azure SQL credentials', () => {
+  const env = { ...PREVIEW_ENV, IBS_PREVIEW_STORAGE_PROVIDER: 'supabase' };
+  delete env.IBS_PREVIEW_AZURE_SQL_SERVER;
+  delete env.IBS_PREVIEW_AZURE_SQL_DATABASE;
+  delete env.IBS_PREVIEW_AZURE_SQL_USER;
+  delete env.IBS_PREVIEW_AZURE_SQL_PASSWORD;
+  delete env.IBS_PREVIEW_AZURE_SQL_PORT;
+  const config = getPreviewApiConfiguration(env);
+  assert.equal(config.enabled, true);
+  assert.equal(config.storageProvider, 'supabase');
+  assert.equal(config.sqlEnv, null);
+  assert.equal(config.clientConfig.storageProvider, 'supabase');
+  assert.equal(config.clientConfig.supabaseUrl, PREVIEW_ENV.IBS_PREVIEW_SUPABASE_URL);
+  assert.equal(config.clientConfig.supabaseAnonKey, PREVIEW_ENV.IBS_PREVIEW_SUPABASE_ANON_KEY);
+});
+
 test('preview AI requires a dedicated opt-in Cloudflare token and keeps it server-only', () => {
   const config = getPreviewApiConfiguration({
     ...PREVIEW_ENV,

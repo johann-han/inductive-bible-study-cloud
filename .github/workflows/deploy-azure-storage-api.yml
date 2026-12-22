@@ -19,8 +19,8 @@ jobs:
 
       - name: Validate deployment settings
         env:
-          FUNCTION_APP_NAME: \${{ vars.IBS_AZURE_STORAGE_FUNCTIONAPP_NAME }}
-          PUBLISH_PROFILE: \${{ secrets.IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE }}
+          FUNCTION_APP_NAME: ${{ vars.IBS_AZURE_STORAGE_FUNCTIONAPP_NAME }}
+          PUBLISH_PROFILE: ${{ secrets.IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE }}
         run: |
           test -n "$FUNCTION_APP_NAME" || { echo "::error::Set the IBS_AZURE_STORAGE_FUNCTIONAPP_NAME repository variable after provisioning the isolated Azure Function App."; exit 1; }
           test -n "$PUBLISH_PROFILE" || { echo "::error::Set the IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE repository secret after provisioning the isolated Azure Function App."; exit 1; }
@@ -28,8 +28,9 @@ jobs:
       - name: Deploy Function App
         uses: Azure/functions-action@v1
         with:
-          app-name: \${{ vars.IBS_AZURE_STORAGE_FUNCTIONAPP_NAME }}
+          app-name: ${{ vars.IBS_AZURE_STORAGE_FUNCTIONAPP_NAME }}
           package: .
-          publish-profile: \${{ secrets.IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE }}
+          publish-profile: ${{ secrets.IBS_AZURE_STORAGE_FUNCTIONAPP_PUBLISH_PROFILE }}
           respect-funcignore: true
-          remote-build: true
+          scm-do-build-during-deployment: true
+          enable-oryx-build: true

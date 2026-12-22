@@ -76,6 +76,34 @@ test('migration manifest is preview-only, password-authenticated, administrator-
   assert.ok(server.slice(previewRouteGuard, previewRouteGuardEnd).includes("url.pathname !== '/api/storage/migration-manifest'"));
 });
 
+test('five-study migration is preview-only, administrator-authenticated and fixed-source/fixed-destination scoped', () => {
+  const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migrate-remaining-ibs-studies')");
+  const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/delete-unused-info-account-records')", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = server.slice(start, end);
+  assert.ok(handler.includes("req.method !== 'POST'"));
+  assert.ok(handler.includes("previewConfig.storageProvider !== 'azure_sql'"));
+  assert.ok(handler.includes("ibs-eval-jh-2026.database.windows.net"));
+  assert.ok(handler.includes("ibs_sql_evaluation"));
+  assert.ok(handler.includes("ibs_app_user"));
+  assert.ok(handler.includes("https://bygyxwrhplzkztengbhf.supabase.co"));
+  assert.ok(handler.includes("verifySupabaseRequestUser(req, {"));
+  assert.ok(handler.includes("!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)"));
+  assert.ok(handler.includes("732da16a-b1df-4260-9f1d-e1af43252522"));
+  assert.ok(handler.includes("c2f1e009-cd12-4527-8f90-53fd798110cc"));
+  assert.ok(handler.includes("store.getMigrationManifest()"));
+  assert.ok(handler.includes("store.listStudies(ownerId)"));
+  assert.ok(handler.includes("/rest/v1/rpc/ibs_preview_migrate_azure_studies"));
+  assert.ok(handler.includes("recordContentsReturned: false"));
+  assert.ok(handler.includes("sourceRecordsChanged: false"));
+  assert.doesNotMatch(handler, /upsertSermons|deleteUnusedInfoAccountRecords|DELETE FROM|UPDATE dbo|sermon_data/i);
+
+  const guardStart = server.indexOf("if (url.pathname !== '/api/storage/studies'");
+  const guardEnd = server.indexOf("return send(res, 503", guardStart);
+  assert.ok(guardStart >= 0 && guardEnd > guardStart);
+  assert.ok(server.slice(guardStart, guardEnd).includes("url.pathname !== '/api/storage/migrate-remaining-ibs-studies'"));
+});
+
 test('unused info account source cleanup is preview-only, POST-only, password-authenticated and fixed-owner scoped', () => {
   const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/delete-unused-info-account-records')");
   const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/diagnostics')", start);

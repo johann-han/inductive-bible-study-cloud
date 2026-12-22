@@ -8,6 +8,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const wrangler = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.jsonc'), 'utf8'));
 const workerSource = fs.readFileSync(path.join(root, 'cloudflare', 'worker.mjs'), 'utf8');
+const azureProxySource = fs.readFileSync(path.join(root, 'lib', 'cloudflare-azure-storage-proxy.mjs'), 'utf8');
 const serverSource = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const stagingScript = fs.readFileSync(path.join(root, 'scripts', 'stage-cloudflare-assets.mjs'), 'utf8');
 const inviteFunction = fs.readFileSync(
@@ -98,4 +99,11 @@ test('Cloudflare runs the read-only Azure SQL diagnostic in the Worker before th
   assert.ok(diagnosticRoute >= 0, 'The SQL diagnostic must have a direct Worker route');
   assert.ok(proxyRoute > diagnosticRoute, 'The read-only diagnostic must bypass the Render proxy');
   assert.match(workerSource, /return nodeServerHandler\.fetch\(request, env, ctx\)/);
+});
+
+test('Cloudflare uses the Azure storage API for diagnostics when its protected binding is configured', () => {
+  assert.match(workerSource, /url\.pathname === "\/api\/storage\/diagnostics"[\s\S]*?env\.IBS_AZURE_STORAGE_API_ORIGIN && env\.IBS_AZURE_STORAGE_API_TOKEN/);
+  assert.match(workerSource, /return proxyAzureStorageApiRequest\(request, env\)/);
+  assert.match(azureProxySource, /x-ibs-worker-token/i);
+  assert.doesNotMatch(workerSource, /cloudflare:sockets/);
 });

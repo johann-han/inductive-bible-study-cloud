@@ -915,8 +915,8 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (url.pathname !== '/api/storage/studies' && url.pathname !== '/api/storage/sermons' &&
-        url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/kerygma/bible-passage' &&
-        url.pathname !== '/api/kerygma/sermon-ai') {
+        url.pathname !== '/api/storage/diagnostics' && url.pathname !== '/api/storage/migration-audit' &&
+        url.pathname !== '/api/kerygma/bible-passage' && url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
   }

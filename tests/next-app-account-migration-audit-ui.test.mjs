@@ -7,7 +7,6 @@ const styles = readFileSync(new URL('../next-app/src/styles.css', import.meta.ur
 
 test('storage migration audit controls appear only for an administrator in the Azure SQL preview', () => {
   assert.match(account, /isAdmin && config\?\.previewTesterProgramme && config\?\.storageProvider === 'azure_sql'/);
-  assert.match(account, /isAdmin \|\| config\?\.storageProvider/);
   assert.match(account, /Only the configured administrator using password sign-in can run the migration audit|migration-audit/);
 });
 

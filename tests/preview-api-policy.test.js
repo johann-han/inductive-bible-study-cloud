@@ -297,3 +297,8 @@ test('read-only migration manifest route is explicitly allowlisted for isolated 
   assert.equal(isPreviewApiPathAllowed('/api/storage/migration-manifest'), true);
 });
 
+test('the fixed-owner source cleanup route is explicitly allowlisted only in PR previews', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/storage/delete-unused-info-account-records'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/delete-arbitrary-account-records'), false);
+});
+

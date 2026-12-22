@@ -75,6 +75,17 @@ type InfoAccountSourceCleanupResult = {
   remainingSermons: 0;
 };
 
+type PreviewStudyMigrationResult = {
+  complete: true;
+  source: 'azure_sql';
+  destination: 'isolated_supabase';
+  recordsChanged: true;
+  recordContentsReturned: false;
+  totals: { studies: 5; sermons: 0; total: 5 };
+  accounts: Array<{ user_id: string; email: string; studies: number }>;
+  contentAndTimestampMatchCount: 5;
+};
+
 type RequestRecord = {
   id: string;
   full_name: string;
@@ -213,6 +224,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   const [infoAccountCleanup, setInfoAccountCleanup] = useState<InfoAccountSourceCleanupResult | null>(null);
   const [infoAccountCleanupError, setInfoAccountCleanupError] = useState('');
   const [infoAccountCleanupLoading, setInfoAccountCleanupLoading] = useState(false);
+  const [studyMigration, setStudyMigration] = useState<PreviewStudyMigrationResult | null>(null);
+  const [studyMigrationError, setStudyMigrationError] = useState('');
+  const [studyMigrationLoading, setStudyMigrationLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -253,6 +267,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setMigrationManifestError('');
             setInfoAccountCleanup(null);
             setInfoAccountCleanupError('');
+            setStudyMigration(null);
+            setStudyMigrationError('');
           }
           if (event === 'PASSWORD_RECOVERY') {
             setMode('recovery');
@@ -270,6 +286,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setMigrationManifestError('');
             setInfoAccountCleanup(null);
             setInfoAccountCleanupError('');
+            setStudyMigration(null);
+            setStudyMigrationError('');
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
@@ -791,6 +809,42 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     }
   };
 
+  const migrateRemainingStudiesToSupabase = async () => {
+    if (!session?.access_token || !isAdmin || config?.storageProvider !== 'azure_sql') return;
+    setStudyMigrationLoading(true);
+    setStudyMigrationError('');
+    try {
+      const response = await apiRequest<{
+        migration: PreviewStudyMigrationResult;
+        recordsChanged: true;
+        recordContentsReturned: false;
+        sourceRecordsChanged: false;
+      }>('/api/storage/migrate-remaining-ibs-studies', session.access_token, { method: 'POST' });
+
+      if (
+        response.recordsChanged !== true ||
+        response.recordContentsReturned !== false ||
+        response.sourceRecordsChanged !== false ||
+        response.migration?.complete !== true ||
+        response.migration?.source !== 'azure_sql' ||
+        response.migration?.destination !== 'isolated_supabase' ||
+        response.migration?.recordsChanged !== true ||
+        response.migration?.recordContentsReturned !== false ||
+        response.migration?.totals?.studies !== 5 ||
+        response.migration?.totals?.sermons !== 0 ||
+        response.migration?.totals?.total !== 5 ||
+        response.migration?.contentAndTimestampMatchCount !== 5
+      ) {
+        throw new Error('The migration did not return the expected five-record verification result. Check both inventories before retrying.');
+      }
+      setStudyMigration(response.migration);
+    } catch (reason) {
+      setStudyMigrationError(reason instanceof Error ? reason.message : 'The five-study migration could not be completed. Check both inventories before retrying.');
+    } finally {
+      setStudyMigrationLoading(false);
+    }
+  };
+
   const refreshFeedback = async () => {
     if (!session) return;
     setAdminLoading(true);
@@ -956,6 +1010,19 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
           {infoAccountCleanupError && <p className="release-alert release-alert-error" role="alert">{infoAccountCleanupError}</p>}
           {infoAccountCleanup ? <p className="migration-source-cleanup-success" role="status">Permanent deletion verified: {infoAccountCleanup.studiesDeleted} IBS studies and {infoAccountCleanup.sermonsDeleted} Kerygma sermons deleted. No records remain for this account.</p> : <button className="migration-source-delete-button" type="button" onClick={() => void deleteUnusedInfoAccountSourceRecords()} disabled={infoAccountCleanupLoading || !session?.access_token}>
             {infoAccountCleanupLoading ? 'Deleting the four reviewed records…' : 'Permanently delete the four info@ records from Azure SQL'}
+          </button>}
+        </div>
+        <div className="migration-study-copy">
+          <div>
+            <h3>Move the five remaining IBS studies to isolated Supabase</h3>
+            <p>Copies the three administrator studies and two approved-tester studies, preserving the original owner UUIDs, complete sections JSON, active stage and timestamps. This is insert-only: it will not overwrite existing destination records.</p>
+            <p className="migration-study-copy-note">Azure SQL remains unchanged as the source. Kerygma is not included, and the active storage provider will not be switched by this operation.</p>
+          </div>
+          {studyMigrationError && <p className="release-alert release-alert-error" role="alert">{studyMigrationError}</p>}
+          {studyMigration ? <p className="migration-study-copy-success" role="status">
+            Migration verified: {studyMigration.totals.studies} IBS studies inserted. All five sections payloads and timestamps match the Azure SQL source. The original source records remain unchanged.
+          </p> : <button className="migration-study-copy-button" type="button" onClick={() => void migrateRemainingStudiesToSupabase()} disabled={studyMigrationLoading || !session?.access_token}>
+            {studyMigrationLoading ? 'Migrating and verifying five IBS studies…' : 'Migrate five IBS studies to isolated Supabase'}
           </button>}
         </div>
         {migrationManifest && <>

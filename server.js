@@ -1065,9 +1065,8 @@ const server = http.createServer(async (req, res) => {
     ]);
     const sortKeys = rows => rows.map(studyKey).sort();
 
-    let store = null;
     try {
-      store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
+      const store = getAzureSqlStore(getPreviewAzureSqlStoreEnv(previewConfig));
       const manifest = await store.getMigrationManifest();
       const manifestOwnerIds = (manifest.accountIds || []).map(value => String(value).toLowerCase()).sort();
       const expectedKeys = sortKeys(expectedStudies.map(row => ({
@@ -1187,8 +1186,6 @@ const server = http.createServer(async (req, res) => {
         error: 'The five-study migration did not complete. Refresh both inventories before retrying.',
         recordsChanged: 'unknown'
       });
-    } finally {
-      if (store) await store.close().catch(() => {});
     }
   }
 

@@ -17,9 +17,9 @@ test('preview study RLS requires ownership, tester approval and password authent
 });
 
 test('preview Kerygma RLS requires ownership, the configured administrator and password authentication', () => {
-  assert.match(sql, /create policy "Users can read their own Kerygma sermons"[\s\S]*?auth\.uid\(\)[\s\S]*?ibs_preview_can_use_sermon_storage\(\)[\s\S]*?ibs_preview_has_password_auth\(\)/);
-  assert.match(sql, /create policy "Users can insert their own Kerygma sermons"[\s\S]*?ibs_preview_can_use_sermon_storage\(\)[\s\S]*?ibs_preview_has_password_auth\(\)/);
-  assert.match(sql, /create policy "Users can update their own Kerygma sermons"[\s\S]*?ibs_preview_can_use_sermon_storage\(\)[\s\S]*?ibs_preview_has_password_auth\(\)/);
+  assert.match(sql, /create policy "Users can read their own Kerygma sermons"[\s\S]*?auth\.uid\(\)[\s\S]*?private\.ibs_preview_is_admin\(\)[\s\S]*?ibs_preview_has_password_auth\(\)/);
+  assert.match(sql, /create policy "Users can insert their own Kerygma sermons"[\s\S]*?private\.ibs_preview_is_admin\(\)[\s\S]*?ibs_preview_has_password_auth\(\)/);
+  assert.match(sql, /create policy "Users can update their own Kerygma sermons"[\s\S]*?private\.ibs_preview_is_admin\(\)[\s\S]*?ibs_preview_has_password_auth\(\)/);
 });
 
 test('preview cloud storage does not grant direct hard-delete privileges', () => {

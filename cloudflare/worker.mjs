@@ -70,10 +70,16 @@ export default {
       return handleKerygmaAsset(request, env, ctx);
     }
 
-    // Keep the browser UI and non-storage APIs on Cloudflare. Forward only
-    // Azure SQL-backed preview storage endpoints to Render, whose stable
-    // outbound networking is already allowlisted by the evaluation database.
-    // Render revalidates the Supabase bearer token and tester/admin status.
+    // Run the read-only SQL connectivity diagnostic inside this Worker first.
+    // The Node server selects the Cloudflare-native TLS socket connector, so this
+    // checks the Worker-to-Azure-SQL path without changing any study records.
+    if (url.pathname === "/api/storage/diagnostics") {
+      return nodeServerHandler.fetch(request, env, ctx);
+    }
+
+    // Until direct SQL connectivity is verified, keep study and sermon reads/writes
+    // on the established Render storage proxy. The next migration step can remove
+    // this proxy after the Cloudflare diagnostic and read-only study fetch pass.
     if (isPreviewStorageApiPath(url.pathname)) {
       return proxyPreviewStorageRequest(request, env);
     }

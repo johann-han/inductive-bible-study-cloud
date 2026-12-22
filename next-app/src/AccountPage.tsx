@@ -231,6 +231,12 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
         const listener = supabase.auth.onAuthStateChange((event, nextSession) => {
           if (cancelled) return;
           setSession(nextSession);
+          if (event === 'SIGNED_IN') {
+            setMigrationAudit(null);
+            setMigrationAuditError('');
+            setMigrationManifest(null);
+            setMigrationManifestError('');
+          }
           if (event === 'PASSWORD_RECOVERY') {
             setMode('recovery');
             setRecoveryPurpose('reset');

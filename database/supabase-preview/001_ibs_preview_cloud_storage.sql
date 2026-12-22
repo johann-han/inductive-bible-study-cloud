@@ -96,22 +96,14 @@ begin
 end;
 $$;
 
--- This small boolean wrapper allows RLS to enforce the administrator-only
--- sermon rule without exposing the private registration implementation.
-create or replace function public.ibs_preview_can_use_sermon_storage()
-returns boolean
-language sql
-stable
-security definer
-set search_path = pg_catalog, public, auth
-as $$
-  select public.ibs_preview_is_admin();
-$$;
+-- The administrator check already lives in the non-exposed private schema.
+-- Grant only the signed-in role permission to invoke it from the RLS policy.
+-- This avoids publishing a SECURITY DEFINER RPC in the exposed public schema.
+revoke all on function private.ibs_preview_is_admin() from public, anon, authenticated;
+grant execute on function private.ibs_preview_is_admin() to authenticated;
 
 revoke all on function public.ibs_preview_has_password_auth() from public, anon, authenticated;
-revoke all on function public.ibs_preview_can_use_sermon_storage() from public, anon, authenticated;
 grant execute on function public.ibs_preview_has_password_auth() to authenticated;
-grant execute on function public.ibs_preview_can_use_sermon_storage() to authenticated;
 
 alter table public.study_records enable row level security;
 alter table public.kerygma_sermons enable row level security;
@@ -155,11 +147,13 @@ drop policy if exists "Users can insert their own Kerygma sermons" on public.ker
 drop policy if exists "Users can update their own Kerygma sermons" on public.kerygma_sermons;
 drop policy if exists "Users can delete their own Kerygma sermons" on public.kerygma_sermons;
 
+drop function if exists public.ibs_preview_can_use_sermon_storage();
+
 create policy "Users can read their own Kerygma sermons"
   on public.kerygma_sermons for select to authenticated
   using (
     (select auth.uid()) = user_id
-    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select private.ibs_preview_is_admin())
     and (select public.ibs_preview_has_password_auth())
   );
 
@@ -167,7 +161,7 @@ create policy "Users can insert their own Kerygma sermons"
   on public.kerygma_sermons for insert to authenticated
   with check (
     (select auth.uid()) = user_id
-    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select private.ibs_preview_is_admin())
     and (select public.ibs_preview_has_password_auth())
   );
 
@@ -175,12 +169,12 @@ create policy "Users can update their own Kerygma sermons"
   on public.kerygma_sermons for update to authenticated
   using (
     (select auth.uid()) = user_id
-    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select private.ibs_preview_is_admin())
     and (select public.ibs_preview_has_password_auth())
   )
   with check (
     (select auth.uid()) = user_id
-    and (select public.ibs_preview_can_use_sermon_storage())
+    and (select private.ibs_preview_is_admin())
     and (select public.ibs_preview_has_password_auth())
   );
 

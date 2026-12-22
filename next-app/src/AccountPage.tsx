@@ -86,6 +86,21 @@ type PreviewStudyMigrationResult = {
   contentAndTimestampMatchCount: 5;
 };
 
+type SupabaseStudyReadPathTest = {
+  complete: true;
+  source: 'isolated_supabase';
+  accountRole: 'administrator' | 'approved_tester';
+  ownStudyCount: number;
+  expectedOwnStudyCount: number;
+  ownPassages: string[];
+  crossAccountVisibleCount: 0;
+  rlsVerified: true;
+  recordsChanged: false;
+  recordContentsReturned: false;
+  activeStorageProvider: 'azure_sql';
+  storageProviderUnchanged: true;
+};
+
 type RequestRecord = {
   id: string;
   full_name: string;
@@ -227,6 +242,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   const [studyMigration, setStudyMigration] = useState<PreviewStudyMigrationResult | null>(null);
   const [studyMigrationError, setStudyMigrationError] = useState('');
   const [studyMigrationLoading, setStudyMigrationLoading] = useState(false);
+  const [supabaseStudyReadPathTest, setSupabaseStudyReadPathTest] = useState<SupabaseStudyReadPathTest | null>(null);
+  const [supabaseStudyReadPathError, setSupabaseStudyReadPathError] = useState('');
+  const [supabaseStudyReadPathLoading, setSupabaseStudyReadPathLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,6 +287,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setInfoAccountCleanupError('');
             setStudyMigration(null);
             setStudyMigrationError('');
+            setSupabaseStudyReadPathTest(null);
+            setSupabaseStudyReadPathError('');
           }
           if (event === 'PASSWORD_RECOVERY') {
             setMode('recovery');
@@ -288,6 +308,8 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             setInfoAccountCleanupError('');
             setStudyMigration(null);
             setStudyMigrationError('');
+            setSupabaseStudyReadPathTest(null);
+            setSupabaseStudyReadPathError('');
           }
         });
         unsubscribe = () => listener.data.subscription.unsubscribe();
@@ -845,6 +867,37 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     }
   };
 
+  const runSupabaseStudyReadPathTest = async () => {
+    if (!session?.access_token || config?.storageProvider !== 'azure_sql') return;
+    setSupabaseStudyReadPathLoading(true);
+    setSupabaseStudyReadPathError('');
+    try {
+      const result = await apiRequest<SupabaseStudyReadPathTest>(
+        '/api/storage/test-supabase-study-read-path',
+        session.access_token
+      );
+      if (
+        result.complete !== true ||
+        result.source !== 'isolated_supabase' ||
+        !['administrator', 'approved_tester'].includes(result.accountRole) ||
+        result.ownStudyCount !== result.expectedOwnStudyCount ||
+        result.crossAccountVisibleCount !== 0 ||
+        result.rlsVerified !== true ||
+        result.recordsChanged !== false ||
+        result.recordContentsReturned !== false ||
+        result.activeStorageProvider !== 'azure_sql' ||
+        result.storageProviderUnchanged !== true
+      ) {
+        throw new Error('The authenticated Supabase read-path check returned an unexpected result. No records were changed.');
+      }
+      setSupabaseStudyReadPathTest(result);
+    } catch (reason) {
+      setSupabaseStudyReadPathError(reason instanceof Error ? reason.message : 'The Supabase read-path check could not be completed.');
+    } finally {
+      setSupabaseStudyReadPathLoading(false);
+    }
+  };
+
   const refreshFeedback = async () => {
     if (!session) return;
     setAdminLoading(true);
@@ -1057,6 +1110,24 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
           </div> : <p className="release-empty">No Kerygma sermon records were found.</p>}
         </>}
       </section>}
+      {config?.previewTesterProgramme && config?.storageProvider === 'azure_sql' &&
+        ['732da16a-b1df-4260-9f1d-e1af43252522', 'c2f1e009-cd12-4527-8f90-53fd798110cc'].includes(String(session?.user?.id || '').toLowerCase()) &&
+        <section className="release-card admin-migration-audit-card">
+          <div className="release-section-heading">
+            <div><div className="eyebrow">SUPABASE VERIFICATION</div><h2>Authenticated study read-path test</h2></div>
+          </div>
+          <p>This checks whether the signed-in account can read its own migrated study metadata from the isolated Supabase project through its authenticated session and Row Level Security (RLS). It also checks that the other account's studies are not visible. Study notes and sermon content are not retrieved. Azure SQL remains the active storage provider, and no records are changed.</p>
+          <div className="migration-audit-actions">
+            <button className="outline-button" type="button" onClick={() => void runSupabaseStudyReadPathTest()} disabled={supabaseStudyReadPathLoading || !session?.access_token}>
+              {supabaseStudyReadPathLoading ? 'Checking authenticated access…' : supabaseStudyReadPathTest ? 'Run test again' : 'Test Supabase study access'}
+            </button>
+            {supabaseStudyReadPathTest && <span>Completed · Read-only · Azure SQL remains active</span>}
+          </div>
+          {supabaseStudyReadPathError && <p className="release-alert release-alert-error" role="alert">{supabaseStudyReadPathError}</p>}
+          {supabaseStudyReadPathTest && <div className="migration-study-copy-success" role="status">
+            RLS read-path test passed for the {supabaseStudyReadPathTest.accountRole === 'administrator' ? 'administrator' : 'approved tester'} account. {supabaseStudyReadPathTest.ownStudyCount} of {supabaseStudyReadPathTest.expectedOwnStudyCount} expected studies are visible: {supabaseStudyReadPathTest.ownPassages.join(' · ')}. Cross-account studies visible: 0. No records changed; Azure SQL remains the active storage provider.
+          </div>}
+        </section>}
       {isAdmin && <section className="release-card admin-requests-card">
         <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>
         {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Reserved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. {dashboard.invitedTesters} invitation(s) awaiting account activation. Workspace access starts only after the applicant creates a password.</p>}

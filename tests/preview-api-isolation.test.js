@@ -148,3 +148,28 @@ test('migration audit is preview-only, password-authenticated, administrator-onl
   assert.match(server.slice(previewRouteGuard, previewRouteGuardEnd), /url\.pathname !== '\/api\/storage\/migration-audit'/);
 });
 
+
+test('Supabase study read-path check is preview-only, password-authenticated, owner-scoped and RLS-enforced', () => {
+  const start = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/test-supabase-study-read-path')");
+  const end = server.indexOf("if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/migrate-remaining-ibs-studies')", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = server.slice(start, end);
+  assert.match(handler, /req\.method !== 'GET'/);
+  assert.match(handler, /previewConfig\.storageProvider !== 'azure_sql'/);
+  assert.match(handler, /configuredSupabaseOrigin !== expectedSupabaseOrigin/);
+  assert.match(handler, /verifySupabaseRequestUser\(req, \{/);
+  assert.match(handler, /!auth\.passwordAuthenticated/);
+  assert.match(handler, /ensurePreviewActiveTester\(auth\.user/);
+  assert.match(handler, /\/rest\/v1\/study_records/);
+  assert.match(handler, /Authorization: 'Bearer ' \+ accessToken/);
+  assert.match(handler, /crossAccountVisibleCount !== 0/);
+  assert.match(handler, /recordContentsReturned: false/);
+  assert.match(handler, /activeStorageProvider: 'azure_sql'/);
+  assert.match(handler, /storageProviderUnchanged: true/);
+  assert.doesNotMatch(handler, /serviceKey|SUPABASE_SERVICE_ROLE_KEY|sections|sermon_data|INSERT INTO|UPDATE dbo|DELETE FROM/i);
+
+  const guardStart = server.indexOf("if (url.pathname !== '/api/storage/studies'");
+  const guardEnd = server.indexOf('return send(res, 503', guardStart);
+  assert.ok(guardStart >= 0 && guardEnd > guardStart);
+  assert.match(server.slice(guardStart, guardEnd), /url\.pathname !== '\/api\/storage\/test-supabase-study-read-path'/);
+});

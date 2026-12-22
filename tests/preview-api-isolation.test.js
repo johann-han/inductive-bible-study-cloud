@@ -88,10 +88,11 @@ test('confirmed info-account source deletion is preview-only, admin-only, typed-
   assert.ok(handler.includes("verifySupabaseRequestUser(req, {"));
   assert.ok(handler.includes("!auth.passwordAuthenticated || !isConfiguredIbsAdmin(auth.user)"));
   assert.ok(handler.includes("readJson(req, 4096)"));
-  assert.ok(handler.includes("info@woordvanlewe.co.za"));
-  assert.ok(handler.includes("9288ffb5-f08f-441f-92b4-2730e2d5d8f9"));
-  assert.ok(handler.includes("sermon-1796362920070"));
-  assert.ok(handler.includes("sermon-fd807250-ae81-44d9-8fe9-05012713182e"));
+  const confirmedTarget = server.slice(0, start);
+  assert.ok(confirmedTarget.includes("email: 'info@woordvanlewe.co.za'"));
+  assert.ok(confirmedTarget.includes("userId: '9288ffb5-f08f-441f-92b4-2730e2d5d8f9'"));
+  assert.ok(confirmedTarget.includes("sermonId: 'sermon-1796362920070'"));
+  assert.ok(confirmedTarget.includes("sermonId: 'sermon-fd807250-ae81-44d9-8fe9-05012713182e'"));
   assert.ok(handler.includes("store.getMigrationManifest()"));
   assert.ok(handler.includes("store.deleteRecordsForOwner(target.userId"));
   assert.ok(handler.includes("store.getMigrationAudit()"));

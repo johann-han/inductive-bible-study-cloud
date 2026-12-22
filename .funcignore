@@ -1,0 +1,17 @@
+.git/
+.github/
+.vscode/
+tests/
+docs/
+next-app/
+next-preview/
+cloudflare/
+sermon/
+sermon-preview/
+database/
+supabase/
+node_modules/
+.env
+.env.*
+*.log
+README*

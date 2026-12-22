@@ -37,3 +37,36 @@ test('migration audit panel is responsive on desktop and mobile', () => {
   assert.match(styles, /\.migration-audit-account\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
 });
 
+
+test('migration manifest uses the current signed-in bearer token and a GET-only request', () => {
+  assert.match(account, /apiRequest<\{[\s\S]*?\}>\('\/api\/storage\/migration-manifest', session\.access_token\)/);
+  assert.match(account, /result\.manifest\?\.readOnly !== true/);
+  assert.match(account, /result\.manifest\?\.recordsChanged !== false/);
+  assert.match(account, /result\.manifest\?\.recordContentsReturned !== false/);
+  const start = account.indexOf('const runMigrationManifest');
+  const end = account.indexOf('const refreshFeedback', start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(account.slice(start, end), /method:\s*['"]POST|method:\s*['"]PUT|upsertStudies|upsertSermons/i);
+});
+
+test('migration manifest UI displays stable record keys and timestamps but no payload fields', () => {
+  const start = account.indexOf('Record-level manifest');
+  const end = account.indexOf('admin-requests-card', start);
+  assert.ok(start >= 0 && end > start);
+  const panel = account.slice(start, end);
+  assert.match(panel, /migrationManifest\.records\.studies/);
+  assert.match(panel, /migrationManifest\.records\.sermons/);
+  assert.match(panel, /record\.userId/);
+  assert.match(panel, /record\.book/);
+  assert.match(panel, /record\.sermonId/);
+  assert.match(panel, /record\.updatedAt/);
+  assert.match(panel, /record\.deletedAt/);
+  assert.doesNotMatch(panel, /sections|sermon_data|observe|interpret|doctrine|apply/i);
+});
+
+test('migration manifest tables are horizontally scrollable on narrow screens', () => {
+  assert.match(styles, /\.migration-manifest-table-wrap\{[^}]*overflow-x:auto/);
+  assert.match(styles, /@media\(max-width:640px\)\{\.migration-manifest-heading/);
+  assert.match(styles, /\.migration-manifest-table\{[^}]*min-width:680px/);
+});
+

@@ -25,11 +25,11 @@ const PREVIEW_ENV = {
   IBS_PREVIEW_AZURE_SQL_PASSWORD: 'preview-only-sql-password'
 };
 
-test('preview APIs require the PR flag and the explicit Azure storage feature flags', () => {
+test('preview APIs require the PR flag and a supported isolated storage provider', () => {
   assert.equal(getPreviewApiConfiguration(PREVIEW_ENV).enabled, true);
   assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IS_PULL_REQUEST: 'false' }).enabled, false);
   assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IBS_PREVIEW_API_ENABLED: 'false' }).enabled, false);
-  assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IBS_PREVIEW_STORAGE_PROVIDER: 'supabase' }).enabled, false);
+  assert.equal(getPreviewApiConfiguration({ ...PREVIEW_ENV, IBS_PREVIEW_STORAGE_PROVIDER: 'mysql' }).enabled, false);
 });
 
 test('preview config returns only dedicated preview Auth credentials and forces Azure SQL', () => {

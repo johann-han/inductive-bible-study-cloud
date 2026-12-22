@@ -70,3 +70,39 @@ test('migration manifest tables are horizontally scrollable on narrow screens', 
   assert.match(styles, /\.migration-manifest-table\{[^}]*min-width:680px/);
 });
 
+
+
+test('info account source cleanup is admin-only in the isolated Azure SQL Account panel', () => {
+  assert.match(account, /isAdmin && config\?\.previewTesterProgramme && config\?\.storageProvider === 'azure_sql'/);
+  assert.match(account, /Permanently removes only the two reviewed IBS studies/);
+  assert.match(account, /Permanently delete the four info@ records from Azure SQL/);
+});
+
+test('info account source cleanup uses a POST with the current admin bearer token and validates exact deletion counts', () => {
+  assert.match(account, /apiRequest<\{[\s\S]*?\}>\('\/api\/storage\/delete-unused-info-account-records', session\.access_token, \{ method: 'POST' \}\)/);
+  assert.match(account, /9288ffb5-f08f-441f-92b4-2730e2d5d8f9/);
+  assert.match(account, /studiesDeleted !== 2/);
+  assert.match(account, /sermonsDeleted !== 2/);
+  assert.match(account, /totalDeleted !== 4/);
+  assert.match(account, /remainingStudies !== 0/);
+  assert.match(account, /remainingSermons !== 0/);
+  const start = account.indexOf('const deleteUnusedInfoAccountSourceRecords');
+  const end = account.indexOf('const refreshFeedback', start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(account.slice(start, end), /userId:\s*|body:\s*JSON\.stringify/i);
+});
+
+test('source cleanup result is cleared when the administrator signs out or another account signs in', () => {
+  const listenerStart = account.indexOf('supabase.auth.onAuthStateChange');
+  const listenerEnd = account.indexOf('unsubscribe =', listenerStart);
+  const listener = account.slice(listenerStart, listenerEnd);
+  assert.match(listener, /event === 'SIGNED_IN'[\s\S]*?setInfoAccountCleanup\(null\)/);
+  assert.match(listener, /if \(!nextSession\)[\s\S]*?setInfoAccountCleanup\(null\)/);
+});
+
+test('source cleanup UI is mobile-responsive and its irreversible action is visually distinguished', () => {
+  assert.match(styles, /\.migration-source-cleanup\{[^}]*border:1px solid #efd0cc/);
+  assert.match(styles, /\.migration-source-delete-button\{[^}]*background:#a83d32/);
+  assert.match(styles, /@media\(max-width:640px\)\{\.migration-source-delete-button/);
+});
+

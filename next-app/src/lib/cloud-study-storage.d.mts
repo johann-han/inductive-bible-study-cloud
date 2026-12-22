@@ -92,6 +92,7 @@ export interface StudySyncPlanOptions {
   preserveDistinctMetadata?: boolean;
 }
 export declare function buildStudySyncPlan(options: StudySyncPlanOptions): StudySyncPlan;
+export declare function changedCloudStudyKeys(previousRows: CloudStudyRow[], nextRows: CloudStudyRow[]): string[];
 export declare function draftFromCloudStudyRow(row: CloudStudyRow): {
   book: string;
   chapter: number;

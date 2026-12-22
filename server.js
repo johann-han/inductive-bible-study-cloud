@@ -919,6 +919,7 @@ const server = http.createServer(async (req, res) => {
         url.pathname !== '/api/storage/migration-manifest' &&
         url.pathname !== '/api/storage/delete-unused-info-account-records' &&
         url.pathname !== '/api/storage/migrate-remaining-ibs-studies' &&
+        url.pathname !== '/api/storage/test-supabase-study-read-path' &&
         url.pathname !== '/api/kerygma/bible-passage' && url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
@@ -1003,6 +1004,158 @@ const server = http.createServer(async (req, res) => {
       });
       return send(res, 503, {
         error: 'The read-only migration manifest could not be completed.',
+        recordsChanged: false,
+        recordContentsReturned: false
+      });
+    }
+  }
+
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/test-supabase-study-read-path') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      return send(res, 405, { error: 'Use GET to run the read-only Supabase study access check.', recordsChanged: false });
+    }
+
+    const expectedSupabaseOrigin = 'https://bygyxwrhplzkztengbhf.supabase.co';
+    let configuredSupabaseOrigin = '';
+    try { configuredSupabaseOrigin = new URL(previewConfig && previewConfig.supabaseUrl || '').origin; } catch (_) {}
+    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' ||
+        configuredSupabaseOrigin !== expectedSupabaseOrigin) {
+      return send(res, 409, {
+        error: 'The read-path test is available only while Azure SQL remains active and the isolated Supabase destination is configured.',
+        recordsChanged: false
+      });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error, recordsChanged: false });
+    if (!auth.passwordAuthenticated) {
+      return send(res, 403, { error: 'Use the password-authenticated IBS account session for this check.', recordsChanged: false });
+    }
+
+    const adminId = '732da16a-b1df-4260-9f1d-e1af43252522';
+    const testerId = 'c2f1e009-cd12-4527-8f90-53fd798110cc';
+    const userId = String(auth.user.id || '').toLowerCase();
+    let accountRole = '';
+    let expectedPassages = [];
+    let otherOwnerId = '';
+
+    if (userId === adminId && isConfiguredIbsAdmin(auth.user)) {
+      accountRole = 'administrator';
+      expectedPassages = ['1 Corinthians 9', 'Genesis 1', 'Micah 6'];
+      otherOwnerId = testerId;
+    } else if (userId === testerId) {
+      try {
+        const accessToken = extractBearerToken(req.headers.authorization);
+        await ensurePreviewActiveTester(auth.user, accessToken, previewConfig);
+      } catch (error) {
+        return send(res, error.statusCode || 403, {
+          error: error.message || 'The signed-in account is not an approved IBS tester.',
+          recordsChanged: false
+        });
+      }
+      accountRole = 'approved_tester';
+      expectedPassages = ['Colossians 1', 'Micah 6'];
+      otherOwnerId = adminId;
+    } else {
+      return send(res, 403, {
+        error: 'This verification is limited to the two accounts whose studies were migrated.',
+        recordsChanged: false
+      });
+    }
+
+    try {
+      const accessToken = extractBearerToken(req.headers.authorization);
+      const baseUrl = previewConfig.supabaseUrl.replace(/\/+$/, '');
+      const headers = {
+        apikey: previewConfig.supabaseAnonKey,
+        Authorization: 'Bearer ' + accessToken
+      };
+      const ownQuery = new URLSearchParams({
+        select: 'user_id,book,chapter,updated_at,deleted_at',
+        user_id: 'eq.' + userId,
+        order: 'book.asc,chapter.asc'
+      });
+      const otherQuery = new URLSearchParams({
+        select: 'user_id',
+        user_id: 'eq.' + otherOwnerId
+      });
+      const [ownResponse, otherResponse] = await Promise.all([
+        fetch(baseUrl + '/rest/v1/study_records?' + ownQuery.toString(), {
+          method: 'GET', headers, signal: AbortSignal.timeout(10000)
+        }),
+        fetch(baseUrl + '/rest/v1/study_records?' + otherQuery.toString(), {
+          method: 'GET', headers, signal: AbortSignal.timeout(10000)
+        })
+      ]);
+      if (!ownResponse.ok || !otherResponse.ok) {
+        return send(res, 503, {
+          error: 'The authenticated Supabase study read could not be completed. No records were changed.',
+          recordsChanged: false,
+          recordContentsReturned: false
+        });
+      }
+
+      const ownRows = await ownResponse.json().catch(() => null);
+      const otherRows = await otherResponse.json().catch(() => null);
+      if (!Array.isArray(ownRows) || !Array.isArray(otherRows)) {
+        return send(res, 503, {
+          error: 'Supabase returned an invalid metadata response. No records were changed.',
+          recordsChanged: false,
+          recordContentsReturned: false
+        });
+      }
+
+      const ownPassages = ownRows.map(row => String(row.book || '').trim() + ' ' + String(row.chapter || '').trim());
+      const normalizePassage = value => String(value || '').trim().toLocaleLowerCase('en-US');
+      const actualKeys = ownPassages.map(normalizePassage).sort();
+      const expectedKeys = expectedPassages.map(normalizePassage).sort();
+      const ownRowsValid = ownRows.length === expectedPassages.length &&
+        ownRows.every(row =>
+          String(row.user_id || '').toLowerCase() === userId &&
+          row.deleted_at === null &&
+          !!row.updated_at &&
+          Number.isInteger(Number(row.chapter)) &&
+          String(row.book || '').trim().length > 0
+        ) &&
+        actualKeys.every((value, index) => value === expectedKeys[index]);
+      const crossAccountVisibleCount = otherRows.length;
+
+      if (!ownRowsValid || crossAccountVisibleCount !== 0) {
+        return send(res, 409, {
+          error: 'The Supabase read-path check did not match the expected owner-scoped study inventory or cross-account isolation.',
+          ownStudyCount: ownRows.length,
+          expectedOwnStudyCount: expectedPassages.length,
+          crossAccountVisibleCount,
+          recordsChanged: false,
+          recordContentsReturned: false
+        });
+      }
+
+      return send(res, 200, {
+        complete: true,
+        source: 'isolated_supabase',
+        accountRole,
+        ownStudyCount: ownRows.length,
+        expectedOwnStudyCount: expectedPassages.length,
+        ownPassages: ownPassages.sort(),
+        crossAccountVisibleCount,
+        rlsVerified: true,
+        recordsChanged: false,
+        recordContentsReturned: false,
+        activeStorageProvider: 'azure_sql',
+        storageProviderUnchanged: true
+      });
+    } catch (error) {
+      console.error('IBS Supabase authenticated read-path test failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_SUPABASE_READ_PATH_FAILED',
+        name: error && error.name ? String(error.name) : 'Error'
+      });
+      return send(res, 503, {
+        error: 'The authenticated Supabase study read-path check could not be completed. No records were changed.',
         recordsChanged: false,
         recordContentsReturned: false
       });

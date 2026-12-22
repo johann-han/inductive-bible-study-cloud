@@ -297,6 +297,11 @@ test('read-only migration manifest route is explicitly allowlisted for isolated 
   assert.equal(isPreviewApiPathAllowed('/api/storage/migration-manifest'), true);
 });
 
+test('five-study migration route is explicitly allowlisted only for preview APIs', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/storage/migrate-remaining-ibs-studies'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/migrate-arbitrary-studies'), false);
+});
+
 test('the fixed-owner source cleanup route is explicitly allowlisted only in PR previews', () => {
   assert.equal(isPreviewApiPathAllowed('/api/storage/delete-unused-info-account-records'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/delete-arbitrary-account-records'), false);

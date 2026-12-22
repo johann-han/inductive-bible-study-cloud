@@ -2129,3 +2129,16 @@
 .migration-manifest-table tr:last-child td{border-bottom:0}
 .migration-manifest-table code{font-size:11px;overflow-wrap:anywhere;white-space:normal;color:#3e5748}
 @media(max-width:640px){.migration-manifest-heading{align-items:flex-start;flex-direction:column}.migration-manifest-table{min-width:620px}}
+
+
+/* Narrow, administrator-confirmed cleanup of one unused preview account's source rows. */
+.migration-source-deletion{margin-top:20px;padding:16px;border:1px solid #e7c8c4;border-radius:10px;background:#fffaf9;display:grid;gap:10px}
+.migration-source-deletion h3{margin:0;color:#71352f;font-size:16px}
+.migration-source-deletion p{margin:0;color:#4e5b52;font-size:13px;line-height:1.55}
+.migration-source-deletion-note{color:#735b45!important}
+.migration-source-deletion-label{font-size:12px;font-weight:700;color:#3c5143}
+.migration-source-deletion-input{width:100%;max-width:420px;min-height:40px;padding:9px 11px;border:1px solid #cbd8ce;border-radius:7px;background:#fff;color:#203c2c;font:inherit}
+.migration-source-deletion-button{justify-self:start;min-height:40px;padding:9px 14px;border:1px solid #8e302a;border-radius:7px;background:#9d3932;color:#fff;font-weight:700;cursor:pointer}
+.migration-source-deletion-button:disabled{opacity:.48;cursor:not-allowed}
+.migration-source-deletion-success{border-color:#b8d5c0;background:#f7fcf8}
+.migration-source-deletion-success h3{color:#28583a}

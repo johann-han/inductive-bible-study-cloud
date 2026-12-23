@@ -9,6 +9,7 @@ const { getStaticContentType } = require('./lib/static-content-type');
 const { resolveStaticFilePath } = require('./lib/static-route-resolver');
 const { createAzureSqlStore, getLastSqlConnectionTrace } = require('./lib/azure-sql-store');
 const { createSupabaseStudyStore, extractBearerToken } = require('./lib/supabase-study-store');
+const { createSupabaseWriteProbe } = require('./lib/supabase-write-probe');
 const { getPreviewApiConfiguration, isPreviewApiPathAllowed } = require('./lib/preview-api-policy');
 const { consumePreviewAiRequest } = require('./lib/preview-ai-quota');
 const { extractCloudflareAssistantText } = require('./lib/cloudflare-ai-response');
@@ -920,6 +921,7 @@ const server = http.createServer(async (req, res) => {
         url.pathname !== '/api/storage/delete-unused-info-account-records' &&
         url.pathname !== '/api/storage/migrate-remaining-ibs-studies' &&
         url.pathname !== '/api/storage/test-supabase-study-read-path' &&
+        url.pathname !== '/api/storage/test-supabase-study-write-path' &&
         url.pathname !== '/api/kerygma/bible-passage' && url.pathname !== '/api/kerygma/sermon-ai') {
       return send(res, 503, { error: 'This API route is not available in pull request previews.' });
     }
@@ -1158,6 +1160,85 @@ const server = http.createServer(async (req, res) => {
         error: 'The authenticated Supabase study read-path check could not be completed. No records were changed.',
         recordsChanged: false,
         recordContentsReturned: false
+      });
+    }
+  }
+
+  if (IS_PULL_REQUEST_PREVIEW && url.pathname === '/api/storage/test-supabase-study-write-path') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Use POST to run the isolated Supabase write-path test.', recordsChanged: false });
+    }
+    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' ||
+        String(previewConfig.supabaseUrl || '').replace(/\/+$/, '') !== 'https://bygyxwrhplzkztengbhf.supabase.co') {
+      return send(res, 409, {
+        error: 'The isolated write-path test is available only while the approved preview uses Azure SQL and the isolated Supabase destination.',
+        recordsChanged: false
+      });
+    }
+
+    const auth = await verifySupabaseRequestUser(req, {
+      supabaseUrl: previewConfig.supabaseUrl,
+      supabaseAnonKey: previewConfig.supabaseAnonKey
+    });
+    if (auth.error) return send(res, auth.status, { error: auth.error, recordsChanged: false });
+
+    const adminId = '732da16a-b1df-4260-9f1d-e1af43252522';
+    const testerId = 'c2f1e009-cd12-4527-8f90-53fd798110cc';
+    const userId = String(auth.user.id || '').toLowerCase();
+    let otherOwnerId = '';
+    if (userId === adminId && auth.passwordAuthenticated && isConfiguredIbsAdmin(auth.user)) {
+      otherOwnerId = testerId;
+    } else if (userId === testerId) {
+      try {
+        await ensurePreviewActiveTester(auth.user, extractBearerToken(req.headers.authorization), previewConfig);
+      } catch (error) {
+        return send(res, error.statusCode || 403, {
+          error: error.message || 'The signed-in account is not an approved IBS tester.',
+          recordsChanged: false
+        });
+      }
+      otherOwnerId = adminId;
+    } else {
+      return send(res, 403, {
+        error: 'This verification is limited to the two approved accounts whose studies were migrated.',
+        recordsChanged: false
+      });
+    }
+
+    try {
+      const probe = createSupabaseWriteProbe({
+        supabaseUrl: previewConfig.supabaseUrl,
+        anonKey: previewConfig.supabaseAnonKey
+      });
+      const result = await probe.run(userId, extractBearerToken(req.headers.authorization), otherOwnerId);
+      if (result.complete !== true || result.inserted !== true || result.updated !== true ||
+          result.readBack !== true || result.crossAccountIsolated !== true || result.cleanup !== true ||
+          result.recordsChanged !== false || result.productionStudyRecordsTouched !== false ||
+          result.sermonRecordsTouched !== false) {
+        return send(res, 503, {
+          error: 'The isolated Supabase write-path test returned an incomplete result. Check the probe table before retrying.',
+          recordsChanged: 'unknown'
+        });
+      }
+      return send(res, 200, {
+        complete: true,
+        accountRole: userId === adminId ? 'administrator' : 'approved_tester',
+        ...result,
+        activeStorageProvider: 'azure_sql',
+        storageProviderUnchanged: true
+      });
+    } catch (error) {
+      console.error('IBS Supabase write-path test failed:', {
+        code: error && error.code ? String(error.code) : 'IBS_SUPABASE_WRITE_PATH_FAILED',
+        name: error && error.name ? String(error.name) : 'Error',
+        statusCode: Number.isInteger(error && error.statusCode) ? error.statusCode : null
+      });
+      return send(res, error.statusCode || 503, {
+        error: error.message || 'The isolated Supabase write-path test could not be completed.',
+        recordsChanged: false,
+        productionStudyRecordsTouched: false,
+        sermonRecordsTouched: false
       });
     }
   }

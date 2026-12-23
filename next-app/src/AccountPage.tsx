@@ -101,6 +101,21 @@ type SupabaseStudyReadPathTest = {
   storageProviderUnchanged: true;
 };
 
+type SupabaseStudyWritePathTest = {
+  complete: true;
+  accountRole: 'administrator' | 'approved_tester';
+  inserted: true;
+  updated: true;
+  readBack: true;
+  crossAccountIsolated: true;
+  cleanup: true;
+  recordsChanged: false;
+  productionStudyRecordsTouched: false;
+  sermonRecordsTouched: false;
+  activeStorageProvider: 'azure_sql';
+  storageProviderUnchanged: true;
+};
+
 type RequestRecord = {
   id: string;
   full_name: string;
@@ -245,6 +260,9 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   const [supabaseStudyReadPathTest, setSupabaseStudyReadPathTest] = useState<SupabaseStudyReadPathTest | null>(null);
   const [supabaseStudyReadPathError, setSupabaseStudyReadPathError] = useState('');
   const [supabaseStudyReadPathLoading, setSupabaseStudyReadPathLoading] = useState(false);
+  const [supabaseStudyWritePathTest, setSupabaseStudyWritePathTest] = useState<SupabaseStudyWritePathTest | null>(null);
+  const [supabaseStudyWritePathError, setSupabaseStudyWritePathError] = useState('');
+  const [supabaseStudyWritePathLoading, setSupabaseStudyWritePathLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -867,6 +885,41 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     }
   };
 
+  const runSupabaseStudyWritePathTest = async () => {
+    if (!session?.access_token || config?.storageProvider !== 'azure_sql') return;
+    setSupabaseStudyWritePathLoading(true);
+    setSupabaseStudyWritePathError('');
+    setSupabaseStudyWritePathTest(null);
+    try {
+      const result = await apiRequest<SupabaseStudyWritePathTest>(
+        '/api/storage/test-supabase-study-write-path',
+        session.access_token,
+        { method: 'POST' }
+      );
+      if (
+        result.complete !== true ||
+        !['administrator', 'approved_tester'].includes(result.accountRole) ||
+        result.inserted !== true ||
+        result.updated !== true ||
+        result.readBack !== true ||
+        result.crossAccountIsolated !== true ||
+        result.cleanup !== true ||
+        result.recordsChanged !== false ||
+        result.productionStudyRecordsTouched !== false ||
+        result.sermonRecordsTouched !== false ||
+        result.activeStorageProvider !== 'azure_sql' ||
+        result.storageProviderUnchanged !== true
+      ) {
+        throw new Error('The isolated Supabase write-path test returned an incomplete result. Check the probe table before retrying.');
+      }
+      setSupabaseStudyWritePathTest(result);
+    } catch (reason) {
+      setSupabaseStudyWritePathError(reason instanceof Error ? reason.message : 'The isolated Supabase write-path test could not be completed.');
+    } finally {
+      setSupabaseStudyWritePathLoading(false);
+    }
+  };
+
   const runSupabaseStudyReadPathTest = async () => {
     if (!session?.access_token || config?.storageProvider !== 'azure_sql') return;
     setSupabaseStudyReadPathLoading(true);
@@ -1128,6 +1181,24 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             RLS read-path test passed for the {supabaseStudyReadPathTest.accountRole === 'administrator' ? 'administrator' : 'approved tester'} account. {supabaseStudyReadPathTest.ownStudyCount} of {supabaseStudyReadPathTest.expectedOwnStudyCount} expected studies are visible: {supabaseStudyReadPathTest.ownPassages.join(' · ')}. Cross-account studies visible: 0. No records changed; Azure SQL remains the active storage provider.
           </div>}
         </section>}
+      {config?.previewTesterProgramme && config?.storageProvider === 'azure_sql' &&
+        ['732da16a-b1df-4260-9f1d-e1af43252522', 'c2f1e009-cd12-4527-8f90-53fd798110cc'].includes(String(session?.user?.id || '').toLowerCase()) &&
+        <section className="release-card admin-migration-audit-card">
+  <div className="release-section-heading">
+    <div><div className="eyebrow">SUPABASE VERIFICATION</div><h2>Authenticated study write-path test</h2></div>
+  </div>
+  <p>This creates a temporary synthetic probe in a dedicated Supabase table, updates it, reads it back, checks cross-account isolation, and deletes the probe. It does not write to study_records or Kerygma sermons. Azure SQL remains the active storage provider.</p>
+  <div className="migration-audit-actions">
+    <button className="outline-button" type="button" onClick={() => void runSupabaseStudyWritePathTest()} disabled={supabaseStudyWritePathLoading || !session?.access_token}>
+      {supabaseStudyWritePathLoading ? 'Testing Supabase writes…' : supabaseStudyWritePathTest ? 'Run test again' : 'Test Supabase write access'}
+    </button>
+    {supabaseStudyWritePathTest && <span>Completed · Temporary probe deleted · Azure SQL remains active</span>}
+  </div>
+  {supabaseStudyWritePathError && <p className="release-alert release-alert-error" role="alert">{supabaseStudyWritePathError}</p>}
+  {supabaseStudyWritePathTest && <div className="migration-study-copy-success" role="status">
+    Supabase write-path test passed for the {supabaseStudyWritePathTest.accountRole === 'administrator' ? 'administrator' : 'approved tester'} account. Insert, update, read-back, cross-account isolation and probe cleanup all passed. No study or sermon records changed; Azure SQL remains the active storage provider.
+  </div>}
+</section>}
       {isAdmin && <section className="release-card admin-requests-card">
         <div className="release-section-heading"><div><div className="eyebrow">REGISTRATION</div><h2>Pending registrations and access requests</h2></div><span className="release-count">{requests.length}</span></div>
         {config?.previewTesterProgramme && dashboard && <p className="release-form-footnote">Reserved tester places: {dashboard.seatsUsed} / {dashboard.maxTesters}. {dashboard.invitedTesters} invitation(s) awaiting account activation. Workspace access starts only after the applicant creates a password.</p>}

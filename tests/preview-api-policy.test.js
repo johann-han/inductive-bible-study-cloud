@@ -289,6 +289,11 @@ test('PR preview admin status verifies the bearer token against isolated preview
   assert.doesNotMatch(handler, /tester-dashboard|access-requests|tester-feedback|invite/);
 });
 
+test('Supabase synthetic write-path probe route is explicitly allowlisted in isolated PR previews', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/storage/test-supabase-study-write-path'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/test-supabase-study-write-path-extra'), false);
+});
+
 test('read-only migration audit route is explicitly allowlisted for isolated PR previews', () => {
   assert.equal(isPreviewApiPathAllowed('/api/storage/migration-audit'), true);
 });

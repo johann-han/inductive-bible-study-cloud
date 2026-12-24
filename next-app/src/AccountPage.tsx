@@ -886,7 +886,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   };
 
   const runSupabaseStudyWritePathTest = async () => {
-    if (!session?.access_token || config?.storageProvider !== 'azure_sql') return;
+    if (!session?.access_token || config?.storageProvider !== 'supabase') return;
     setSupabaseStudyWritePathLoading(true);
     setSupabaseStudyWritePathError('');
     setSupabaseStudyWritePathTest(null);
@@ -907,7 +907,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
         result.recordsChanged !== false ||
         result.productionStudyRecordsTouched !== false ||
         result.sermonRecordsTouched !== false ||
-        result.activeStorageProvider !== 'azure_sql' ||
+        result.activeStorageProvider !== 'supabase' ||
         result.storageProviderUnchanged !== true
       ) {
         throw new Error('The isolated Supabase write-path test returned an incomplete result. Check the probe table before retrying.');
@@ -1181,13 +1181,13 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
             RLS read-path test passed for the {supabaseStudyReadPathTest.accountRole === 'administrator' ? 'administrator' : 'approved tester'} account. {supabaseStudyReadPathTest.ownStudyCount} of {supabaseStudyReadPathTest.expectedOwnStudyCount} expected studies are visible: {supabaseStudyReadPathTest.ownPassages.join(' · ')}. Cross-account studies visible: 0. No records changed; Azure SQL remains the active storage provider.
           </div>}
         </section>}
-      {config?.previewTesterProgramme && config?.storageProvider === 'azure_sql' &&
+      {config?.previewTesterProgramme && config?.storageProvider === 'supabase' &&
         ['732da16a-b1df-4260-9f1d-e1af43252522', 'c2f1e009-cd12-4527-8f90-53fd798110cc'].includes(String(session?.user?.id || '').toLowerCase()) &&
         <section className="release-card admin-migration-audit-card">
   <div className="release-section-heading">
     <div><div className="eyebrow">SUPABASE VERIFICATION</div><h2>Authenticated study write-path test</h2></div>
   </div>
-  <p>This creates a temporary synthetic probe in a dedicated Supabase table, updates it, reads it back, checks cross-account isolation, and deletes the probe. It does not write to study_records or Kerygma sermons. Azure SQL remains the active storage provider.</p>
+  <p>This creates a temporary synthetic probe in a dedicated Supabase table, updates it, reads it back, checks cross-account isolation, and deletes the probe. It does not write to study_records or Kerygma sermons. Supabase is the active storage provider.</p>
   <div className="migration-audit-actions">
     <button className="outline-button" type="button" onClick={() => void runSupabaseStudyWritePathTest()} disabled={supabaseStudyWritePathLoading || !session?.access_token}>
       {supabaseStudyWritePathLoading ? 'Testing Supabase writes…' : supabaseStudyWritePathTest ? 'Run test again' : 'Test Supabase write access'}
@@ -1196,7 +1196,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
   </div>
   {supabaseStudyWritePathError && <p className="release-alert release-alert-error" role="alert">{supabaseStudyWritePathError}</p>}
   {supabaseStudyWritePathTest && <div className="migration-study-copy-success" role="status">
-    Supabase write-path test passed for the {supabaseStudyWritePathTest.accountRole === 'administrator' ? 'administrator' : 'approved tester'} account. Insert, update, read-back, cross-account isolation and probe cleanup all passed. No study or sermon records changed; Azure SQL remains the active storage provider.
+    Supabase write-path test passed for the {supabaseStudyWritePathTest.accountRole === 'administrator' ? 'administrator' : 'approved tester'} account. Insert, update, read-back, cross-account isolation and probe cleanup all passed. No study or sermon records changed; Supabase remains the active storage provider.
   </div>}
 </section>}
       {isAdmin && <section className="release-card admin-requests-card">

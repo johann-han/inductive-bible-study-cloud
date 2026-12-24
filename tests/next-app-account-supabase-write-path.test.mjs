@@ -6,11 +6,12 @@ const account = readFileSync(new URL('../next-app/src/AccountPage.tsx', import.m
 const server = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 
 test('Supabase write-path control is shown for the two approved migrated accounts after cutover', () => {
-  const start = account.indexOf('Authenticated study write-path test');
+  const gate = account.indexOf("config?.previewTesterProgramme && config?.storageProvider === 'supabase'");
+  const start = account.indexOf('Authenticated study write-path test', gate);
   const end = account.indexOf('admin-requests-card', start);
-  assert.ok(start >= 0 && end > start);
-  const panel = account.slice(start, end);
-  assert.match(panel, /config\?\.storageProvider === 'supabase'/);
+  assert.ok(gate >= 0 && start > gate && end > start);
+  const panel = account.slice(gate, end);
+  assert.match(panel, /config\\?\\.storageProvider === 'supabase'/);
   assert.match(panel, /732da16a-b1df-4260-9f1d-e1af43252522/);
   assert.match(panel, /c2f1e009-cd12-4527-8f90-53fd798110cc/);
   assert.match(panel, /Test Supabase write access/);

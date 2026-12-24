@@ -98,3 +98,33 @@ test('Cloudflare routes preview storage directly to the Worker API when Supabase
   assert.match(workerSource, /return nodeServerHandler\.fetch\(request, env, ctx\)/);
   assert.match(workerSource, /return proxyPreviewStorageRequest\(request, env\)/);
 });
+
+test('Cloudflare Worker applies browser security headers to every response', () => {
+  assert.match(workerSource, /function applyCloudflareSecurityHeaders\(response, request\)/);
+  for (const header of [
+    'X-Content-Type-Options',
+    'X-Frame-Options',
+    'Referrer-Policy',
+    'Permissions-Policy',
+    'X-Permitted-Cross-Domain-Policies',
+    'Content-Security-Policy',
+    'Strict-Transport-Security'
+  ]) assert.ok(workerSource.includes(header), header + ' must be applied at the Worker edge');
+  assert.match(workerSource, /script-src 'self' https:\/\/cdn\.jsdelivr\.net blob:/);
+  assert.match(workerSource, /response = await nodeServerHandler\.fetch\(request, env, ctx\)/);
+  assert.match(workerSource, /return applyCloudflareSecurityHeaders\(response, request\)/);
+});
+
+test('Cloudflare preview does not retain Azure SQL diagnostics or migration API routes', () => {
+  assert.doesNotMatch(workerSource, /api\/storage\/diagnostics/);
+  assert.doesNotMatch(workerSource, /proxyPreviewStorageRequest\(request, env\)/);
+  for (const route of [
+    '/api/storage/diagnostics',
+    '/api/storage/migration-audit',
+    '/api/storage/migration-manifest',
+    '/api/storage/delete-unused-info-account-records',
+    '/api/storage/migrate-remaining-ibs-studies',
+    '/api/storage/test-supabase-study-read-path',
+    '/api/storage/test-supabase-study-write-path'
+  ]) assert.ok(!workerSource.includes(route), route + ' must not be exposed by the Cloudflare Worker');
+});

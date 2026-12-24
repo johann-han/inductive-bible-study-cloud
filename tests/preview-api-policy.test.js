@@ -168,7 +168,7 @@ test('preview API allows only its explicit config, read-only admin identity and 
   assert.equal(isPreviewApiPathAllowed('/api/kerygma/bible-passage'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/tester-dashboard'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
@@ -190,20 +190,8 @@ test('server selects preview credentials for preview storage and does not use th
   assert.match(source, /process\.env\.IBS_AZURE_SQL_ENABLED === 'true' \? 'azure_sql' : 'disabled'/);
 });
 
-test('preview connectivity diagnostic is authenticated and probes only the configured evaluation SQL host and port', () => {
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
-  assert.equal(source.includes("url.pathname === '/api/storage/diagnostics'"), true);
-  assert.equal(source.includes('verifySupabaseRequestUser(req, {'), true);
-  assert.equal(source.includes('const host = previewConfig.sqlEnv.AZURE_SQL_SERVER'), true);
-  assert.equal(source.includes('const port = Number(previewConfig.sqlEnv.AZURE_SQL_PORT || 1433)'), true);
-  assert.equal(source.includes('dns.lookup(host, { all: true, verbatim: true })'), true);
-  assert.equal(source.includes('net.createConnection({ host: address.address, port, family: address.family })'), true);
-  assert.equal(source.includes('recordsChanged: false'), true);
-  assert.equal(source.includes('store.listStudies(auth.user.id)'), true);
-  assert.equal(source.includes("query: 'study_records SELECT'"), true);
-  assert.equal(source.includes('studies: rows.map(row => ({'), true);
-  assert.equal(source.includes('deleted: Boolean(row.deleted_at)'), true);
-  assert.equal(source.includes("console.error('Azure SQL diagnostic query failed:'"), true);
+test('retired Azure SQL connectivity diagnostic is not exposed in the active preview', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), false);
 });
 
 test('new IBS resumes automatic cloud sync only when the restored preview session matches the bound workspace', () => {
@@ -265,10 +253,10 @@ test('the Kerygma asset authorization route is explicitly allowlisted for the Wo
   assert.equal(isPreviewApiPathAllowed('/api/cloudflare/other'), false);
 });
 
-test('the isolated PR preview only exposes its explicit Azure study storage routes', () => {
+test('the isolated PR preview only exposes its active Supabase study storage routes', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
 });
 
@@ -289,26 +277,15 @@ test('PR preview admin status verifies the bearer token against isolated preview
   assert.doesNotMatch(handler, /tester-dashboard|access-requests|tester-feedback|invite/);
 });
 
-test('Supabase synthetic write-path probe route is explicitly allowlisted in isolated PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/test-supabase-study-write-path'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/test-supabase-study-write-path-extra'), false);
-});
-
-test('read-only migration audit route is explicitly allowlisted for isolated PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migration-audit'), true);
-});
-
-test('read-only migration manifest route is explicitly allowlisted for isolated PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migration-manifest'), true);
-});
-
-test('five-study migration route is explicitly allowlisted only for preview APIs', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migrate-remaining-ibs-studies'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migrate-arbitrary-studies'), false);
-});
-
-test('the fixed-owner source cleanup route is explicitly allowlisted only in PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/delete-unused-info-account-records'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/delete-arbitrary-account-records'), false);
+test('retired SQL migration, cleanup, diagnostics and synthetic probe routes are blocked', () => {
+  for (const pathname of [
+    '/api/storage/diagnostics',
+    '/api/storage/migration-audit',
+    '/api/storage/migration-manifest',
+    '/api/storage/delete-unused-info-account-records',
+    '/api/storage/migrate-remaining-ibs-studies',
+    '/api/storage/test-supabase-study-read-path',
+    '/api/storage/test-supabase-study-write-path'
+  ]) assert.equal(isPreviewApiPathAllowed(pathname), false, pathname);
 });
 

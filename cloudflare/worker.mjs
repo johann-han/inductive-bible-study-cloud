@@ -1,6 +1,6 @@
 import { httpServerHandler } from "cloudflare:node";
 import { connect as connectCloudflareSocket } from "cloudflare:sockets";
-import { isPreviewStorageApiPath, proxyPreviewStorageRequest } from "../lib/cloudflare-storage-proxy.mjs";
+import { isPreviewStorageApiPath } from "../lib/cloudflare-storage-proxy.mjs";
 
 // Cloudflare Workers provides bindings on each request, not during ESM module
 // initialization. Set the runtime flag before loading the CommonJS server so
@@ -23,6 +23,49 @@ if (!server) {
 const nodeServerHandler = httpServerHandler(server);
 if (!nodeServerHandler || typeof nodeServerHandler.fetch !== "function") {
   throw new Error("Cloudflare Node HTTP server handler did not expose a fetch handler.");
+}
+
+const IBS_PREVIEW_CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://bible.helloao.org https://bible-api.com",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "upgrade-insecure-requests"
+].join('; ');
+
+const KERYGMA_CONTENT_SECURITY_POLICY = IBS_PREVIEW_CONTENT_SECURITY_POLICY.replace(
+  "script-src 'self'",
+  "script-src 'self' https://cdn.jsdelivr.net blob:"
+);
+
+function applyCloudflareSecurityHeaders(response, request) {
+  const headers = new Headers(response.headers);
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  headers.set('X-Permitted-Cross-Domain-Policies', 'none');
+  const pathname = new URL(request.url).pathname;
+  const isKerygma = pathname === '/sermon-preview' || pathname.startsWith('/sermon-preview/');
+  headers.set('Content-Security-Policy', isKerygma
+    ? KERYGMA_CONTENT_SECURITY_POLICY
+    : IBS_PREVIEW_CONTENT_SECURITY_POLICY);
+  if (new URL(request.url).protocol === 'https:') {
+    headers.set('Strict-Transport-Security', 'max-age=31536000');
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
 }
 
 function isPublicKerygmaEntry(pathname) {
@@ -61,33 +104,26 @@ async function handleKerygmaAsset(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    let response;
 
     if (url.pathname === "/") {
-      return Response.redirect(new URL("/next-preview/", url), 302);
-    }
-
-    if (url.pathname === "/sermon-preview" || url.pathname.startsWith("/sermon-preview/")) {
-      return handleKerygmaAsset(request, env, ctx);
-    }
-
-    // Run the read-only SQL connectivity diagnostic inside this Worker first.
-    // The Node server selects the Cloudflare-native TLS socket connector, so this
-    // checks the Worker-to-Azure-SQL path without changing any study records.
-    if (url.pathname === "/api/storage/diagnostics") {
-      return nodeServerHandler.fetch(request, env, ctx);
-    }
-
-    // When the isolated preview selects Supabase Postgres, the existing Node
-    // API handles storage over HTTPS using the user's bearer token and RLS.
-    // Keep the Render proxy only while the preview is still on Azure SQL.
-    if (isPreviewStorageApiPath(url.pathname)) {
+      response = Response.redirect(new URL("/next-preview/", url), 302);
+    } else if (url.pathname === "/sermon-preview" || url.pathname.startsWith("/sermon-preview/")) {
+      response = await handleKerygmaAsset(request, env, ctx);
+    } else if (isPreviewStorageApiPath(url.pathname)) {
+      // Cloudflare preview storage is Supabase-only. Never proxy study data
+      // through Render or fall back to the retired Azure SQL migration path.
       const provider = String(env.IBS_PREVIEW_STORAGE_PROVIDER || '').trim().toLowerCase();
-      if (provider === 'supabase') {
-        return nodeServerHandler.fetch(request, env, ctx);
-      }
-      return proxyPreviewStorageRequest(request, env);
+      response = provider === 'supabase'
+        ? await nodeServerHandler.fetch(request, env, ctx)
+        : new Response(JSON.stringify({ error: 'The Cloudflare preview storage provider is not configured.' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+          });
+    } else {
+      response = await nodeServerHandler.fetch(request, env, ctx);
     }
 
-    return nodeServerHandler.fetch(request, env, ctx);
+    return applyCloudflareSecurityHeaders(response, request);
   }
 };

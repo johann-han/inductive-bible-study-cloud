@@ -1148,7 +1148,7 @@ const server = http.createServer(async (req, res) => {
         rlsVerified: true,
         recordsChanged: false,
         recordContentsReturned: false,
-        activeStorageProvider: previewConfig.storageProvider,
+        activeStorageProvider: 'azure_sql',
         storageProviderUnchanged: true
       });
     } catch (error) {

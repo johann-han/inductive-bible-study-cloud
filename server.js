@@ -1169,10 +1169,10 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Allow', 'POST');
       return send(res, 405, { error: 'Use POST to run the isolated Supabase write-path test.', recordsChanged: false });
     }
-    if (!previewConfig || previewConfig.storageProvider !== 'azure_sql' ||
+    if (!previewConfig || !['azure_sql', 'supabase'].includes(previewConfig.storageProvider) ||
         String(previewConfig.supabaseUrl || '').replace(/\/+$/, '') !== 'https://bygyxwrhplzkztengbhf.supabase.co') {
       return send(res, 409, {
-        error: 'The isolated write-path test is available only while the approved preview uses Azure SQL and the isolated Supabase destination.',
+        error: 'The isolated write-path test requires the approved preview and its isolated Supabase destination.',
         recordsChanged: false
       });
     }
@@ -1225,7 +1225,7 @@ const server = http.createServer(async (req, res) => {
         complete: true,
         accountRole: userId === adminId ? 'administrator' : 'approved_tester',
         ...result,
-        activeStorageProvider: 'azure_sql',
+        activeStorageProvider: previewConfig.storageProvider,
         storageProviderUnchanged: true
       });
     } catch (error) {

@@ -1,6 +1,6 @@
 import { httpServerHandler } from "cloudflare:node";
 import { connect as connectCloudflareSocket } from "cloudflare:sockets";
-import { isPreviewStorageApiPath, proxyPreviewStorageRequest } from "../lib/cloudflare-storage-proxy.mjs";
+import { isPreviewStorageApiPath } from "../lib/cloudflare-storage-proxy.mjs";
 
 // Cloudflare Workers provides bindings on each request, not during ESM module
 // initialization. Set the runtime flag before loading the CommonJS server so

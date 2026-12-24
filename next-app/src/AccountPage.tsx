@@ -1192,7 +1192,7 @@ export default function AccountPage({ onFeedback, initialRecoveryPurpose, onInvi
     <button className="outline-button" type="button" onClick={() => void runSupabaseStudyWritePathTest()} disabled={supabaseStudyWritePathLoading || !session?.access_token}>
       {supabaseStudyWritePathLoading ? 'Testing Supabase writes…' : supabaseStudyWritePathTest ? 'Run test again' : 'Test Supabase write access'}
     </button>
-    {supabaseStudyWritePathTest && <span>Completed · Temporary probe deleted · Azure SQL remains active</span>}
+    {supabaseStudyWritePathTest && <span>Completed · Temporary probe deleted · Supabase remains active</span>}
   </div>
   {supabaseStudyWritePathError && <p className="release-alert release-alert-error" role="alert">{supabaseStudyWritePathError}</p>}
   {supabaseStudyWritePathTest && <div className="migration-study-copy-success" role="status">

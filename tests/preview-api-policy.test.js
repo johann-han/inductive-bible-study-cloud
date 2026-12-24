@@ -190,20 +190,8 @@ test('server selects preview credentials for preview storage and does not use th
   assert.match(source, /process\.env\.IBS_AZURE_SQL_ENABLED === 'true' \? 'azure_sql' : 'disabled'/);
 });
 
-test('preview connectivity diagnostic is authenticated and probes only the configured evaluation SQL host and port', () => {
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
-  assert.equal(source.includes("url.pathname === '/api/storage/diagnostics'"), true);
-  assert.equal(source.includes('verifySupabaseRequestUser(req, {'), true);
-  assert.equal(source.includes('const host = previewConfig.sqlEnv.AZURE_SQL_SERVER'), true);
-  assert.equal(source.includes('const port = Number(previewConfig.sqlEnv.AZURE_SQL_PORT || 1433)'), true);
-  assert.equal(source.includes('dns.lookup(host, { all: true, verbatim: true })'), true);
-  assert.equal(source.includes('net.createConnection({ host: address.address, port, family: address.family })'), true);
-  assert.equal(source.includes('recordsChanged: false'), true);
-  assert.equal(source.includes('store.listStudies(auth.user.id)'), true);
-  assert.equal(source.includes("query: 'study_records SELECT'"), true);
-  assert.equal(source.includes('studies: rows.map(row => ({'), true);
-  assert.equal(source.includes('deleted: Boolean(row.deleted_at)'), true);
-  assert.equal(source.includes("console.error('Azure SQL diagnostic query failed:'"), true);
+test('retired Azure SQL connectivity diagnostic is not exposed in the active preview', () => {
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), false);
 });
 
 test('new IBS resumes automatic cloud sync only when the restored preview session matches the bound workspace', () => {
@@ -265,10 +253,10 @@ test('the Kerygma asset authorization route is explicitly allowlisted for the Wo
   assert.equal(isPreviewApiPathAllowed('/api/cloudflare/other'), false);
 });
 
-test('the isolated PR preview only exposes its explicit Azure study storage routes', () => {
+test('the isolated PR preview only exposes its active Supabase study storage routes', () => {
   assert.equal(isPreviewApiPathAllowed('/api/config'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
 });
 

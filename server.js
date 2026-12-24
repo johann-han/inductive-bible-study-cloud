@@ -1225,7 +1225,7 @@ const server = http.createServer(async (req, res) => {
         complete: true,
         accountRole: userId === adminId ? 'administrator' : 'approved_tester',
         ...result,
-        activeStorageProvider: 'azure_sql',
+        activeStorageProvider: previewConfig.storageProvider,
         storageProviderUnchanged: true
       });
     } catch (error) {

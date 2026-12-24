@@ -15,7 +15,7 @@ const inviteFunction = fs.readFileSync(
   'utf8'
 );
 
-test('Cloudflare Worker configuration is isolated to the IBS preview deployment', () => {
+test('Cloudflare Worker configuration is isolated to the IBS preview and uses the approved Supabase storage provider', () => {
   assert.equal(wrangler.name, 'ibs-preview-cloudflare');
   assert.equal(wrangler.main, 'cloudflare/worker.mjs');
   assert.equal(wrangler.workers_dev, true);
@@ -27,8 +27,11 @@ test('Cloudflare Worker configuration is isolated to the IBS preview deployment'
   assert.equal(wrangler.vars.IS_PULL_REQUEST, 'true');
   assert.equal(wrangler.vars.IBS_CLOUDFLARE_WORKERS, 'true');
   assert.equal(wrangler.vars.IBS_PREVIEW_API_ENABLED, 'true');
-  assert.equal(wrangler.vars.IBS_PREVIEW_STORAGE_PROVIDER, 'azure_sql');
+  assert.equal(wrangler.vars.IBS_PREVIEW_STORAGE_PROVIDER, 'supabase');
   assert.equal(wrangler.vars.IBS_PREVIEW_AI_ENABLED, 'false');
+  assert.equal(Object.hasOwn(wrangler.vars, 'IBS_PREVIEW_AZURE_SQL_SERVER'), false);
+  assert.equal(Object.hasOwn(wrangler.vars, 'IBS_PREVIEW_AZURE_SQL_DATABASE'), false);
+  assert.equal(Object.hasOwn(wrangler.vars, 'IBS_PREVIEW_STORAGE_API_ORIGIN'), false);
   assert.equal(Object.hasOwn(wrangler.vars, 'SUPABASE_URL'), false);
   assert.equal(Object.hasOwn(wrangler.vars, 'SUPABASE_SERVICE_ROLE_KEY'), false);
 });
@@ -42,8 +45,6 @@ test('Cloudflare Worker delegates API requests to the existing Node server and r
   assert.match(workerSource, /env\.ASSETS\.fetch\(request\)/);
   assert.match(serverSource, /\/api\/cloudflare\/kerygma-asset-access/);
   assert.match(serverSource, /process\.env\.IBS_CLOUDFLARE_WORKERS !== 'true'/);
-  assert.match(serverSource, /function getPreviewAzureSqlStoreEnv/);
-  assert.match(serverSource, /IBS_CLOUDFLARE_WORKERS: process\.env/);
   assert.match(serverSource, /module\.exports = \{ server \}/);
 });
 
@@ -90,14 +91,6 @@ test('preview invitation Edge Function allows only known HTTPS preview callback 
   assert.match(inviteFunction, /parsed\.hostname\.endsWith\("\.workers\.dev"\)/);
   assert.match(inviteFunction, /parsed\.protocol !== "https:"/);
   assert.match(inviteFunction, /DEFAULT_INVITE_REDIRECT_ORIGIN/);
-});
-
-test('Cloudflare runs the read-only Azure SQL diagnostic in the Worker before the temporary Render storage proxy', () => {
-  const diagnosticRoute = workerSource.indexOf('url.pathname === "/api/storage/diagnostics"');
-  const proxyRoute = workerSource.indexOf('isPreviewStorageApiPath(url.pathname)');
-  assert.ok(diagnosticRoute >= 0, 'The SQL diagnostic must have a direct Worker route');
-  assert.ok(proxyRoute > diagnosticRoute, 'The read-only diagnostic must bypass the Render proxy');
-  assert.match(workerSource, /return nodeServerHandler\.fetch\(request, env, ctx\)/);
 });
 
 test('Cloudflare routes preview storage directly to the Worker API when Supabase Postgres is selected', () => {

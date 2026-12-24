@@ -112,7 +112,7 @@ type SupabaseStudyWritePathTest = {
   recordsChanged: false;
   productionStudyRecordsTouched: false;
   sermonRecordsTouched: false;
-  activeStorageProvider: 'azure_sql';
+  activeStorageProvider: 'supabase';
   storageProviderUnchanged: true;
 };
 

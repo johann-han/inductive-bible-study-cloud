@@ -168,7 +168,7 @@ test('preview API allows only its explicit config, read-only admin identity and 
   assert.equal(isPreviewApiPathAllowed('/api/kerygma/bible-passage'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/studies'), true);
   assert.equal(isPreviewApiPathAllowed('/api/storage/sermons'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), true);
+  assert.equal(isPreviewApiPathAllowed('/api/storage/diagnostics'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/tester-dashboard'), false);
   assert.equal(isPreviewApiPathAllowed('/api/admin/invite'), false);
   assert.equal(isPreviewApiPathAllowed('/api/mentor'), false);
@@ -289,26 +289,15 @@ test('PR preview admin status verifies the bearer token against isolated preview
   assert.doesNotMatch(handler, /tester-dashboard|access-requests|tester-feedback|invite/);
 });
 
-test('Supabase synthetic write-path probe route is explicitly allowlisted in isolated PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/test-supabase-study-write-path'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/test-supabase-study-write-path-extra'), false);
-});
-
-test('read-only migration audit route is explicitly allowlisted for isolated PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migration-audit'), true);
-});
-
-test('read-only migration manifest route is explicitly allowlisted for isolated PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migration-manifest'), true);
-});
-
-test('five-study migration route is explicitly allowlisted only for preview APIs', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migrate-remaining-ibs-studies'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/migrate-arbitrary-studies'), false);
-});
-
-test('the fixed-owner source cleanup route is explicitly allowlisted only in PR previews', () => {
-  assert.equal(isPreviewApiPathAllowed('/api/storage/delete-unused-info-account-records'), true);
-  assert.equal(isPreviewApiPathAllowed('/api/storage/delete-arbitrary-account-records'), false);
+test('retired SQL migration, cleanup, diagnostics and synthetic probe routes are blocked', () => {
+  for (const pathname of [
+    '/api/storage/diagnostics',
+    '/api/storage/migration-audit',
+    '/api/storage/migration-manifest',
+    '/api/storage/delete-unused-info-account-records',
+    '/api/storage/migrate-remaining-ibs-studies',
+    '/api/storage/test-supabase-study-read-path',
+    '/api/storage/test-supabase-study-write-path'
+  ]) assert.equal(isPreviewApiPathAllowed(pathname), false, pathname);
 });
 

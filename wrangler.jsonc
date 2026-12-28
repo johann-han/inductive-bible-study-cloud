@@ -22,6 +22,8 @@
       "/",
       "/api/*",
       "/healthz",
+      "/next-preview",
+      "/next-preview/*",
       "/sermon-preview/*",
       "/sermon-preview"
     ]

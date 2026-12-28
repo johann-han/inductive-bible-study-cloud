@@ -23,6 +23,8 @@ test('Cloudflare Worker configuration is isolated to the IBS preview and uses th
   assert.ok(wrangler.compatibility_flags.includes('nodejs_compat_populate_process_env'));
   assert.equal(wrangler.assets.directory, './cloudflare/public');
   assert.equal(wrangler.assets.base_path, undefined);
+  assert.ok(wrangler.assets.run_worker_first.includes('/next-preview'));
+  assert.ok(wrangler.assets.run_worker_first.includes('/next-preview/*'));
   assert.ok(wrangler.assets.run_worker_first.includes('/sermon-preview/*'));
   assert.equal(wrangler.vars.IS_PULL_REQUEST, 'true');
   assert.equal(wrangler.vars.IBS_CLOUDFLARE_WORKERS, 'true');
@@ -46,6 +48,14 @@ test('Cloudflare Worker delegates API requests to the existing Node server and r
   assert.match(serverSource, /\/api\/cloudflare\/kerygma-asset-access/);
   assert.match(serverSource, /process\.env\.IBS_CLOUDFLARE_WORKERS !== 'true'/);
   assert.match(serverSource, /module\.exports = \{ server \}/);
+});
+
+test('Cloudflare Worker routes IBS static assets through ASSETS before applying edge headers', () => {
+  assert.match(workerSource, /url\.pathname === "\/next-preview"/);
+  assert.match(workerSource, /url\.pathname === "\/next-preview\/" \|\| url\.pathname\.startsWith\("\/next-preview\/"\)/);
+  assert.match(workerSource, /response = await env\.ASSETS\.fetch\(request\)/);
+  assert.ok(wrangler.assets.run_worker_first.includes('/next-preview'));
+  assert.ok(wrangler.assets.run_worker_first.includes('/next-preview/*'));
 });
 
 test('Cloudflare Worker sets its runtime flag before importing the Node server', () => {
@@ -87,7 +97,7 @@ test('Cloudflare staging includes the complete IBS preview and the protected Ker
 
 test('preview invitation Edge Function allows only known HTTPS preview callback hosts', () => {
   assert.match(inviteFunction, /IBS_PREVIEW_AUTH_REDIRECT_ORIGIN/);
-  assert.match(inviteFunction, /startsWith\("ibs-preview-cloudflare\."\)/);
+  assert.match(inviteFunction, /startsWith\("ibs-preview-cloudflare\.")/);
   assert.match(inviteFunction, /parsed\.hostname\.endsWith\("\.workers\.dev"\)/);
   assert.match(inviteFunction, /parsed\.protocol !== "https:"/);
   assert.match(inviteFunction, /DEFAULT_INVITE_REDIRECT_ORIGIN/);

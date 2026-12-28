@@ -108,6 +108,14 @@ export default {
 
     if (url.pathname === "/") {
       response = Response.redirect(new URL("/next-preview/", url), 302);
+    } else if (url.pathname === "/next-preview") {
+      // Keep the canonical SPA entry URL stable and ensure its document response
+      // passes through this Worker before Cloudflare serves the static asset.
+      response = Response.redirect(new URL("/next-preview/", url), 308);
+    } else if (url.pathname === "/next-preview/" || url.pathname.startsWith("/next-preview/")) {
+      // run_worker_first routes the IBS static app through this branch so its
+      // document and asset responses receive the same edge security headers.
+      response = await env.ASSETS.fetch(request);
     } else if (url.pathname === "/sermon-preview" || url.pathname.startsWith("/sermon-preview/")) {
       response = await handleKerygmaAsset(request, env, ctx);
     } else if (isPreviewStorageApiPath(url.pathname)) {

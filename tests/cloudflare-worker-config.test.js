@@ -104,6 +104,7 @@ test('preview invitation Edge Function allows only known HTTPS preview callback 
 });
 
 test('Cloudflare routes preview storage directly to the Worker API when Supabase Postgres is selected', () => {
+  assert.doesNotMatch(workerSource, /cloudflare:sockets|connectCloudflareSocket|__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT/);
   assert.match(workerSource, /provider === ['"]supabase['"]/);
   assert.match(workerSource, /response = provider === ['"]supabase['"]/);
   assert.match(workerSource, /await nodeServerHandler\.fetch\(request, env, ctx\)/);

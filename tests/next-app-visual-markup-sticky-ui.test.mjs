@@ -9,8 +9,8 @@ const css = readFileSync(resolve(here, '../next-app/src/styles.css'), 'utf8');
 
 test('visual Scripture markup toolbar stays available while scrolling long passages', () => {
   assert.match(css, /\.visual-markup-controls\s*\{[^}]*position:\s*sticky/);
-  assert.match(css, /\.visual-markup-controls\s*\{[^}]*top:\s*78px/);
+  assert.match(css, /\.visual-markup-controls\s*\{[^}]*top:\s*146px/);
   assert.match(css, /\.visual-markup-controls\s*\{[^}]*z-index:\s*12/);
-  assert.match(css, /@media\s*\(max-width:\s*560px\)\s*\{\s*\.visual-markup-controls\s*\{\s*top:\s*68px/);
+  assert.match(css, /@media\s*\(max-width:\s*560px\)\s*\{\s*\.visual-markup-controls\s*\{\s*top:\s*136px/);
   assert.doesNotMatch(css, /\.visual-markup-controls\s*\{[^}]*position:\s*fixed/);
 });

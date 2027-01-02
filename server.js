@@ -41,9 +41,6 @@ function getPreviewAzureSqlStoreEnv(previewConfig) {
     // This narrowed SQL config is built only for the isolated preview, so
     // preserve the preview marker needed to enable safe SQL-stage diagnostics.
     IS_PULL_REQUEST: 'true',
-    // Preserve the isolated database credentials while selecting the
-    // Workers-specific Tedious connector for Cloudflare-hosted preview.
-    IBS_CLOUDFLARE_WORKERS: process.env.IBS_CLOUDFLARE_WORKERS === 'true' ? 'true' : 'false'
   };
 }
 
@@ -1510,12 +1507,7 @@ const server = http.createServer(async (req, res) => {
     let dnsError = null;
 
     try {
-      if (process.env.IBS_CLOUDFLARE_WORKERS === 'true') {
-        const resolved = await dns.resolve4(host);
-        addresses = resolved.map(address => ({ address, family: 4 }));
-      } else {
-        addresses = await dns.lookup(host, { all: true, verbatim: true });
-      }
+      addresses = await dns.lookup(host, { all: true, verbatim: true });
     } catch (error) {
       dnsError = error && error.code ? String(error.code) : 'DNS_LOOKUP_FAILED';
     }

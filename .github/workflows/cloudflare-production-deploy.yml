@@ -1,9 +1,14 @@
 name: Deploy IBS Production to Cloudflare
 
 on:
-  # Production deployment is deliberately manual. Configure and verify the
-  # production Worker secrets in Cloudflare before dispatching this workflow.
-  workflow_dispatch:
+  # A production deployment requires an explicit, reviewed update to this
+  # marker file. The workflow is kept on the production branch; it does not
+  # require changes to the repository default branch.
+  push:
+    branches:
+      - feat/ibs-test-user-onboarding-feedback
+    paths:
+      - ".cloudflare-production-deploy"
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ jobs:
       - name: Check out production branch
         uses: actions/checkout@v4
         with:
-          ref: feat/ibs-test-user-onboarding-feedback
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

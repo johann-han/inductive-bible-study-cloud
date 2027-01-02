@@ -2096,8 +2096,8 @@
 .visual-markup-cards{display:grid;gap:12px}
 @media(max-width:560px){.visual-markup-controls{padding:10px}.visual-markup-controls-heading{align-items:flex-start;flex-direction:column}.visual-markup-tools{align-items:stretch}.visual-markup-tools label{flex:1 1 30%}.visual-markup-tools .visual-markup-title{flex:1 1 100%}.visual-markup-tools .primary-button{width:100%}.visual-markup-card-heading{flex-direction:column;gap:4px}.visual-markup-card-actions{align-items:flex-start;flex-direction:column}}
 /* Keep visual Scripture markup controls accessible while reading long passages. */
-.visual-markup-controls{position:sticky;top:78px;z-index:12;background:rgba(248,250,247,.98);box-shadow:0 5px 18px rgba(28,58,43,.12);backdrop-filter:blur(10px)}
-@media(max-width:560px){.visual-markup-controls{top:68px}}
+.visual-markup-controls{position:sticky;top:146px;z-index:12;background:rgba(248,250,247,.98);box-shadow:0 5px 18px rgba(28,58,43,.12);backdrop-filter:blur(10px)}
+@media(max-width:560px){.visual-markup-controls{top:136px}}
 
 /* Administrator-only, metadata-only Azure SQL migration inventory. */
 .admin-migration-audit-card{grid-column:1/-1}
@@ -2152,3 +2152,58 @@
 .migration-study-copy-button:disabled{opacity:.5;cursor:not-allowed}
 .migration-study-copy-success{padding:11px 13px;border:1px solid #c5e2cd;border-radius:8px;background:#eff8f1;color:#245b31!important}
 @media(max-width:640px){.migration-study-copy-button{width:100%;justify-self:stretch}}
+
+
+/* Bible Reader: keep essential reading controls within reach during long chapters. */
+.reader-sticky-tools{position:sticky;top:78px;z-index:11;display:flex;align-items:center;justify-content:space-between;gap:14px;margin:8px 0 10px;padding:9px 12px;border:1px solid #d8e2d9;border-radius:10px;background:rgba(250,252,249,.98);box-shadow:0 5px 18px rgba(28,58,43,.11);backdrop-filter:blur(10px)}
+.reader-sticky-copy{display:grid;gap:2px;min-width:0}
+.reader-sticky-copy strong{font-size:13px;font-weight:700;color:#294535}
+.reader-sticky-copy span{font-size:12px;line-height:1.4;color:#53645a}
+.reader-sticky-tools .reader-tools{align-items:center;flex-wrap:nowrap;gap:8px}
+.reader-sticky-tools .tool-button{min-height:38px;padding:8px 11px;font-size:13px;font-weight:650;color:#304b3a;border-color:#cbd9ce}
+.reader-sticky-tools .strongs-toggle{font-size:13px;white-space:nowrap}
+.reader-sticky-tools .strongs-toggle.active{background:#e2efe4;border-color:#6f9a7b;color:#174b31}
+.reader-sticky-tools button:focus-visible{outline:3px solid #b68a48;outline-offset:2px}
+
+/* Observation markup typography: larger labels, stronger contrast and touch targets. */
+.markup-toolbar{padding:16px 18px}
+.markup-toolbar-heading{gap:14px;margin-bottom:12px}
+.markup-toolbar-heading strong{font-size:14px;color:#263c30}
+.markup-toolbar-heading>span{font-size:13px;color:#4d5e53;line-height:1.5}
+.markup-chip{min-height:38px;padding:8px 12px;font-size:13px;line-height:1.35;color:#354b3d;border-color:#cbd8cd;gap:8px}
+.markup-chip.active{color:#174b31;background:#e5f0e6;border-color:#5d8b6b}
+.markup-chip:disabled{color:#66756b;opacity:.82}
+.markup-symbol{min-width:24px;height:24px;font-size:12px;color:#594b2e;background:#f0eee5}
+.markup-storage-note{margin-top:11px;padding:9px 11px;border-left:3px solid #b68a48;border-radius:5px;background:#f6f4ec;color:#4d5c51;font-size:13px;line-height:1.55}
+.markup-tools-row{gap:12px 16px}
+.markup-tools-row .text-button{font-size:13px;line-height:1.5}
+.markup-legend{gap:9px 16px}
+.markup-legend span{font-size:12px;line-height:1.5;color:#4d5d52}
+.markup-legend i{width:12px;height:12px;flex:none}
+.markup-color-settings{gap:10px 15px;font-size:12px;line-height:1.5;color:#4d5d52}
+.markup-color-settings>strong{font-size:13px;color:#263c30}
+.markup-color-settings label{gap:7px}
+.markup-color-settings input[type=color]{width:29px;height:25px}
+.visual-markup-controls-heading strong{font-size:14px;color:#263c30}
+.visual-markup-controls-heading small{font-size:13px;color:#53645a;line-height:1.5}
+.visual-markup-tools label{font-size:12px;color:#43574a}
+.visual-markup-tools select,.visual-markup-tools input:not([type=color]){font-size:13px;min-height:38px}
+.visual-markup-instruction{font-size:12px;color:#53645a;line-height:1.5}
+@media(max-width:900px){
+  .reader-sticky-tools{top:78px}
+  .reader-sticky-copy span{font-size:11px}
+}
+@media(max-width:560px){
+  .reader-sticky-tools{top:68px;align-items:flex-start;gap:8px;padding:8px;flex-direction:column}
+  .reader-sticky-copy span{display:none}
+  .reader-sticky-tools .reader-tools{width:100%;justify-content:flex-end;flex-wrap:wrap}
+  .reader-sticky-tools .tool-button{min-height:36px;padding:7px 9px}
+  .markup-toolbar{padding:13px 12px}
+  .markup-toolbar-heading>span{max-width:100%;text-align:left;font-size:12px}
+  .markup-chip{min-height:36px;padding:7px 8px;font-size:12px}
+  .markup-symbol{min-width:22px;height:22px;font-size:11px}
+  .markup-storage-note{font-size:12px}
+  .markup-legend span,.markup-color-settings{font-size:11px}
+  .visual-markup-controls-heading small{font-size:12px}
+  .visual-markup-tools label{font-size:11px}
+}

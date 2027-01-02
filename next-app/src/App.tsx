@@ -29,6 +29,7 @@ import {
   writePreviewDrafts,
   writeSavedPassage
 } from './lib/bible.mjs';
+import { getBibleBookOverview } from './lib/bible-book-overviews.mjs';
 import type { BibleChapter, BibleTranslation, PreviewDraftEntry, PreviewDrafts, PreviewStudyDraft, StrongLexiconEntry, StudyStage, WordAnnotation } from './lib/bible.mjs';
 import { readPreviewMarkup, SCRIPTURE_MARKUP_TYPES, toggleVerseMarkup, writePreviewMarkup } from './lib/scripture-markup.mjs';
 import { readPreviewWordMarkup, toggleWordMarkup, writePreviewWordMarkup } from './lib/scripture-word-markup.mjs';
@@ -603,6 +604,7 @@ function WorkspaceApp() {
   const [showNoteHistory, setShowNoteHistory] = useState(false);
   const [noteHistoryNotice, setNoteHistoryNotice] = useState('');
   const [book, setBook] = useState(initialPassage.book);
+  const [showBookOverview, setShowBookOverview] = useState(false);
   const [chapter, setChapter] = useState(initialPassage.chapter);
   const [translation, setTranslation] = useState<BibleTranslation>(initialPassage.translation);
   const [bible, setBible] = useState<BibleChapter | null>(null);
@@ -758,6 +760,7 @@ function WorkspaceApp() {
     wordMarkup: previewWordMarkup
   }), [passageDraftKey, bible, previewMarkup, previewWordMarkup]);
   const bookInfo = getBibleBook(book)!;
+  const bookOverview = getBibleBookOverview(book);
   const allPreviewLibraryEntries = useMemo(() => listPreviewDraftEntries(draftsByPassage), [draftsByPassage]);
   const dashboardStats = useMemo(() => summarizePreviewDraftEntries(allPreviewLibraryEntries), [allPreviewLibraryEntries]);
   const visiblePreviewLibraryEntries = useMemo(() => {
@@ -1153,6 +1156,16 @@ function WorkspaceApp() {
       setBook(nextBook);
       setChapter(nextChapter);
     }
+  };
+
+  const openBookOutlineSection = (startChapter: number) => {
+    writeSavedPassage({ book, chapter: startChapter, translation });
+    setChapter(startChapter);
+    setSelectedVerseNumbers([]);
+    verseSelectionAnchorRef.current = null;
+    setSelectedTextMarkup(null);
+    setShowBookOverview(false);
+    document.getElementById('scripture-reader-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const openLexicon = async (id: string, word: string, annotation: WordAnnotation, verseNumber: number) => {
@@ -2876,11 +2889,53 @@ function WorkspaceApp() {
             }}>
               {Array.from({ length: bookInfo.chapters }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}
             </select>
+            <button className={showBookOverview ? 'soft-button book-overview-trigger active' : 'soft-button book-overview-trigger'} type="button" aria-expanded={showBookOverview} aria-controls="book-overview-panel" onClick={() => setShowBookOverview(value => !value)}>Book overview</button>
             <button className="primary-button open-study-workspace" type="button" onClick={() => setView('study')}>Open study workspace <Icon name="chevron"/></button>
           </div>
         </section>
+        {showBookOverview && bookOverview && <section className="book-overview-panel" id="book-overview-panel" aria-label={book + ' book overview and outline'}>
+          <div className="book-overview-top">
+            <div>
+              <span className="eyebrow">BOOK OVERVIEW · {bookInfo.testament === 'OT' ? 'OLD TESTAMENT' : 'NEW TESTAMENT'}</span>
+              <h2>{book}</h2>
+              <p>{bookOverview.overview}</p>
+            </div>
+            <button type="button" className="text-button book-overview-close" onClick={() => setShowBookOverview(false)} aria-label="Close book overview">Close ×</button>
+          </div>
+          <div className="book-overview-facts">
+            <div><span>Literary type</span><strong>{bookOverview.genre}</strong></div>
+            <div><span>Chapters</span><strong>{bookInfo.chapters}</strong></div>
+            <div><span>Central theme</span><strong>{bookOverview.centralTheme}</strong></div>
+          </div>
+          <div className="book-overview-body">
+            <article className="book-overview-purpose">
+              <h3>Purpose and message</h3>
+              <p>{bookOverview.purpose}</p>
+            </article>
+            <article className="book-overview-themes">
+              <h3>Key themes</h3>
+              <div>{bookOverview.keyThemes.map(theme => <span key={theme}>{theme}</span>)}</div>
+            </article>
+          </div>
+          <div className="book-outline-heading">
+            <div><h3>Book outline</h3><p>Use an outline section to open its starting chapter in the Bible reader.</p></div>
+            <span>{bookOverview.outline.length} sections</span>
+          </div>
+          <ol className="book-outline-list">
+            {bookOverview.outline.map((section, index) => <li key={section.startChapter}>
+              <article className="book-outline-item">
+                <div className="book-outline-title">
+                  <span>{String(index + 1).padStart(2, '0')}</span>
+                  <div><strong>{section.title}</strong><small>Chapters {section.range}</small></div>
+                </div>
+                <p>{section.summary}</p>
+                <button type="button" className="book-outline-open" onClick={() => openBookOutlineSection(section.startChapter)}>Open chapter {section.startChapter} <Icon name="chevron"/></button>
+              </article>
+            </li>)}
+          </ol>
+        </section>}
         <div className="workspace">
-          <section className="scripture-panel">
+          <section className="scripture-panel" id="scripture-reader-panel">
             <div className="panel-heading"><div><span className="eyebrow">SCRIPTURE</span><h2>{book} {chapter}</h2></div></div>
             <div className="reader-sticky-tools" role="toolbar" aria-label="Bible reading tools">
               <div className="reader-sticky-copy"><strong>Reading tools</strong><span>Adjust text size and original-language word links</span></div>

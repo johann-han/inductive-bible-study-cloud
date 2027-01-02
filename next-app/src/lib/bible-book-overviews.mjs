@@ -654,8 +654,7 @@ export const BIBLE_BOOK_OVERVIEWS = Object.freeze({
     "To call the church to defend the apostolic faith, recognise destructive teaching and remain rooted in God’s keeping power.",
     "Contend for the faith and remain in God’s love while awaiting Christ’s mercy.",
     ["Contending for the faith","False teaching","Judgment","Mercy and discernment","God’s keeping power"], [
-      ["The danger of false teachers","1–16",1,1,"Jude identifies the intruders, recalls examples of judgment and describes their destructive conduct."],
-      ["Remember, persevere and show mercy","1",1,1,"Believers are urged to remember apostolic warnings, build themselves up in faith and show discerning mercy."]
+      ["Contend for the faith and remain in God’s love","1",1,1,"Jude identifies destructive teachers, recalls examples of judgment, urges believers to remember apostolic warnings and calls them to build themselves up in faith while showing discerning mercy."]
     ]),
   "Revelation": book("Apocalyptic prophecy · Letters and visions",
     "Revelation uses visions, symbols, worship scenes and prophetic letters to unveil the conflict between God’s kingdom and the forces opposed to it. The book calls the churches to faithful witness and portrays judgment, Christ’s victory and the new creation.",

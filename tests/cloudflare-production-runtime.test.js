@@ -25,6 +25,9 @@ test('production Cloudflare Worker is isolated from the preview Worker', () => {
   assert.equal(config.vars.IS_PULL_REQUEST, undefined);
   assert.equal(config.vars.IBS_PREVIEW_API_ENABLED, undefined);
   assert.equal(config.routes, undefined);
+  const deployWorkflow = read('.github/workflows/cloudflare-production-deploy.yml');
+  assert.match(deployWorkflow, /paths:\s*\n\s*- "\\.cloudflare-production-deploy"/);
+  assert.doesNotMatch(deployWorkflow, /workflow_dispatch/);
 });
 
 test('production Worker sends APIs to Node and static content to Workers Assets', () => {

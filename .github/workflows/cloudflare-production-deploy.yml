@@ -1,22 +1,9 @@
 name: Deploy IBS Production to Cloudflare
 
 on:
+  # Production deployment is deliberately manual. Configure and verify the
+  # production Worker secrets in Cloudflare before dispatching this workflow.
   workflow_dispatch:
-  push:
-    branches:
-      - feat/ibs-test-user-onboarding-feedback
-    paths:
-      - ".github/workflows/cloudflare-production-deploy.yml"
-      - "cloudflare/production-worker.mjs"
-      - "cloudflare-production/**"
-      - "lib/**"
-      - "next-app/**"
-      - "scripts/**"
-      - "sermon-preview/**"
-      - "sermon/cloud-sync.js"
-      - "server.js"
-      - "package.json"
-      - "wrangler.production.jsonc"
 
 permissions:
   contents: read
@@ -24,7 +11,7 @@ permissions:
 jobs:
   deploy:
     name: Build and deploy production IBS Worker
-    if: github.ref == 'refs/heads/feat/ibs-test-user-onboarding-feedback' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/feat/ibs-test-user-onboarding-feedback'
     runs-on: ubuntu-latest
     steps:
       - name: Check out production branch

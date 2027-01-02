@@ -1,5 +1,5 @@
 Production Cloudflare release marker
-Purpose: create the initial production Worker on its workers.dev hostname.
-Scope: no custom domain, DNS, Render, or production data changes.
+Purpose: deploy the production Worker with synchronized Wrangler configuration.
+Scope: production Worker configuration only; no custom domain, DNS, Render, or production data changes.
 Date: 2027-01-02
-Deployment attempt: retry after Cloudflare deployment token permissions were upgraded to Admin.
+Deployment: synchronize CLOUDFLARE_ACCOUNT_ID in wrangler.production.jsonc; preserve Worker secrets.

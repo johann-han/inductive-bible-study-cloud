@@ -2,10 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { patchTediousSource } = require('../scripts/patch-cloudflare-tedious');
 const {
   createAzureSqlStore,
-  createCloudflareSqlConnector,
   getAzureSqlConfig,
   getLastSqlConnectionTrace,
   normalizeSermonRow,
@@ -153,32 +151,19 @@ test('Azure SQL config enforces TLS and validates host and port', () => {
   );
 });
 
-test('Cloudflare Workers Azure SQL config uses native TDS 8.0 TLS only in Workers', () => {
-  const workerConfig = getAzureSqlConfig({
+test('Cloudflare preview does not configure the retired Azure SQL socket transport', () => {
+  const config = getAzureSqlConfig({
     ...VALID_ENV,
     IBS_CLOUDFLARE_WORKERS: 'true'
   });
-  const nodeConfig = getAzureSqlConfig(VALID_ENV);
 
-  assert.equal(typeof workerConfig.options.connector, 'function');
-  assert.equal(workerConfig.connectionTimeout, 60000);
-  assert.equal(Object.hasOwn(nodeConfig.options, 'connector'), false);
-  assert.equal(workerConfig.options.encrypt, 'strict');
-  assert.equal(Object.hasOwn(workerConfig.options, 'tdsVersion'), false);
-  assert.equal(workerConfig.options.trustServerCertificate, false);
-  assert.equal(nodeConfig.options.encrypt, true);
-  assert.equal(Object.hasOwn(nodeConfig.options, 'tdsVersion'), false);
-  assert.deepEqual(workerConfig.options.debug, {
-    packet: true,
-    data: false,
-    payload: false,
-    token: false
-  });
-  assert.equal(Object.hasOwn(nodeConfig.options, 'debug'), false);
+  assert.equal(config.options.encrypt, true);
+  assert.equal(Object.hasOwn(config.options, 'connector'), false);
+  assert.equal(Object.hasOwn(config, 'beforeConnect'), false);
+  assert.equal(config.connectionTimeout, 15000);
 });
 
-
-test('Render preview SQL config captures safe TDS and TLS diagnostics without using the Workers connector', () => {
+test('Render preview SQL config captures safe TDS and TLS diagnostics', () => {
   const { EventEmitter } = require('node:events');
   const config = getAzureSqlConfig({
     ...VALID_ENV,
@@ -218,146 +203,6 @@ test('Render preview SQL config captures safe TDS and TLS diagnostics without us
   assert.equal(Object.hasOwn(productionConfig.options, 'debug'), false);
 });
 
-test('Tedious patch bypasses Node TLS wrapping only in Cloudflare Workers and is idempotent', () => {
-  const source = "if (this.config.options.encrypt === 'strict') { this.wrapWithTls(); }";
-  const patched = patchTediousSource(source);
-  assert.ok(patched.includes(
-    "encrypt === 'strict' && process.env.IBS_CLOUDFLARE_WORKERS !== 'true'"
-  ));
-  assert.equal(patchTediousSource(patched), patched);
-  assert.throws(
-    () => patchTediousSource('if (this.config.options.encrypt === false) { return socket; }'),
-    /Expected exactly one Tedious strict TLS wrapping condition/
-  );
-});
-
-test('Cloudflare SQL diagnostics capture safe TDS and TLS states without payloads', () => {
-  const { EventEmitter } = require('node:events');
-  const config = getAzureSqlConfig({
-    ...VALID_ENV,
-    IBS_CLOUDFLARE_WORKERS: 'true'
-  });
-  assert.equal(typeof config.beforeConnect, 'function');
-
-  const connection = new EventEmitter();
-  config.beforeConnect(connection);
-  connection.emit('debug', 'State change: Initialized -> Connecting');
-  connection.emit('debug', 'Sent');
-  connection.emit('debug', 'type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00');
-  connection.emit('debug', 'Received');
-  connection.emit('debug', 'type:0x04(TABULAR_RESULT), status:0x01(EOM), length:0x0036, spid:0x0000, packetId:0x01, window:0x00');
-  connection.emit('debug', 'State change: Connecting -> SentPrelogin');
-  connection.emit('debug', 'State change: SentPrelogin -> SentLogin7WithStandardLogin');
-  connection.emit('debug', 'Login7 - Username: sensitive-user; Password: sensitive-password');
-  connection.emit('errorMessage', {
-    number: 18456,
-    state: 8,
-    class: 14,
-    message: 'Login failed for user with sensitive details'
-  });
-  connection.emit('infoMessage', { number: 5701, state: 2, class: 0 });
-  connection.emit('end');
-
-  const trace = getLastSqlConnectionTrace();
-  assert.deepEqual(trace, [
-    'Tedious beforeConnect hook attached',
-    'State change: Initialized -> Connecting',
-    'TDS packet Sent: type:0x12(PRELOGIN), status:0x01(EOM), length:0x0020, spid:0x0000, packetId:0x01, window:0x00',
-    'TDS packet Received: type:0x04(TABULAR_RESULT), status:0x01(EOM), length:0x0036, spid:0x0000, packetId:0x01, window:0x00',
-    'State change: Connecting -> SentPrelogin',
-    'State change: SentPrelogin -> SentLogin7WithStandardLogin',
-    'SQL Server error token: number=18456, state=8, severity=14',
-    'SQL Server info token: number=5701, state=2, severity=0',
-    'Tedious connection ended'
-  ]);
-  assert.equal(trace.some(item => item.includes('sensitive')), false);
-  assert.equal(Object.hasOwn(getAzureSqlConfig(VALID_ENV), 'beforeConnect'), false);
-});
-
-function createFakeCloudflareSocket() {
-  const writes = [];
-  let closeSocket;
-  const closed = new Promise(resolve => { closeSocket = resolve; });
-  const readable = new ReadableStream({
-    start(controller) {
-      controller.enqueue(new Uint8Array([0x01, 0x02, 0x03]));
-      controller.close();
-    }
-  });
-  const writable = new WritableStream({
-    write(chunk) {
-      writes.push(Buffer.from(chunk));
-    }
-  });
-  return {
-    readable,
-    writable,
-    opened: Promise.resolve({ remoteAddress: '203.0.113.20', remotePort: 1433 }),
-    closed,
-    writes,
-    close: async () => { closeSocket(); }
-  };
-}
-
-test('Cloudflare SQL connector establishes native TLS by hostname and adapts streams for Tedious', async () => {
-  const nativeSocket = createFakeCloudflareSocket();
-  let connectArgs;
-  const connector = createCloudflareSqlConnector({
-    connectSocket: (address, socketOptions) => {
-      connectArgs = { address, socketOptions };
-      return nativeSocket;
-    }
-  });
-
-  const socket = await connector(
-    { host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
-    () => { throw new Error('dns.lookup must not be called'); },
-    new AbortController().signal
-  );
-
-  assert.deepEqual(connectArgs, {
-    address: { hostname: VALID_ENV.AZURE_SQL_SERVER, port: 1433 },
-    socketOptions: { secureTransport: 'on', allowHalfOpen: true }
-  });
-  assert.equal(typeof socket.pipe, 'function');
-  assert.equal(typeof socket.setNoDelay, 'function');
-  assert.equal(typeof socket.setKeepAlive, 'function');
-  assert.equal(socket.setNoDelay(true), socket);
-  assert.equal(socket.setKeepAlive(true, 1000), socket);
-  assert.ok(getLastSqlConnectionTrace().includes('Cloudflare native TLS socket opened'));
-
-  const received = [];
-  socket.on('data', chunk => received.push(Buffer.from(chunk)));
-  await new Promise((resolve, reject) => socket.once('end', resolve).once('error', reject));
-  assert.deepEqual(Buffer.concat(received), Buffer.from([0x01, 0x02, 0x03]));
-  assert.ok(getLastSqlConnectionTrace().includes('TLS stream read #1: 3 bytes (total=3)'));
-
-  await new Promise((resolve, reject) => {
-    socket.write(Buffer.from([0x09, 0x08]), error => error ? reject(error) : resolve());
-  });
-  assert.deepEqual(nativeSocket.writes, [Buffer.from([0x09, 0x08])]);
-  assert.ok(getLastSqlConnectionTrace().includes('TLS stream write #1 queued: 2 bytes (writerDesiredSize=1)'));
-  assert.ok(getLastSqlConnectionTrace().includes('TLS stream write #1 accepted: 2 bytes (total=2)'));
-
-  const closed = new Promise(resolve => socket.once('close', resolve));
-  socket.destroy();
-  await closed;
-});
-
-test('Cloudflare SQL connector fails closed when the native socket factory is unavailable', async () => {
-  const connector = createCloudflareSqlConnector({ connectSocket: null });
-  const prior = globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT;
-  try {
-    delete globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT;
-    await assert.rejects(
-      connector({ host: VALID_ENV.AZURE_SQL_SERVER, port: 1433 }, null, new AbortController().signal),
-      /native SQL socket connector was not installed/
-    );
-  } finally {
-    if (prior) globalThis.__IBS_CLOUDFLARE_SQL_SOCKET_CONNECT = prior;
-  }
-});
-
 test('preview SQL diagnostics display the latest SQL connection trace entries', () => {
   const source = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'server.js'),
@@ -369,14 +214,13 @@ test('preview SQL diagnostics display the latest SQL connection trace entries', 
   assert.doesNotMatch(source, /getLastSqlConnectionTrace\(\)\.slice\(0, 8\)/);
 });
 
-test('preview SQL diagnostics select Workers DNS resolution without changing Render diagnostics', () => {
+test('Render preview SQL diagnostics use the Node DNS resolver', () => {
   const source = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'server.js'),
     'utf8'
   );
-  assert.match(source, /process\.env\.IBS_CLOUDFLARE_WORKERS === 'true'/);
-  assert.match(source, /dns\.resolve4\(host\)/);
   assert.match(source, /dns\.lookup\(host, \{ all: true, verbatim: true \}\)/);
+  assert.doesNotMatch(source, /dns\.resolve4\(host\)/);
   assert.match(source, /\.\.\.previewConfig\.sqlEnv,[\s\S]*?IS_PULL_REQUEST: 'true'/);
 });
 

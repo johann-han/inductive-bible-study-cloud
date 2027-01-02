@@ -38,9 +38,8 @@ function getAzureSqlStore(env = process.env) {
 function getPreviewAzureSqlStoreEnv(previewConfig) {
   return {
     ...previewConfig.sqlEnv,
-    // This narrowed SQL config is built only for the isolated preview, so
-    // preserve the preview marker needed to enable safe SQL-stage diagnostics.
-    IS_PULL_REQUEST: 'true',
+    // Enable safe connection diagnostics for the isolated preview fallback.
+    IS_PULL_REQUEST: 'true'
   };
 }
 

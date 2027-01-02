@@ -2207,3 +2207,63 @@
   .visual-markup-controls-heading small{font-size:12px}
   .visual-markup-tools label{font-size:11px}
 }
+
+
+/* Bible book overviews and navigable chapter outlines. */
+.book-overview-trigger{white-space:nowrap}
+.book-overview-trigger.active{background:#e5efe6;border-color:#85a68e;color:#204f36}
+.book-overview-panel{margin:-8px 0 22px;padding:24px 26px 26px;border:1px solid #dce6dc;border-radius:14px;background:#fff;box-shadow:0 5px 22px rgba(30,55,38,.07);scroll-margin-top:90px}
+.book-overview-top{display:flex;align-items:flex-start;justify-content:space-between;gap:22px}
+.book-overview-top h2{font:400 27px 'Libre Baskerville',Georgia,serif;color:#20392b;margin:8px 0 9px}
+.book-overview-top p{max-width:1050px;color:#47594d;font-size:14px;line-height:1.75;margin:0}
+.book-overview-close{flex:none;font-size:13px;padding:8px 10px}
+.book-overview-facts{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(100px,.45fr) minmax(260px,1.4fr);gap:10px;margin:20px 0 14px}
+.book-overview-facts>div{display:grid;align-content:start;gap:5px;padding:12px 14px;border:1px solid #e2eae2;border-radius:9px;background:#f7faf6;min-width:0}
+.book-overview-facts span{font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:#718276}
+.book-overview-facts strong{font-size:13px;line-height:1.55;color:#2d4936}
+.book-overview-body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:14px}
+.book-overview-body article{padding:15px 16px;border:1px solid #e5ebe4;border-radius:10px;background:#fcfdfb;min-width:0}
+.book-overview-body h3,.book-outline-heading h3{font:400 18px 'Libre Baskerville',Georgia,serif;color:#294333;margin:0 0 8px}
+.book-overview-purpose p{font-size:13px;line-height:1.7;color:#526257;margin:0}
+.book-overview-themes>div{display:flex;align-items:flex-start;flex-wrap:wrap;gap:7px}
+.book-overview-themes span{display:inline-flex;align-items:center;padding:6px 10px;border:1px solid #d9e5da;border-radius:999px;background:#eef4ed;color:#315840;font-size:12px;font-weight:600}
+.book-outline-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:24px 0 12px}
+.book-outline-heading h3{margin:0 0 5px}
+.book-outline-heading p{margin:0;color:#65736a;font-size:12px;line-height:1.5}
+.book-outline-heading>span{flex:none;color:#65766a;font-size:11px;font-weight:700}
+.book-outline-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none;counter-reset:book-outline}
+.book-outline-list>li{min-width:0}
+.book-outline-item{height:100%;display:flex;flex-direction:column;gap:9px;padding:14px;border:1px solid #e0e8df;border-radius:10px;background:#fff;transition:border-color .15s ease,box-shadow .15s ease}
+.book-outline-item:hover{border-color:#b7cab9;box-shadow:0 3px 12px rgba(34,71,46,.06)}
+.book-outline-title{display:flex;align-items:flex-start;gap:10px}
+.book-outline-title>span{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:7px;background:#eaf1e9;color:#315e40;font-size:11px;font-weight:700}
+.book-outline-title>div{display:grid;gap:4px;min-width:0}
+.book-outline-title strong{font-size:13px;line-height:1.45;color:#2b4333}
+.book-outline-title small{font-size:11px;color:#8a6c3f;font-weight:700}
+.book-outline-item>p{font-size:12px;line-height:1.65;color:#56655b;margin:0;flex:1}
+.book-outline-open{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #d8e4d9;border-radius:7px;background:#f7faf6;color:#2a5b3c;font-size:11px;font-weight:700}
+.book-outline-open:hover{background:#e9f1e8;border-color:#abc5b0}
+.book-outline-open svg{width:12px;height:12px}
+@media(max-width:1100px){
+  .book-outline-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .book-overview-facts{grid-template-columns:minmax(140px,.8fr) minmax(90px,.4fr) minmax(220px,1.2fr)}
+}
+@media(max-width:760px){
+  .book-overview-panel{padding:18px 16px;margin-top:0}
+  .book-overview-top{flex-direction:column;gap:10px}
+  .book-overview-top h2{font-size:23px}
+  .book-overview-top p{font-size:13px}
+  .book-overview-close{align-self:flex-end;margin-top:-4px}
+  .book-overview-facts{grid-template-columns:1fr 1fr}
+  .book-overview-facts>div:last-child{grid-column:1/-1}
+  .book-overview-body{grid-template-columns:1fr}
+  .book-outline-list{grid-template-columns:1fr}
+  .book-outline-item{padding:13px}
+  .book-outline-heading{align-items:flex-start}
+}
+@media(max-width:560px){
+  .book-overview-panel{padding:15px 12px}
+  .book-overview-facts>div{padding:10px}
+  .book-overview-facts strong{font-size:12px}
+  .book-overview-body h3,.book-outline-heading h3{font-size:16px}
+}

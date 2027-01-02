@@ -28,6 +28,9 @@ function getAzureSqlStore(env = process.env) {
 }
 
 function loadEnv() {
+  // Cloudflare Workers supplies configuration through bindings; do not
+  // attempt to read a filesystem-backed .env file in the Worker runtime.
+  if (process.env.IBS_CLOUDFLARE_WORKERS === 'true') return;
   const envPath = path.join(__dirname, '.env');
   if (!fs.existsSync(envPath)) return;
   for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
@@ -1903,4 +1906,11 @@ server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 100;
 
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));
+
+// Cloudflare Workers adapts this Node HTTP server with httpServerHandler.
+// Render keeps the existing process-level socket listener.
+if (process.env.IBS_CLOUDFLARE_WORKERS !== 'true') {
+  server.listen(PORT, HOST, () => console.log(`Inductive Bible Study app listening on ${HOST}:${PORT}`));
+}
+
+module.exports = { server };

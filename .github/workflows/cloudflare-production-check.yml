@@ -1,0 +1,45 @@
+name: Cloudflare Production Worker Build Check
+
+on:
+  pull_request:
+    branches:
+      - feat/ibs-test-user-onboarding-feedback
+    paths:
+      - ".github/workflows/cloudflare-production-check.yml"
+      - "cloudflare/production-worker.mjs"
+      - "cloudflare-production/**"
+      - "scripts/stage-cloudflare-production-assets.mjs"
+      - "server.js"
+      - "next-app/**"
+      - "sermon-preview/**"
+      - "sermon/cloud-sync.js"
+      - "package.json"
+      - "wrangler.production.jsonc"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-build:
+    name: Build and validate production Worker without deployment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build production React application
+        run: npm run build:next:production
+
+      - name: Stage production IBS and Kerygma assets
+        run: npm run stage:cloudflare:production
+
+      - name: Validate production Worker bundle
+        run: npx --yes wrangler@4 deploy --dry-run --config wrangler.production.jsonc

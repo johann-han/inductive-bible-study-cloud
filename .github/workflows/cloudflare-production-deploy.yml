@@ -1,0 +1,51 @@
+name: Deploy IBS Production to Cloudflare
+
+on:
+  # Production deployment is deliberately manual. Configure and verify the
+  # production Worker secrets in Cloudflare before dispatching this workflow.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy production IBS Worker
+    if: github.ref == 'refs/heads/feat/ibs-test-user-onboarding-feedback'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out production branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/ibs-test-user-onboarding-feedback
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build production React application
+        run: npm run build:next:production
+
+      - name: Stage production IBS and Kerygma assets
+        run: npm run stage:cloudflare:production
+
+      - name: Run production test suite
+        run: npm test
+
+      - name: Verify Cloudflare deployment credentials
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Add CLOUDFLARE_ACCOUNT_ID to GitHub Actions secrets."; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Add CLOUDFLARE_API_TOKEN to GitHub Actions secrets."; exit 1; }
+
+      - name: Deploy production Worker and static assets
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4 deploy --config wrangler.production.jsonc

@@ -2,3 +2,4 @@ Production Cloudflare release marker
 Purpose: create the initial production Worker on its workers.dev hostname.
 Scope: no custom domain, DNS, Render, or production data changes.
 Date: 2027-01-02
+Deployment attempt: retry after updating the GitHub Actions Cloudflare Workers Admin token.

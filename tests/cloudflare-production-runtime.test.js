@@ -26,7 +26,7 @@ test('production Cloudflare Worker is isolated from the preview Worker', () => {
   assert.equal(config.vars.IBS_PREVIEW_API_ENABLED, undefined);
   assert.equal(config.routes, undefined);
   const deployWorkflow = read('.github/workflows/cloudflare-production-deploy.yml');
-  assert.match(deployWorkflow, /paths:\s*\n\s*- "\\.cloudflare-production-deploy"/);
+  assert.match(deployWorkflow, /paths:\s*\n\s*-\s*"\.cloudflare-production-deploy"/);
   assert.doesNotMatch(deployWorkflow, /workflow_dispatch/);
 });
 

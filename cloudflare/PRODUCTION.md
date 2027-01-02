@@ -6,6 +6,8 @@ This is the production Worker configuration, separate from the isolated `ibs-pre
 
 - Production code is built from `feat/ibs-test-user-onboarding-feedback`, the branch currently deployed by the published `inductive-bible-study-next` Render service.
 - The production React build is written to `next-app-dist` and staged into `cloudflare-production/public`.
+
+Production deployments are opt-in. The deployment workflow runs only when `.cloudflare-production-deploy` is changed on `feat/ibs-test-user-onboarding-feedback`. This avoids relying on `workflow_dispatch` from the repository's non-default production branch and keeps `main` untouched. Ordinary production branch commits do not deploy the Worker.
 - Kerygma's public entry files and its protected scripts are staged under `sermon-preview/`.
 - API and health requests run through the existing production Node HTTP server using Cloudflare's `httpServerHandler`.
 - Static files are served by Workers Static Assets. Client-side routes use SPA fallback.
@@ -38,5 +40,7 @@ Copy the values from the existing Render service settings directly into the Clou
 - This configuration is production-mode and uses the existing production Supabase project. It must not use the isolated preview Supabase project.
 - The Render production service remains active as the rollback target.
 - The preview Worker, preview database, and preview deployment workflow are unchanged.
+- The first deployment is published only to the Worker `workers.dev` hostname. No custom domain is configured in `wrangler.production.jsonc`.
+- The first deployment creates the Worker so its runtime secrets can be configured in the Cloudflare dashboard.
 - DNS and custom-domain attachment are not modified by this workflow.
-- Do not attach `study.woordvanlewe.co.za` until the production Worker is deployed and its runtime secrets have been configured.
+- Do not attach `study.woordvanlewe.co.za` until the production Worker is deployed, its runtime secrets have been configured, and the Worker has been verified.

@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const panel = readFileSync(new URL('../next-app/src/CloudSyncPanel.tsx', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../next-app/src/cloud-sync.css', import.meta.url), 'utf8');
+
+test('cloud conflict panel offers explicit browser and cloud copy choices', () => {
+  assert.match(panel, /Choose the copy to keep/);
+  assert.match(panel, /Browser copy/);
+  assert.match(panel, /Cloud copy/);
+  assert.match(panel, /chooseConflictResolution\(item\.resolutionKey!, 'local'\)/);
+  assert.match(panel, /chooseConflictResolution\(item\.resolutionKey!, 'cloud'\)/);
+});
+
+test('cloud sync confirmation remains blocked until every resolvable conflict is selected', () => {
+  assert.match(panel, /disabled=\{working \|\| plan\.conflicts\.length > 0\}/);
+  assert.match(panel, /The selected copy becomes authoritative for that passage/);
+  assert.match(panel, /Nothing is written until you confirm the merge/);
+});
+
+test('cloud sync refreshes the preview and clears choices when either side changed after review', () => {
+  assert.match(panel, /localSignature !== preview\.localSignature \|\| cloudSignature !== preview\.cloudSignature/);
+  assert.match(panel, /setResolutions\(\{\}\);[\s\S]*?setPreview\(\{ plan: refreshedPlan/);
+  assert.match(panel, /Review the refreshed merge preview/);
+});
+
+test('unrecognised or malformed cloud rows are not offered an unsafe manual override', () => {
+  assert.match(panel, /item\.canResolve && item\.resolutionKey/);
+  assert.match(panel, /This record cannot be safely resolved here/);
+});
+
+test('version-history conflicts can be expanded to compare local and cloud snapshots', () => {
+  assert.match(panel, /Compare saved history snapshot/);
+  assert.match(panel, /Browser copy/);
+  assert.match(panel, /Cloud copy/);
+  assert.match(panel, /history\.local\.sections\[stage\]/);
+  assert.match(panel, /history\.cloud\.sections\[stage\]/);
+  assert.doesNotMatch(panel, /sections\[stage\]\.slice/);
+  assert.match(panel, /Full saved stage text is shown for comparison/);
+});
+
+test('selected copies remain visible for review before final confirmation', () => {
+  assert.match(panel, /Selected copies · awaiting confirmation/);
+  assert.match(panel, /key\.replaceAll\('\|', ' '\)/);
+  assert.match(panel, /choice === 'local' \? 'Browser copy' : 'Cloud copy'/);
+});
+
+test('cloud conflict review uses one outer scroll area and provides a wider desktop reading panel', () => {
+  assert.match(css, /width:min\(660px,calc\(100vw - 28px\)\)/);
+  assert.match(css, /max-height:min\(86vh,860px\)/);
+  assert.match(css, /\.cloud-sync-conflicts ul\{padding-left:22px;max-height:none;overflow:visible/);
+  assert.doesNotMatch(css, /\.cloud-sync-conflicts ul\{[^}]*max-height:150px/);
+});

@@ -129,5 +129,5 @@ test('saving a handed-off Word Study evidence record keeps its active passage an
   assert.match(save, /source: evidenceSource\.trim\(\)/);
   assert.match(save, /sourceUrl: evidenceSourceUrl\.trim\(\)/);
   assert.match(save, /sourceId: evidenceSourceId\.trim\(\)/);
-  assert.match(app, /localStorage\.setItem\(EVIDENCE_STORAGE_KEY, JSON\.stringify\(evidenceRecords\)\)/);
+  assert.match(app, /getWorkspaceStorage\(\)\.setItem\(EVIDENCE_STORAGE_KEY, JSON\.stringify\(evidenceRecords\)\)/);
 });

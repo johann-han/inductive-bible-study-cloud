@@ -1,4 +1,5 @@
 import { BIBLE_TRANSLATIONS, getBibleBook } from './bible.mjs';
+import { getWorkspaceStorage } from './workspace-storage.mjs';
 
 export const WORD_STUDIES_STORAGE_KEY = 'ibs-next-generation-preview-word-studies-v1';
 export const MAX_WORD_STUDIES = 5000;
@@ -71,7 +72,7 @@ export function normalizeWordStudies(input) {
 
 export function readWordStudies(storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!target) return [];
     return normalizeWordStudies(JSON.parse(target.getItem(WORD_STUDIES_STORAGE_KEY) || '[]'));
   } catch (_) {
@@ -81,7 +82,7 @@ export function readWordStudies(storage) {
 
 export function writeWordStudies(records, storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!target || !Array.isArray(records)) return false;
     const normalized = normalizeWordStudies(records);
     // Do not report a successful save when normalization would silently discard

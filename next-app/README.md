@@ -1,6 +1,6 @@
 # IBS Next-generation front end
 
-This is the new React + TypeScript + Vite IBS application. It is served separately at `/next-preview/` during preview and test-user preparation. It does not replace or modify the legacy IBS page.
+This is the new React + TypeScript + Vite IBS application. Pull-request builds are served at `/next-preview/` for isolated evaluation. The published application is deployed as a separate Render service with its own root build and URL. It does not replace or modify the legacy IBS service.
 
 ## Local development
 
@@ -25,3 +25,12 @@ The preview storage target is fixed by the server policy to the isolated `ibs_sq
 The first cloud adapter release covers study-stage notes, active-stage state, note history and supported study metadata. Other research stores, including some markups, evidence, word studies and dossier records, remain in the browser workspace and are included in the full workspace archive. They must not be described as cloud-synchronised until their own storage adapters are implemented and verified.
 
 A successful build or CI run is not a live storage acceptance test. Complete the documented synthetic-record round-trip, soft-delete/recovery and second-user isolation checks in the Render preview before treating cloud storage as release-ready.
+
+
+## Published new IBS service
+
+The Render Blueprint defines a second service, `inductive-bible-study-next`, for the new React IBS. It builds from `next-app/vite.production.config.ts` into `next-app-dist/` and sets `IBS_NEXT_APP_PRODUCTION=true`. The original `inductive-bible-study-workspace` service remains the legacy/reference service and is not replaced by this service.
+
+The published new IBS uses the existing production Supabase `study_records` table through the server-side Supabase PostgREST adapter. The adapter uses the signed-in user's access token and the existing RLS policies; it forces the owner ID from the verified token and does not accept a browser-supplied owner. PR previews continue to use the dedicated preview Auth project and Azure SQL evaluation database.
+
+For the new service, configure `IBS_STORAGE_PROVIDER=supabase` and `IBS_AZURE_SQL_ENABLED=false`. Do not use the Azure SQL evaluation credentials on the published service. The production Account, tester roster, feedback and AI quota services are enabled only when `IBS_NEXT_APP_PRODUCTION=true`.

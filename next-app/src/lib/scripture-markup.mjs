@@ -1,3 +1,5 @@
+import { getWorkspaceStorage } from './workspace-storage.mjs';
+
 export const PREVIEW_MARKUP_STORAGE_KEY = 'ibs-next-generation-preview-scripture-markup-v1';
 
 export const SCRIPTURE_MARKUP_TYPES = Object.freeze([
@@ -38,7 +40,7 @@ function normalizeMarkup(input) {
 
 export function readPreviewMarkup(storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!target) return Object.create(null);
     return normalizeMarkup(JSON.parse(target.getItem(PREVIEW_MARKUP_STORAGE_KEY) || 'null'));
   } catch (_) {
@@ -48,7 +50,7 @@ export function readPreviewMarkup(storage) {
 
 export function writePreviewMarkup(markup, storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!target) return false;
     target.setItem(PREVIEW_MARKUP_STORAGE_KEY, JSON.stringify(normalizeMarkup(markup)));
     return true;

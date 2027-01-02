@@ -13,7 +13,7 @@ export function persistWorkspaceArchiveWrites(storage, writes) {
   if (!isStorageLike(storage)) throw new TypeError('A browser-compatible storage interface is required.');
   if (!Array.isArray(writes) || writes.some(entry =>
     !Array.isArray(entry) || entry.length !== 2 ||
-    typeof entry[0] !== 'string' || !entry[0].trim() || typeof entry[1] !== 'string')) {
+    typeof entry[0] !== 'string' || !entry[0].trim() || !(typeof entry[1] === 'string' || entry[1] === null))) {
     throw new TypeError('Archive storage writes must be key/value string pairs.');
   }
 
@@ -28,7 +28,8 @@ export function persistWorkspaceArchiveWrites(storage, writes) {
   try {
     for (const [key, value] of writes) {
       attempted.push(key);
-      storage.setItem(key, value);
+      if (value === null) storage.removeItem(key);
+      else storage.setItem(key, value);
     }
   } catch (error) {
     const rollbackErrors = [];

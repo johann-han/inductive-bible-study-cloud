@@ -8,21 +8,22 @@ function assertStorage(storage) {
 
 function normalizeUserId(userId) {
   const value = String(userId || '').trim();
-  if (!value) throw new TypeError('A signed-in preview account is required.');
+  if (!value) throw new TypeError('A signed-in IBS account is required.');
   return value;
 }
 
 /**
- * Rejects a preview account that differs from the account already associated
- * with this browser's local workspace. An unowned local workspace may be
- * adopted only after the user reviews and confirms the first cloud sync.
+ * Rejects a mismatched owner marker inside one account's isolated browser
+ * namespace. Different household accounts use separate namespaces on the
+ * same browser. An unowned account namespace may be adopted only after the
+ * user reviews and confirms the first cloud sync.
  */
 export function assertWorkspaceOwner(storage, userId) {
   assertStorage(storage);
   const expected = normalizeUserId(userId);
   const current = String(storage.getItem(WORKSPACE_OWNER_STORAGE_KEY) || '').trim();
   if (current && current !== expected) {
-    throw new Error('This browser workspace is associated with a different preview account. Use a separate browser profile for another test user. No study records were read or changed.');
+    throw new Error('This account-specific browser workspace is associated with a different account. Sign in with its owning account. No study records were read or changed.');
   }
   return { ownerId: current || null, isUnowned: !current };
 }

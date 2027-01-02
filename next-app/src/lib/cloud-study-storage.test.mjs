@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStudySyncPlan, requestStudyRows, saveStudyRowsInBatches } from './cloud-study-storage.mjs';
-import { studyRecordToCloudRow } from './study-records.mjs';
+import { cloudRowToStudyRecord, studyRecordToCloudRow } from './study-records.mjs';
 import { PREVIEW_DRAFTS_STORAGE_KEY, readPreviewDrafts, writePreviewDrafts } from './bible.mjs';
 
 const owner = '9288ffb5-f08f-441f-92b4-2730e2d5d8f9';
@@ -47,6 +47,20 @@ test('plans a local-only study for upload with all four stages and Doctrine mark
   assert.equal(plan.rows[0].sections._activeStage, 'doctrine');
   assert.equal(plan.rows[0].sections._activeStageUpdatedAt, plan.rows[0].updated_at);
   assert.equal(plan.drafts['Obadiah|1'].updatedAt, '2026-12-04T12:00:00.000Z');
+});
+
+test('selected study-focus verses round-trip through the authenticated cloud study record', () => {
+  const focus = [10, 11, 13, 14, 15, 17];
+  const row = studyRecordToCloudRow({
+    book: 'Romans',
+    chapter: 10,
+    sections: { observe: 'Observe the text.', interpret: '', doctrine: '', apply: '' },
+    activeSection: 'observe',
+    studyVerseNumbers: focus
+  }, owner);
+  assert.deepEqual(row.sections._studyVerseNumbers, focus);
+  const restored = cloudRowToStudyRecord(row);
+  assert.deepEqual(restored.studyVerseNumbers, focus);
 });
 
 test('imports a cloud-only study and retains unrecognised cloud metadata', () => {
@@ -152,6 +166,10 @@ test('blocks duplicate version-history IDs when the snapshots have different con
   assert.equal(plan.conflicts.length, 1);
   assert.match(plan.conflicts[0].reason, /reuse an ID for different snapshots/);
   assert.deepEqual(plan.conflicts[0].differences.conflictingVersionHistoryIds, ['same-history-id']);
+  assert.equal(plan.conflicts[0].canResolve, true);
+  assert.equal(plan.conflicts[0].resolutionKey, 'Obadiah|1');
+  assert.equal(plan.conflicts[0].differences.versionHistoryConflicts[0].local.sections.observe, 'Different local snapshot.');
+  assert.equal(plan.conflicts[0].differences.versionHistoryConflicts[0].cloud.sections.observe, 'Cloud snapshot.');
   assert.equal(plan.rows.length, 0);
 });
 
@@ -257,4 +275,99 @@ test('browser draft storage retains cloud timestamps and extension metadata acro
   const restored = readPreviewDrafts(storage)['Obadiah|1'];
   assert.equal(restored.updatedAt, draft.updatedAt);
   assert.deepEqual(restored.cloudMetadata, draft.cloudMetadata);
+});
+
+
+test('lets the user explicitly keep the local copy when equal revision timestamps conflict', () => {
+  const local = localDraft({
+    observe: 'The browser copy chosen by the user.',
+    updatedAt: '2026-12-04T10:00:00.000Z'
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [cloudRow()],
+    conflictResolutions: { 'Obadiah|1': 'local' }
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows.length, 1);
+  assert.equal(plan.rows[0].sections.observe, 'The browser copy chosen by the user.');
+  assert.equal(plan.drafts['Obadiah|1'].observe, 'The browser copy chosen by the user.');
+});
+
+test('lets the user explicitly keep the cloud copy when equal revision timestamps conflict', () => {
+  const local = localDraft({
+    observe: 'The stale browser variant.',
+    updatedAt: '2026-12-04T10:00:00.000Z'
+  });
+  const plan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [cloudRow()],
+    conflictResolutions: { 'Obadiah|1': 'cloud' }
+  });
+  assert.equal(plan.conflicts.length, 0);
+  assert.equal(plan.rows.length, 1);
+  assert.equal(plan.rows[0].sections.observe, notes.observe);
+  assert.equal(plan.drafts['Obadiah|1'].observe, notes.observe);
+});
+
+test('explicit copy selection resolves conflicting version-history IDs without mixing snapshots', () => {
+  const remote = cloudRow();
+  remote.sections._versionHistory = [{
+    id: 'same-history-id',
+    savedAt: '2026-12-03T09:00:00.000Z',
+    activeStage: 'observe',
+    sections: { observe: 'Cloud snapshot.', interpret: '', doctrine: '', apply: '' }
+  }];
+  const local = localDraft({
+    cloudMetadata: {
+      versionHistory: [{
+        id: 'same-history-id',
+        savedAt: '2026-12-03T09:00:00.000Z',
+        activeStage: 'observe',
+        sections: { observe: 'Local snapshot.', interpret: '', doctrine: '', apply: '' }
+      }]
+    }
+  });
+  const localPlan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote],
+    conflictResolutions: { 'Obadiah|1': 'local' }
+  });
+  const cloudPlan = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [remote],
+    conflictResolutions: { 'Obadiah|1': 'cloud' }
+  });
+  assert.equal(localPlan.conflicts.length, 0);
+  assert.equal(cloudPlan.conflicts.length, 0);
+  assert.equal(localPlan.rows[0].sections._versionHistory[0].sections.observe, 'Local snapshot.');
+  assert.equal(cloudPlan.rows[0].sections._versionHistory[0].sections.observe, 'Cloud snapshot.');
+});
+
+test('explicit conflict choices preserve the chosen active or deleted state', () => {
+  const local = localDraft({ updatedAt: '2026-12-04T10:00:00.000Z' });
+  const deletedCloud = cloudRow({ deleted_at: '2026-12-04T10:00:00.000Z' });
+  deletedCloud.deleted_at = '2026-12-04T10:00:00.000Z';
+  const keepLocal = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [deletedCloud],
+    conflictResolutions: { 'Obadiah|1': 'local' }
+  });
+  const keepCloud = buildStudySyncPlan({
+    userId: owner,
+    localDrafts: { 'Obadiah|1': local },
+    cloudRows: [deletedCloud],
+    conflictResolutions: { 'Obadiah|1': 'cloud' }
+  });
+  assert.equal(keepLocal.conflicts.length, 0);
+  assert.ok(keepLocal.drafts['Obadiah|1']);
+  assert.equal(keepLocal.deletedStudies.length, 0);
+  assert.equal(keepCloud.conflicts.length, 0);
+  assert.equal(keepCloud.drafts['Obadiah|1'], undefined);
+  assert.equal(keepCloud.deletedStudies.length, 1);
 });

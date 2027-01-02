@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildWorkspaceArchive,
+  buildWorkspaceArchive as buildWorkspaceArchiveWithOwner,
   validateWorkspaceArchive,
   planWorkspaceArchiveImport,
   applyWorkspaceArchiveImport
 } from './workspace-archive.mjs';
 
+const TEST_OWNER_ID = '2b5f8c9e-2d3a-4b91-8f11-8f1234567890';
+const buildWorkspaceArchive = (stores, metadata = {}) => buildWorkspaceArchiveWithOwner(stores, { ownerUserId: TEST_OWNER_ID, ...metadata });
 const plainJson = value => JSON.parse(JSON.stringify(value));
 
 const markupColors = {

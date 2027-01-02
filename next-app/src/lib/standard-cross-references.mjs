@@ -107,10 +107,40 @@ export function getStandardCrossReferences(rows, { book, chapter, verse } = {}) 
 }
 
 const cache = new Map();
+const parsedChapterCache = new Map();
+const PERSISTED_CHAPTER_CACHE_PREFIX = 'ibs-standard-cross-references-v1|' + STANDARD_XREF_SOURCE.revision + '|';
+
+function readPersistedChapter(code, book, chapter) {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return null;
+    const value = JSON.parse(storage.getItem(PERSISTED_CHAPTER_CACHE_PREFIX + code + '|' + book + '|' + chapter) || 'null');
+    return Array.isArray(value) && value.every(row => row && row.book === book && Number(row.chapter) === Number(chapter) && Array.isArray(row.references))
+      ? value : null;
+  } catch { return null; }
+}
+
+function writePersistedChapter(key, rows) {
+  try {
+    const storage = globalThis.localStorage;
+    if (storage) storage.setItem(PERSISTED_CHAPTER_CACHE_PREFIX + key, JSON.stringify(rows));
+  } catch { /* Persistent caching is optional; memory caching remains available. */ }
+}
+
 export async function loadStandardCrossReferences(translation = 'BSB', options = {}) {
   const code = String(translation).toUpperCase();
   const filename = FILES[code];
   if (!filename) throw new Error('Standard cross-references are not available for ' + code + '.');
+  const hasChapterFilter = typeof options.book === 'string' && options.book.length > 0 && options.chapter != null;
+  const chapterKey = code + '|' + options.book + '|' + Number(options.chapter);
+  if (hasChapterFilter && !options.fetcher) {
+    if (parsedChapterCache.has(chapterKey)) return parsedChapterCache.get(chapterKey);
+    const persisted = readPersistedChapter(code, options.book, Number(options.chapter));
+    if (persisted) {
+      parsedChapterCache.set(chapterKey, persisted);
+      return persisted;
+    }
+  }
   const fetcher = options.fetcher || globalThis.fetch;
   if (typeof fetcher !== 'function') throw new Error('Fetch is not available in this browser.');
   if (!cache.has(code)) {
@@ -124,5 +154,10 @@ export async function loadStandardCrossReferences(translation = 'BSB', options =
   }
   const rawText = await cache.get(code);
   if (options.signal && options.signal.aborted) throw new Error('Cross-reference request was cancelled.');
-  return parseStandardCrossReferenceTsv(rawText, { book: options.book, chapter: options.chapter });
+  const rows = parseStandardCrossReferenceTsv(rawText, { book: options.book, chapter: options.chapter });
+  if (hasChapterFilter && !options.fetcher) {
+    parsedChapterCache.set(chapterKey, rows);
+    writePersistedChapter(chapterKey, rows);
+  }
+  return rows;
 }

@@ -19,6 +19,7 @@ export interface WordAnnotation {
 export interface LexiconSense { gloss: string; definition: string; }
 export interface StrongLexiconEntry {
   id: string;
+  language: string;
   lemma: string;
   transliteration: string;
   partOfSpeech: string;
@@ -42,6 +43,7 @@ export interface BibleChapter {
 export type StudyStage = 'observe' | 'interpret' | 'doctrine' | 'apply';
 export interface PreviewStudyDraft extends Record<StudyStage, string> {
   activeStage: StudyStage;
+  studyVerseNumbers?: number[];
   updatedAt?: string | null;
   cloudMetadata?: Record<string, unknown>;
   versionHistory?: import('./study-note-history.mjs').StudyNoteVersion[];

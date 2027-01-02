@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ibs-production-cloudflare",
+  "main": "cloudflare/production-worker.mjs",
+  "compatibility_date": "2026-12-18",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "workers_dev": true,
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "keep_vars": true,
+  "assets": {
+    "directory": "./cloudflare-production/public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/*"]
+  },
+  "vars": {
+    "CLOUDFLARE_ACCOUNT_ID": "f9db29e580102bd691b2ae74224755db",
+    "IBS_CLOUDFLARE_WORKERS": "true",
+    "IBS_NEXT_APP_PRODUCTION": "true",
+    "IBS_STORAGE_PROVIDER": "supabase",
+    "IBS_AZURE_SQL_ENABLED": "false",
+    "IBS_ADMIN_EMAILS": "ibs-admin@woordvanlewe.co.za",
+    "IBS_INVITE_REDIRECT_URL": "https://study.woordvanlewe.co.za/",
+    "CLOUDFLARE_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it"
+  }
+}

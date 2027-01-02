@@ -1,4 +1,5 @@
 import { BIBLE_BOOKS, getBibleBook } from './bible.mjs';
+import { getWorkspaceStorage } from './workspace-storage.mjs';
 
 export const PREVIEW_CROSS_REFERENCES_STORAGE_KEY = 'ibs-next-generation-preview-cross-references-v1';
 
@@ -27,7 +28,7 @@ function normalizeReference(item) {
 
 export function readPreviewCrossReferences(storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!target) return [];
     const parsed = JSON.parse(target.getItem(PREVIEW_CROSS_REFERENCES_STORAGE_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
@@ -37,7 +38,7 @@ export function readPreviewCrossReferences(storage) {
 
 export function writePreviewCrossReferences(items, storage) {
   try {
-    const target = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+    const target = storage || (typeof window !== 'undefined' ? getWorkspaceStorage() : null);
     if (!target || !Array.isArray(items)) return false;
     target.setItem(PREVIEW_CROSS_REFERENCES_STORAGE_KEY, JSON.stringify(items.map(normalizeReference).filter(Boolean)));
     return true;

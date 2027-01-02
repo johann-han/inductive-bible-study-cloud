@@ -54,7 +54,6 @@ create policy "Users can delete their own Kerygma sermons"
   on public.kerygma_sermons for delete to authenticated
   using ((select auth.uid()) = user_id);
 
--- Explicitly document expected client access.
 comment on table public.study_records is
   'Private IBS study records; authenticated users may access only rows matching auth.uid().';
 comment on table public.kerygma_sermons is

@@ -1,5 +1,7 @@
 Production Cloudflare release marker
-Purpose: deploy the production Worker with synchronized Wrangler configuration and the reviewed Bible Reader interface update.
+Purpose: deploy the production Worker with synchronized Wrangler configuration and the reviewed IBS reader interface updates.
 Scope: production Worker and static assets only; no custom domain, DNS, Render, or production data changes.
 Date: 2027-01-02
-Deployment: release PR #330 — sticky Strong’s and text-size controls; improved observation markup readability; visual markup toolbar spacing. Preserve Worker secrets and production Supabase storage.
+Deployment: release PR #330 — sticky Strong’s and text-size controls; improved observation markup readability; visual markup toolbar spacing.
+Deployment: release PR #332 — book overviews, key themes, purpose and chapter-range outlines for all 66 Bible books; direct navigation to outline chapters.
+Preserve Worker secrets and production Supabase storage.

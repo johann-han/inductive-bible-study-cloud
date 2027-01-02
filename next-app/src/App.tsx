@@ -2881,7 +2881,15 @@ function WorkspaceApp() {
         </section>
         <div className="workspace">
           <section className="scripture-panel">
-            <div className="panel-heading"><div><span className="eyebrow">SCRIPTURE</span><h2>{book} {chapter}</h2></div><div className="reader-tools"><button className="tool-button" type="button" onClick={() => setFontSize(v=>Math.max(16,v-1))} aria-label="Decrease Scripture text size">A−</button><button className="tool-button" type="button" onClick={() => setFontSize(v=>Math.min(25,v+1))} aria-label="Increase Scripture text size">A+</button><button className={showStrongs ? 'tool-button strongs-toggle active' : 'tool-button strongs-toggle'} type="button" aria-pressed={showStrongs} onClick={() => setShowStrongs(value => !value)}>Strong’s {showStrongs ? 'On' : 'Off'}</button></div></div>
+            <div className="panel-heading"><div><span className="eyebrow">SCRIPTURE</span><h2>{book} {chapter}</h2></div></div>
+            <div className="reader-sticky-tools" role="toolbar" aria-label="Bible reading tools">
+              <div className="reader-sticky-copy"><strong>Reading tools</strong><span>Adjust text size and original-language word links</span></div>
+              <div className="reader-tools">
+                <button className="tool-button" type="button" onClick={() => setFontSize(v=>Math.max(16,v-1))} aria-label="Decrease Scripture text size" title="Decrease Scripture text size">A−</button>
+                <button className="tool-button" type="button" onClick={() => setFontSize(v=>Math.min(25,v+1))} aria-label="Increase Scripture text size" title="Increase Scripture text size">A+</button>
+                <button className={showStrongs ? 'tool-button strongs-toggle active' : 'tool-button strongs-toggle'} type="button" aria-label="Toggle Strong’s word links" title="Show or hide Strong’s word links" aria-pressed={showStrongs} onClick={() => setShowStrongs(value => !value)}>Strong’s words {showStrongs ? 'On' : 'Off'}</button>
+              </div>
+            </div>
             <div className="reading-meta"><span>{translation === 'KJV' ? 'King James Version' : translation === 'BSB' ? 'Berean Standard Bible' : translation}</span><span>{chapter} of {bookInfo.chapters}</span></div>{showStrongs && <p className="strongs-instruction">Click an underlined Strong’s word in the passage to open its dictionary entry and plain-language grammar explanation.</p>}
             <div className="reader-navigation">
               <button type="button" className="outline-button" onClick={() => changeChapter(-1)} disabled={book === BIBLE_BOOKS[0].name && chapter === 1}>← Previous</button>

@@ -163,7 +163,7 @@ test('Cloudflare preview does not configure the retired Azure SQL socket transpo
   assert.equal(config.connectionTimeout, 15000);
 });
 
-test('Render preview SQL config captures safe TDS and TLS diagnostics without using the Workers connector', () => {
+test('Render preview SQL config captures safe TDS and TLS diagnostics', () => {
   const { EventEmitter } = require('node:events');
   const config = getAzureSqlConfig({
     ...VALID_ENV,

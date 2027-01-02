@@ -1,5 +1,5 @@
 Production Cloudflare release marker
-Purpose: deploy the production Worker with synchronized Wrangler configuration.
-Scope: production Worker configuration only; no custom domain, DNS, Render, or production data changes.
+Purpose: deploy the production Worker with synchronized Wrangler configuration and the reviewed Bible Reader interface update.
+Scope: production Worker and static assets only; no custom domain, DNS, Render, or production data changes.
 Date: 2027-01-02
-Deployment: synchronize CLOUDFLARE_ACCOUNT_ID in wrangler.production.jsonc; preserve Worker secrets.
+Deployment: release PR #330 — sticky Strong’s and text-size controls; improved observation markup readability; visual markup toolbar spacing. Preserve Worker secrets and production Supabase storage.
